@@ -814,8 +814,14 @@ def get_stock():
 		stages[label] = sum(flt(b.actual_qty) for b in p_bal if match(b.warehouse))
 	stages["Clean store"] = clean_total
 
+	# the stocks sheet's table: one row per parchment type, tables / bins / dry mill
+	from upande_coffee.upande_coffee.report.coffee_stock_stages.coffee_stock_stages import execute as sheet
+
+	columns, rows, grades_html, _chart, _summary = sheet({})
+
 	return {
 		"stages": [{"stage": k, "kg": v} for k, v in stages.items()],
+		"sheet": {"columns": [{"label": c["label"], "fieldname": c["fieldname"]} for c in columns], "rows": rows},
 		"ownership": _stock_by_owner(settings, list(pt_item.keys()) + list(grade_of.keys()), pt_item, grade_of),
 		"parchment": {
 			"total_kg": parchment_total,

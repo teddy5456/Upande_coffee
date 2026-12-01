@@ -580,6 +580,8 @@ body.sb-collapsed{--sbw:64px}
   <div class="panel on" id="p-overview">
     <div id="ov-err"></div>
     <div class="kpi-grid" id="ov-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
+    <div class="card__head" style="margin-top:4px"><h3>Stock Now</h3><div class="meta">where the coffee is today · <a href="#" id="ov-stocklink">see the stock table</a></div></div>
+    <div class="kpi-grid" id="ov-stock"></div>
     <div class="row-2">
       <div class="card card--padded">
         <div class="card__head"><h3>Daily Harvest</h3><div class="legend"><span><i style="background:linear-gradient(90deg,#a8824d,#53381c)"></i>Buckets / day · last 30</span></div></div>
@@ -995,6 +997,11 @@ body.sb-collapsed{--sbw:64px}
   <h1 class="pagehead__title">Stock</h1><p class="pagehead__sub">Parchment on hand by type and store · clean coffee by grade</p></div>
   <div class="pagehead__tools"><button class="iconbtn" id="st-refresh" title="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div></div>
   <div id="st-err"></div>
+  <div class="kpi-grid" id="st-stages"></div>
+  <div class="card card--padded">
+    <div class="card__head"><h3>Stock by Stage</h3><div class="meta">laid out like the factory stocks sheet · kg now, debes = tables kg ÷ kg per debe</div></div>
+    <div class="tblwrap"><table class="tbl" id="st-sheet"></table></div>
+  </div>
   <div class="kpi-grid" id="st-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
   <div class="row-2-eq">
     <div class="card card--padded">
@@ -1306,6 +1313,7 @@ function stChip(state) {
 /* ── tab loaders ─────────────────────────────────────────────────────────── */
 function loadOverview() {
   $("ov-err").innerHTML = "";
+  loadStockNow();
   api("get_overview", ranges()).then(function (d) {
     var h = d.harvest, dr = d.drying, est = d.estimate;
     // clean coffee estimates are cherry ÷ Coffee Settings.cherry_to_clean_ratio (7)
@@ -2800,9 +2808,33 @@ function _stBars(el, rows, key) {
       '<div class="hb__pct">' + n(r.kg, 1) + '</div></div>';
   }).join("");
 }
+function stageCards(stages) {
+  return (stages || []).map(function (r) { return kpiCard(esc(r.stage), n(r.kg), "kg", null); }).join("");
+}
+function sheetTable(el, sheet) {
+  if (!sheet || !sheet.rows || !sheet.rows.length) { el.innerHTML = '<tr><td><div class="emptybox">No stock.</div></td></tr>'; return; }
+  var cols = sheet.columns;
+  el.innerHTML = "<thead><tr>" + cols.map(function (c, i) {
+    return "<th" + (i ? ' class="num"' : "") + ">" + esc(c.label) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+    sheet.rows.map(function (r) {
+      return "<tr" + (r.bold ? ' style="font-weight:600"' : "") + ">" + cols.map(function (c, i) {
+        var v = r[c.fieldname];
+        return i ? '<td class="num">' + (v ? n(v) : "—") + "</td>" : "<td>" + esc(v || "") + "</td>";
+      }).join("") + "</tr>";
+    }).join("") + "</tbody>";
+}
+function loadStockNow() {
+  api("dashboardapi.get_stock").then(function (d) { $("ov-stock").innerHTML = stageCards(d.stages); })
+    .catch(function () { $("ov-stock").innerHTML = ""; });
+}
+$("ov-stocklink") && $("ov-stocklink").addEventListener("click", function (e) {
+  e.preventDefault(); var b = document.querySelector('.snav[data-view="stock"]'); b && b.click();
+});
 function loadStock() {
   $("st-err").innerHTML = "";
   api("dashboardapi.get_stock").then(function (d) {
+    $("st-stages").innerHTML = stageCards(d.stages);
+    sheetTable($("st-sheet"), d.sheet);
     var p = d.parchment || {}, c = d.clean || {}, own = d.ownership || {}, tot = own.totals || {};
     var t = function (k) { return tot[k] || 0; };
     $("st-kpis").innerHTML =
