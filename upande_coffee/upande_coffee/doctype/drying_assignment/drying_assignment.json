@@ -40,6 +40,8 @@
   "stock_tab",
   "stock_section",
   "repack_created",
+  "tables_loaded",
+  "load_stock_entry",
   "linked_repack_entry",
   "column_break_stock",
   "milling_loss_kg",
@@ -238,6 +240,22 @@
    "read_only": 1
   },
   {
+   "fieldname": "tables_loaded",
+   "fieldtype": "Check",
+   "label": "Loaded onto Tables",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Set when the cherry has been moved onto the drying tables as wet parchment."
+  },
+  {
+   "fieldname": "load_stock_entry",
+   "fieldtype": "Link",
+   "options": "Stock Entry",
+   "label": "Load Stock Entry",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "linked_repack_entry",
    "fieldtype": "Link",
    "label": "Linked Repack Entry",
@@ -264,7 +282,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-03-13 08:00:00.000000",
+ "modified": "2026-12-01 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Drying Assignment",

@@ -34,15 +34,64 @@ def _booking_exists():
 # ── Helpers previously in booking.py — inlined here so the file survives the
 #    Booking doctype removal. Same semantics.
 def parchment_item_for(parchment_type=None):
-    """Item a parchment type is stored as: Parchment Type.item, else an item
-    named like the type, else the Coffee Settings default."""
-    if parchment_type:
-        item = frappe.db.get_value("Parchment Type", parchment_type, "item")
-        if item:
-            return item
-        if frappe.db.exists("Item", parchment_type):
-            return parchment_type
-    return frappe.get_cached_doc("Coffee Settings").parchment_item
+    """Item a parchment type is stored as (kept for callers in other modules)."""
+    from upande_coffee import parchment
+
+    return parchment.item_for(parchment_type)
+
+
+def _source_orders(doc):
+    if doc.outturn_type == "Super Outturn":
+        return [r.sales_order for r in (doc.component_bookings or []) if r.get("sales_order")]
+    return [doc.custom_source_sales_order] if doc.get("custom_source_sales_order") else []
+
+
+def parchment_in(doc):
+    """{parchment item: kg} this outturn mills, by type.
+
+    What actually arrived on the order's submitted Coffee Intakes; else what
+    the order expects (its parchment types); else the default parchment item.
+    Scaled to the outturn's parchment weight when that was typed differently,
+    so the kilos consumed always equal the parchment weight on the statement."""
+    from upande_coffee import parchment
+
+    got = {}
+    for so in _source_orders(doc):
+        rows = frappe.db.sql(
+            """SELECT i.parchment_type, SUM(i.qty_kg) AS kg FROM `tabCoffee Intake Item` i
+            JOIN `tabCoffee Intake` c ON c.name = i.parent
+            WHERE c.sales_order = %s AND c.docstatus = 1 GROUP BY i.parchment_type""",
+            so, as_dict=True,
+        )
+        if not rows:
+            rows = frappe.get_all(
+                "Endebess Parchment Type",
+                filters={"parent": so, "parenttype": "Sales Order"},
+                fields=["parchment_type", "expected_weight_kg as kg"],
+            )
+        for r in rows:
+            if flt(r.kg) > 0:
+                item = parchment.item_for(r.parchment_type)
+                got[item] = got.get(item, 0) + flt(r.kg)
+    total = sum(got.values())
+    want = flt(doc.parchment_weight) or flt(doc.output_weight)
+    if not got:
+        return {parchment.item_for(None): want}
+    if want and abs(total - want) > 0.01:
+        got = {item: kg * want / total for item, kg in got.items()}
+    return {item: flt(kg, 3) for item, kg in got.items()}
+
+
+def _received_kg(doc):
+    orders = _source_orders(doc)
+    if not orders:
+        return 0
+    return flt(frappe.db.sql(
+        """SELECT COALESCE(SUM(i.qty_kg), 0) FROM `tabCoffee Intake Item` i
+        JOIN `tabCoffee Intake` c ON c.name = i.parent
+        WHERE c.sales_order IN %s AND c.docstatus = 1""",
+        (tuple(orders),),
+    )[0][0])
 
 
 def _allocate_batches(item_code, warehouse, required_qty, prefer_batch=None):
@@ -122,6 +171,11 @@ class OutturnStatement(Document):
         self._map_grade_items()
 
     def _fetch_parchment_weight(self):
+        # What arrived on submitted Coffee Intakes beats the order's estimate.
+        if not flt(self.parchment_weight):
+            received = _received_kg(self)
+            if received:
+                self.parchment_weight = received
         # SO-based auto-fill (current flow):
         #   Super Outturn → sum row.parchment_weight across component rows;
         #                   grower is the join of all component customers.
@@ -285,21 +339,15 @@ def on_submit_create_milled_stock(doc, method):
     Consumes the INPUT parchment weight (milling loss is inherent: output
     weighs less); prefers the outturn's own batch, then FIFO."""
     settings = _settings()
-    # Legacy: parchment_type used to live on Booking. If Booking is gone the
-    # lookup returns None and we fall back to Coffee Settings' default
-    # parchment item.
-    ptype = None
-    if doc.outturn_number and _booking_exists():
-        ptype = frappe.db.get_value("Booking", doc.outturn_number, "parchment_type")
-    parchment_item = parchment_item_for(ptype)
-    consume_qty = doc.parchment_weight or doc.output_weight
-    dry_mill_stock = _get_warehouse_stock(parchment_item, settings.dry_mill_warehouse)
-    if dry_mill_stock < consume_qty:
-        frappe.throw(
-            _("Insufficient parchment in {0}. Available: {1} kg, Required: {2} kg.").format(
-                settings.dry_mill_warehouse, dry_mill_stock, consume_qty
+    consume = parchment_in(doc)
+    for item, kg in consume.items():
+        available = flt(_get_warehouse_stock(item, settings.dry_mill_warehouse))
+        if available + 0.001 < kg:
+            frappe.throw(
+                _("Insufficient {0} in {1}. Available: {2} kg, Required: {3} kg.").format(
+                    item, settings.dry_mill_warehouse, available, kg
+                )
             )
-        )
 
     se = frappe.new_doc("Stock Entry")
     se.stock_entry_type = "Repack"
@@ -308,32 +356,32 @@ def on_submit_create_milled_stock(doc, method):
     # Use doc.name as the unique reference in remarks so cancel can find it reliably
     se.remarks = f"Milling output for {doc.name}"
 
-    # Source: parchment from dry mill — own outturn batch first, then FIFO
-    alloc = _allocate_batches(
-        parchment_item, settings.dry_mill_warehouse, consume_qty,
-        prefer_batch=doc.outturn_number,
-    )
-    for batch_no, qty in alloc:
-        se.append(
-            "items",
-            {
-                "item_code": parchment_item,
-                "qty": qty,
-                "uom": "Kilogram",
-                "s_warehouse": settings.dry_mill_warehouse,
-                "batch_no": batch_no,
-                "use_serial_batch_fields": 1,
-                "allow_zero_valuation_rate": 1,
-            },
-        )
+    # Source: each parchment type from the dry mill — own outturn batch
+    # first, then FIFO (parchment items are not batched on Kaitet)
+    consumed_value = 0
+    for item, kg in consume.items():
+        for batch_no, qty in _allocate_batches(
+            item, settings.dry_mill_warehouse, kg, prefer_batch=doc.outturn_number
+        ):
+            se.append(
+                "items",
+                {
+                    "item_code": item,
+                    "qty": qty,
+                    "uom": "Kilogram",
+                    "s_warehouse": settings.dry_mill_warehouse,
+                    "batch_no": batch_no,
+                    "use_serial_batch_fields": 1,
+                    "allow_zero_valuation_rate": 1,
+                },
+            )
+        consumed_value += kg * flt(frappe.db.get_value(
+            "Bin", {"warehouse": settings.dry_mill_warehouse, "item_code": item}, "valuation_rate"))
 
     # Finished goods: each grade goes to milled store
     # multiple finished goods in a Repack need manual rates (ERPNext v16):
     # spread the consumed parchment value uniformly per output kg
-    parchment_rate = flt(frappe.db.get_value(
-        "Bin", {"warehouse": settings.dry_mill_warehouse, "item_code": parchment_item},
-        "valuation_rate")) or 0
-    out_rate = (parchment_rate * consume_qty / doc.output_weight) if doc.output_weight else 0
+    out_rate = (consumed_value / doc.output_weight) if doc.output_weight else 0
 
     bag_kg = _bag_kg()
     for row in doc.table_cyvh:
@@ -346,9 +394,12 @@ def on_submit_create_milled_stock(doc, method):
                         item_code, row.grade
                     )
                 )
-            # Batch uses doc.name so Endebess can dispatch by outturn+grade
-            batch_id = f"{doc.name}-{row.grade}"
-            if not frappe.db.exists("Batch", batch_id):
+            # Batch uses doc.name so Endebess can dispatch by outturn+grade.
+            # Only for batched grade items: Kaitet's are not batched, and a
+            # batch_no on a non-batched item fails the Stock Entry.
+            batched = frappe.db.get_value("Item", item_code, "has_batch_no")
+            batch_id = f"{doc.name}-{row.grade}" if batched else None
+            if batched and not frappe.db.exists("Batch", batch_id):
                 b = frappe.new_doc("Batch")
                 b.batch_id = batch_id
                 b.item = item_code
@@ -366,6 +417,7 @@ def on_submit_create_milled_stock(doc, method):
                     "basic_rate": out_rate,
                     "batch_no": batch_id,
                     "use_serial_batch_fields": 1,
+                    "allow_zero_valuation_rate": 1,
                 },
             )
 

@@ -54,6 +54,7 @@ after_install = "upande_coffee.setup.after_install"
 after_migrate = [
 	"upande_coffee.custom_fields.create_coffee_custom_fields",
 	"upande_coffee.custom_fields.relax_foreign_mandatory_fields",
+	"upande_coffee.parchment.setup_parchment_types",
 ]
 
 # DocType JS shipped from the app (no site Client Scripts).

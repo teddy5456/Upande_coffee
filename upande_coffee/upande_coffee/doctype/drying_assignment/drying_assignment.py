@@ -3,16 +3,26 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from upande_coffee import parchment
 from upande_coffee.stock import apply_coffee_defaults
 
 
-CHERRY_ITEM = "Coffee-Cherry-Batched"
-PARCHMENT_ITEM = "COFFEE-PARCHMENT"
-WET_MILL_WH = "Coffee Wet Mill - KL"
-COMPANY = "Kaitet Ltd."
 # Fallback only — real capacity lives on Drying Table.capacity_debes so ops can
 # set it per table without a code change.
 DEFAULT_TABLE_CAPACITY_DEBES = 50
+
+
+def _settings():
+    s = frappe.get_cached_doc("Coffee Settings")
+    if not (s.cherry_item and s.wet_mill_warehouse and s.get("drying_tables_warehouse")):
+        frappe.throw(
+            _("Set Cherry Item, Wet Mill Warehouse and Drying Tables Warehouse in Coffee Settings.")
+        )
+    return s
+
+
+def _company(settings):
+    return frappe.db.get_value("Warehouse", settings.wet_mill_warehouse, "company")
 
 
 def _table_capacity(drying_table):
@@ -65,6 +75,11 @@ class DryingAssignment(Document):
                 frappe.throw(_("Row {0}: Drying Table is required.").format(row.idx))
             if flt(row.debes_quantity) < 0:
                 frappe.throw(_("Row {0}: Debes cannot be negative.").format(row.idx))
+            if flt(row.debes_quantity) > 0:
+                if not row.coffee_type:
+                    frappe.throw(_("Row {0}: Coffee Type is required.").format(row.idx))
+                # fails early, at save, for a coffee type with no Parchment Type
+                parchment.parchment_type_for(row.coffee_type)
             wanted.setdefault(row.drying_table, []).append(row)
 
         if self.drying_status == "Completed":
@@ -137,8 +152,18 @@ class DryingAssignment(Document):
                     frappe.throw(_("Row {0}: Final Weight is required.").format(row.idx))
                 if not row.target_bin:
                     frappe.throw(_("Row {0}: Target Bin is required.").format(row.idx))
+        # every dry weight must name the parchment type it is stocked as
+        self.removal_by_item_bin()
 
     def _calculate_totals(self):
+        # Wet parchment on the tables, by the stocks sheet's kg-per-debe.
+        # Nobody weighed it before (initial_weight_kg was always 0), so yield
+        # and loss could never be worked out; a typed weight is kept.
+        for row in self.table_assignments:
+            if not flt(row.initial_weight_kg) and row.coffee_type and flt(row.debes_quantity):
+                ptype = parchment.parchment_type_for(row.coffee_type)
+                row.initial_weight_kg = flt(flt(row.debes_quantity) * parchment.kg_per_debe(ptype), 2)
+
         self.total_debes = sum(row.debes_quantity or 0 for row in self.table_assignments)
         self.total_initial_weight_kg = sum(row.initial_weight_kg or 0 for row in self.table_assignments)
 
@@ -161,11 +186,115 @@ class DryingAssignment(Document):
             batch_qty = frappe.db.get_value("Batch", self.batch, "batch_qty") or 0
             self.batch_qty = batch_qty
 
+    # ── what is on the tables / what comes off ─────────────────────────────
+
+    def loaded_by_item(self):
+        """{parchment item: wet kg} this assignment put on the tables."""
+        out = {}
+        for row in self.table_assignments:
+            if row.coffee_type and flt(row.initial_weight_kg) > 0:
+                item = parchment.item_for_type(parchment.parchment_type_for(row.coffee_type))
+                out[item] = flt(out.get(item, 0) + flt(row.initial_weight_kg), 3)
+        return out
+
+    def _single_type(self, what):
+        types = {r.coffee_type for r in self.table_assignments if r.coffee_type and flt(r.debes_quantity)}
+        if len(types) != 1:
+            frappe.throw(
+                _("{0}: this batch dried {1} coffee types ({2}), so say which type each weight is.").format(
+                    what, len(types), ", ".join(sorted(types)) or "-"
+                )
+            )
+        return types.pop()
+
+    def _table_type(self, drying_table, row_idx):
+        types = {
+            r.coffee_type
+            for r in self.table_assignments
+            if r.drying_table == drying_table and r.coffee_type and flt(r.debes_quantity)
+        }
+        if len(types) != 1:
+            frappe.throw(
+                _("Per-Table Removal row {0}: table {1} held {2} — set the Coffee Type on the row.").format(
+                    row_idx, drying_table, ", ".join(sorted(types)) or _("no coffee")
+                )
+            )
+        return types.pop()
+
+    def removal_by_item_bin(self):
+        """{(parchment item, bin): dry kg} going to the bins."""
+        rows = []  # (coffee type, bin, kg)
+        if self.removal_mode == "Full Batch":
+            if self.full_batch_bin_entries:
+                for r in self.full_batch_bin_entries:
+                    if flt(r.weight_kg) > 0 and r.target_bin:
+                        ctype = r.coffee_type or self._single_type(_("Bin Destinations row {0}").format(r.idx))
+                        rows.append((ctype, r.target_bin, flt(r.weight_kg)))
+            elif self.full_batch_target_bin and flt(self.full_batch_final_weight) > 0:
+                rows.append((self._single_type(_("Full Batch")), self.full_batch_target_bin,
+                    flt(self.full_batch_final_weight)))
+        elif self.removal_mode == "Per Table":
+            for r in self.table_removals or []:
+                if flt(r.final_weight_kg) > 0 and r.target_bin:
+                    ctype = r.get("coffee_type") or self._table_type(r.drying_table, r.idx)
+                    rows.append((ctype, r.target_bin, flt(r.final_weight_kg)))
+        elif self.removal_mode == "Per Coffee Type":
+            for r in self.type_removals or []:
+                if flt(r.final_weight_kg) > 0 and r.target_bin:
+                    rows.append((r.coffee_type, r.target_bin, flt(r.final_weight_kg)))
+
+        loaded_types = {
+            parchment.parchment_type_for(r.coffee_type)
+            for r in self.table_assignments
+            if r.coffee_type and flt(r.debes_quantity)
+        }
+        out = {}
+        for ctype, target_bin, kg in rows:
+            ptype = parchment.parchment_type_for(ctype)
+            if ptype not in loaded_types:
+                frappe.throw(
+                    _("{0} kg of {1} is going to {2}, but no {1} was put on this batch's tables.").format(
+                        kg, ctype, target_bin
+                    )
+                )
+            key = (parchment.item_for_type(ptype), target_bin)
+            out[key] = out.get(key, 0) + kg
+        return out
+
+    # ── loading: cherry -> wet parchment on the tables ─────────────────────
+
     def on_update(self):
         # NOTE: was named `on_save`, which Frappe never calls (the real hook
         # is `on_update`) — table occupancy silently never updated on either
         # draft save or submit.
         self._update_drying_table_status()
+        if self.docstatus == 0:
+            self.sync_tables_stock()
+
+    def sync_tables_stock(self):
+        """Keep the 'load' Stock Entry equal to what the rows put on the tables.
+
+        The day's cherry is pulped and spread on the tables the day it
+        arrives, so the moment debes are on a table the cherry is no longer
+        in the wet mill (the stocks sheet's wet-mill column is always empty).
+        One Stock Entry per assignment: the batch's remaining cherry out of
+        the wet mill, wet parchment by type into the drying tables warehouse
+        (debes x kg per debe). Editing the rows re-posts it."""
+        if self.tables_loaded and not self.load_stock_entry:
+            return  # placed before go-live: covered by the opening stock
+        want = self.loaded_by_item()
+        if self.load_stock_entry:
+            if _targets(self.load_stock_entry) == want:
+                return
+            _cancel_entry(self.load_stock_entry)
+            self._stamp(tables_loaded=0, load_stock_entry=None)
+        if not want:
+            return
+        se = _make_load_entry(self, want)
+        self._stamp(tables_loaded=1, load_stock_entry=se.name)
+
+    def _stamp(self, **values):
+        self.db_set(values, update_modified=False)
 
     def _update_drying_table_status(self):
         for drying_table in {r.drying_table for r in self.table_assignments if r.drying_table}:
@@ -183,6 +312,151 @@ class DryingAssignment(Document):
 
     def on_cancel(self):
         self._update_drying_table_status()
+
+    def on_trash(self):
+        if self.load_stock_entry:
+            _cancel_entry(self.load_stock_entry)
+
+
+def _targets(stock_entry):
+    out = {}
+    for r in frappe.get_all(
+        "Stock Entry Detail",
+        filters={"parent": stock_entry, "t_warehouse": ["is", "set"]},
+        fields=["item_code", "qty"],
+    ):
+        out[r.item_code] = flt(out.get(r.item_code, 0) + flt(r.qty), 3)
+    if frappe.db.get_value("Stock Entry", stock_entry, "docstatus") != 1:
+        return None
+    return out
+
+
+def _cancel_entry(stock_entry):
+    if stock_entry and frappe.db.exists("Stock Entry", stock_entry):
+        se = frappe.get_doc("Stock Entry", stock_entry)
+        if se.docstatus == 1:
+            se.flags.ignore_links = True
+            se.cancel()
+
+
+def _new_entry(entry_type, posting_date, remarks, company, posting_time="12:00:00"):
+    se = frappe.new_doc("Stock Entry")
+    se.stock_entry_type = entry_type
+    se.company = company
+    se.posting_date = posting_date or frappe.utils.today()
+    # Without set_posting_time Frappe silently overwrites posting_date with
+    # the submit-time moment, misdating anything submitted a day later.
+    se.set_posting_time = 1
+    se.posting_time = posting_time
+    se.remarks = remarks
+    return se
+
+
+def _parchment_row(item, qty, **wh):
+    # Coffee stock carries no cost (cherry is received at zero value), and a
+    # Repack with several finished items needs its rates set by hand on v16.
+    return dict(item_code=item, qty=flt(qty, 3), uom="Kilogram", is_finished_item=1,
+        set_basic_rate_manually=1, basic_rate=0, allow_zero_valuation_rate=1, **wh)
+
+
+def _make_load_entry(doc, want):
+    settings = _settings()
+    cherry = _get_batch_stock(doc.batch, settings.wet_mill_warehouse) if doc.batch else 0
+    se = _new_entry(
+        "Repack" if cherry > 0 else "Material Receipt",
+        doc.start_date,
+        f"Drying Assignment {doc.name}: loaded onto the tables",
+        _company(settings),
+        # after that day's pickups (posted 12:00), before a same-day removal
+        posting_time="13:00:00",
+    )
+    if cherry > 0:
+        se.append("items", {
+            "item_code": settings.cherry_item, "qty": cherry, "uom": "Kilogram",
+            "s_warehouse": settings.wet_mill_warehouse, "batch_no": doc.batch,
+            "use_serial_batch_fields": 1, "allow_zero_valuation_rate": 1,
+        })
+    for item, kg in want.items():
+        se.append("items", _parchment_row(item, kg, t_warehouse=settings.drying_tables_warehouse))
+    apply_coffee_defaults(se)
+    se.insert(ignore_permissions=True)
+    se.submit()
+    return se
+
+
+# ── removal: tables -> bins ─────────────────────────────────────────────
+
+
+def on_submit_create_repack(doc, method):
+    """Dry parchment off the tables into the bins, by type.
+
+    Takes off the tables exactly what this assignment put there (wet kg by
+    type) and puts the weighed dry kg into each bin, each type as its own
+    item, so the bins can be counted against the factory's P1/P2/P3/PL/
+    Mbuni/Naturals bin counts. The difference is the drying loss."""
+    if doc.repack_created:
+        frappe.msgprint(_("Repack entry already created for this drying assignment."))
+        return
+    settings = _settings()
+    if not doc.tables_loaded:
+        doc.sync_tables_stock()  # a draft from before loading existed
+
+    taken = doc.loaded_by_item()
+    to_bins = doc.removal_by_item_bin()
+    if not taken:
+        frappe.throw(_("No debes on this assignment's tables. Cannot move anything to the bins."))
+    if not to_bins:
+        frappe.throw(_("No final weights or target bins found. Cannot create repack entry."))
+
+    se = _new_entry("Repack", doc.end_date, f"Drying Assignment {doc.name}: tables -> bins",
+        _company(settings), posting_time="14:00:00")
+    for item, kg in taken.items():
+        se.append("items", {
+            "item_code": item, "qty": kg, "uom": "Kilogram",
+            "s_warehouse": settings.drying_tables_warehouse, "allow_zero_valuation_rate": 1,
+        })
+    for (item, target_bin), kg in to_bins.items():
+        se.append("items", _parchment_row(item, kg, t_warehouse=target_bin))
+
+    try:
+        apply_coffee_defaults(se)
+        se.insert(ignore_permissions=True)
+        se.submit()
+    except Exception as e:
+        frappe.throw(_("Failed to create Repack Entry: {0}").format(str(e)))
+
+    frappe.db.set_value(
+        "Drying Assignment",
+        doc.name,
+        {"repack_created": 1, "linked_repack_entry": se.name},
+        update_modified=False,
+    )
+    # Release this assignment's share of each table — anything another live
+    # assignment still has on it stays counted.
+    for drying_table in {r.drying_table for r in doc.table_assignments if r.drying_table}:
+        _refresh_drying_table(drying_table)
+
+    frappe.msgprint(
+        _("Repack Entry {0} created: {1} kg dry parchment to the bins.").format(
+            se.name, flt(sum(to_bins.values()), 2)
+        ),
+        indicator="green",
+        title=_("Drying Complete"),
+    )
+
+
+def on_cancel_reverse_repack(doc, method):
+    """Cancel undoes both moves: bins back to tables, tables back to cherry."""
+    _cancel_entry(doc.linked_repack_entry)
+    _cancel_entry(doc.load_stock_entry)
+    frappe.db.set_value(
+        "Drying Assignment",
+        doc.name,
+        {"repack_created": 0, "linked_repack_entry": None, "tables_loaded": 0, "load_stock_entry": None},
+        update_modified=False,
+    )
+    for drying_table in {r.drying_table for r in doc.table_assignments if r.drying_table}:
+        _refresh_drying_table(drying_table)
 
 
 def _refresh_drying_table(drying_table):
@@ -252,142 +526,6 @@ def _refresh_drying_table(drying_table):
         )
 
 
-def on_submit_create_repack(doc, method):
-    """Create Repack stock entry: Cherry -> Parchment split by target bins."""
-    if doc.repack_created:
-        frappe.msgprint(_("Repack entry already created for this drying assignment."))
-        return
-
-    # Get batch available stock
-    batch_stock = _get_batch_stock(doc.batch, WET_MILL_WH)
-    if batch_stock <= 0:
-        frappe.throw(
-            _("No stock available for batch {0} in {1}. Cannot create repack entry.").format(
-                doc.batch, WET_MILL_WH
-            )
-        )
-
-    # Build bin_weights from removal mode
-    bin_weights = {}
-    if doc.removal_mode == "Full Batch":
-        if doc.full_batch_bin_entries:
-            # Multi-bin entries take precedence
-            for row in doc.full_batch_bin_entries:
-                if row.weight_kg and row.weight_kg > 0 and row.target_bin:
-                    bin_weights[row.target_bin] = bin_weights.get(row.target_bin, 0) + row.weight_kg
-        elif doc.full_batch_target_bin and doc.full_batch_final_weight:
-            bin_weights[doc.full_batch_target_bin] = doc.full_batch_final_weight
-    elif doc.removal_mode == "Per Table":
-        for row in doc.table_removals:
-            if row.final_weight_kg and row.final_weight_kg > 0 and row.target_bin:
-                bin_weights[row.target_bin] = bin_weights.get(row.target_bin, 0) + row.final_weight_kg
-    elif doc.removal_mode == "Per Coffee Type":
-        for row in doc.type_removals:
-            if row.final_weight_kg and row.final_weight_kg > 0 and row.target_bin:
-                bin_weights[row.target_bin] = bin_weights.get(row.target_bin, 0) + row.final_weight_kg
-
-    if not bin_weights:
-        frappe.throw(_("No final weights or target bins found. Cannot create repack entry."))
-
-    se = frappe.new_doc("Stock Entry")
-    se.stock_entry_type = "Repack"
-    se.posting_date = doc.end_date or frappe.utils.today()
-    # Same fix as Harvest Pickup's stock entry: without this Frappe overwrites
-    # posting_date with the submit-time moment, silently misdating any repack
-    # submitted after end_date (the normal case — drying finishes, someone
-    # marks it Completed and submits a day or more later).
-    se.set_posting_time = 1
-    se.posting_time = "12:00:00"
-    se.company = COMPANY
-    se.remarks = f"Auto-created from Drying Assignment {doc.name}: Cherry -> Parchment"
-
-    # Source item: cherry from wet mill -- this assignment's share of what is
-    # left of the batch, not all of it (see _cherry_share)
-    se.append(
-        "items",
-        {
-            "item_code": CHERRY_ITEM,
-            "qty": _cherry_share(doc, batch_stock),
-            "uom": "Kilogram",
-            "s_warehouse": WET_MILL_WH,
-            "batch_no": doc.batch,
-            "use_serial_batch_fields": 1,
-        },
-    )
-
-    # Finished goods: parchment split by target bin
-    for target_bin, weight in bin_weights.items():
-        se.append(
-            "items",
-            {
-                "item_code": PARCHMENT_ITEM,
-                "qty": weight,
-                "uom": "Kilogram",
-                "t_warehouse": target_bin,
-                "is_finished_item": 1,
-            },
-        )
-
-    try:
-        apply_coffee_defaults(se)
-        se.insert(ignore_permissions=True)
-        se.submit()
-    except Exception as e:
-        frappe.throw(_("Failed to create Repack Entry: {0}").format(str(e)))
-
-    frappe.db.set_value(
-        "Drying Assignment",
-        doc.name,
-        {"repack_created": 1, "linked_repack_entry": se.name},
-        update_modified=False,
-    )
-    # Release this assignment's share of each table — anything another live
-    # assignment still has on it stays counted.
-    for drying_table in {r.drying_table for r in doc.table_assignments if r.drying_table}:
-        _refresh_drying_table(drying_table)
-
-    frappe.msgprint(
-        _("Repack Entry {0} created successfully. {1} kg parchment produced.").format(
-            se.name, doc.total_final_weight_kg
-        ),
-        indicator="green",
-        title=_("Drying Complete"),
-    )
-
-
-def _cherry_share(doc, batch_stock):
-    """One cherry batch is often dried as several assignments. Taking the whole
-    batch left the others with nothing to consume ("No stock available"), so
-    their parchment never reached the bins. Each takes the batch's remaining
-    cherry in proportion to its parchment out among the assignments on the
-    batch not yet repacked; the last one takes whatever is left."""
-    siblings = frappe.get_all(
-        "Drying Assignment",
-        filters={"batch": doc.batch, "docstatus": ["<", 2], "repack_created": 0},
-        fields=["name", "total_final_weight_kg"],
-    )
-    total = sum(flt(s.total_final_weight_kg) for s in siblings)
-    mine = flt(doc.total_final_weight_kg)
-    if len(siblings) <= 1 or total <= 0 or mine <= 0:
-        return batch_stock
-    return flt(batch_stock * mine / total, 3)
-
-
-def on_cancel_reverse_repack(doc, method):
-    """Cancel the repack entry on drying assignment cancel."""
-    if doc.linked_repack_entry and frappe.db.exists("Stock Entry", doc.linked_repack_entry):
-        se = frappe.get_doc("Stock Entry", doc.linked_repack_entry)
-        if se.docstatus == 1:
-            se.cancel()
-    frappe.db.set_value(
-        "Drying Assignment",
-        doc.name,
-        {"repack_created": 0, "linked_repack_entry": None},
-        update_modified=False,
-    )
-    # Restore table status
-    for drying_table in {r.drying_table for r in doc.table_assignments if r.drying_table}:
-        _refresh_drying_table(drying_table)
 
 
 def _get_batch_stock(batch, warehouse):

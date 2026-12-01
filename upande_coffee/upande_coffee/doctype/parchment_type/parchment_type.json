@@ -8,6 +8,9 @@
  "field_order": [
   "parchment_type_name",
   "item",
+  "drying_coffee_type",
+  "kg_per_debe",
+  "clean_factor",
   "description"
  ],
  "fields": [
@@ -28,6 +31,27 @@
    "options": "Item"
   },
   {
+   "fieldname": "drying_coffee_type",
+   "fieldtype": "Data",
+   "label": "Coffee Type on Drying Tables",
+   "in_list_view": 1,
+   "description": "The coffee type a Drying Assignment uses for this parchment when it differs from the name, e.g. P-Lite for PL."
+  },
+  {
+   "fieldname": "kg_per_debe",
+   "fieldtype": "Float",
+   "label": "Kg per Debe",
+   "in_list_view": 1,
+   "description": "Wet parchment weight of one debe on the tables (stocks sheet: P1/P2/P3/Mbuni 10, PL 5.66, Naturals 4.44)."
+  },
+  {
+   "fieldname": "clean_factor",
+   "fieldtype": "Float",
+   "label": "Clean Coffee Factor",
+   "in_list_view": 1,
+   "description": "Approximate clean coffee per kg of dry parchment (stocks sheet: P1/P2 0.8, P3 0.65, PL/Mbuni/Naturals 0.5)."
+  },
+  {
    "fieldname": "description",
    "fieldtype": "Small Text",
    "in_list_view": 1,
@@ -35,7 +59,7 @@
   }
  ],
  "links": [],
- "modified": "2026-07-16 22:00:00.000000",
+ "modified": "2026-12-01 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Parchment Type",
