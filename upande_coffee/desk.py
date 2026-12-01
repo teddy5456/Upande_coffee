@@ -15,6 +15,7 @@ import json
 import frappe
 
 LABEL = "Coffee"
+LOGO = "/assets/upande_coffee/images/upande-coffee-logo.svg"
 
 
 def ensure_desktop_icon():
@@ -28,7 +29,11 @@ def ensure_desktop_icon():
 def _icon():
 	name = frappe.db.get_value("Desktop Icon", {"label": LABEL})
 	if name:
-		return frappe.get_doc("Desktop Icon", name)  # a site's own tile stays as it is
+		icon = frappe.get_doc("Desktop Icon", name)
+		# a tile this app made keeps the current logo; a site's own tile stays as it is
+		if icon.app == "upande_coffee" and icon.logo_url != LOGO:
+			icon.db_set("logo_url", LOGO, update_modified=False)
+		return icon
 	icon = frappe.get_doc(
 		{
 			"doctype": "Desktop Icon",
@@ -37,7 +42,7 @@ def _icon():
 			"link_type": "External",
 			"link": "/app/coffee",
 			"app": "upande_coffee",
-			"logo_url": "/assets/upande_coffee/images/endebess_logo.png",
+			"logo_url": LOGO,
 			"bg_color": "gray",
 			# not standard: a standard icon saved in developer mode is
 			# exported back into the app as JSON
@@ -50,8 +55,9 @@ def _icon():
 
 
 def _add_to_saved_layouts(icon):
-	"""Append the tile to every saved layout that lacks it; never touch one
-	that has it (the user may have moved or hidden it)."""
+	"""Append the tile to every saved layout that lacks it. Where it is
+	already there only this app's logo is refreshed: the user may have moved
+	or hidden it, and a site's own tile is not ours to change."""
 	if not frappe.db.exists("DocType", "Desktop Layout"):
 		return
 	entry = {
@@ -66,16 +72,27 @@ def _add_to_saved_layouts(icon):
 			layout = json.loads(row.layout or "[]")
 		except ValueError:
 			continue
-		if not isinstance(layout, list) or _has(layout):
+		if not isinstance(layout, list):
 			continue
-		layout.append(entry)
+		mine = _find(layout)
+		if mine is None:
+			layout.append(entry)
+		elif mine.get("app") == "upande_coffee" and mine.get("logo_url") != entry["logo_url"]:
+			mine["logo_url"] = entry["logo_url"]  # the user's placement and hidden flag stay
+		else:
+			continue
 		frappe.db.set_value("Desktop Layout", row.name, "layout", json.dumps(layout), update_modified=False)
 		frappe.cache.hdel("desktop_icons", row.name)
 		frappe.cache.hdel("bootinfo", row.name)
 
 
-def _has(entries):
+def _find(entries):
 	for e in entries or []:
-		if isinstance(e, dict) and (e.get("label") == LABEL or _has(e.get("child_icons"))):
-			return True
-	return False
+		if not isinstance(e, dict):
+			continue
+		if e.get("label") == LABEL:
+			return e
+		found = _find(e.get("child_icons"))
+		if found is not None:
+			return found
+	return None
