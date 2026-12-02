@@ -28,5 +28,17 @@
   "name": "Weigh",
   "workflow_action_name": "Weigh",
   "modified": "2026-10-02 12:00:00"
+ },
+ {
+  "doctype": "Workflow Action Master",
+  "name": "Weigh by Ticket",
+  "workflow_action_name": "Weigh by Ticket",
+  "modified": "2026-12-02 12:00:00"
+ },
+ {
+  "doctype": "Workflow Action Master",
+  "name": "Unweigh",
+  "workflow_action_name": "Unweigh",
+  "modified": "2026-12-02 12:00:00"
  }
 ]

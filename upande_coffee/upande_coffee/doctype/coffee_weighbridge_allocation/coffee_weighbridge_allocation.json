@@ -1,0 +1,239 @@
+{
+ "actions": [],
+ "creation": "2026-12-02 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "ticket",
+  "posting_date",
+  "handler",
+  "column_1",
+  "load_type",
+  "vehicle",
+  "party",
+  "column_2",
+  "net_kg",
+  "allocated_kg",
+  "difference_kg",
+  "section_3",
+  "sales_order",
+  "drying_assignment",
+  "delivery_note",
+  "column_4",
+  "coffee_intake",
+  "difference_reason",
+  "section_5",
+  "rows",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "ticket",
+   "fieldtype": "Link",
+   "label": "Weighbridge Ticket",
+   "options": "Weighbridge Ticket",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "A weighed load waiting to be allocated."
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Date",
+   "default": "Today",
+   "reqd": 1
+  },
+  {
+   "fieldname": "handler",
+   "fieldtype": "Data",
+   "label": "Next Step",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "load_type",
+   "fieldtype": "Data",
+   "label": "Load Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "vehicle",
+   "fieldtype": "Data",
+   "label": "Vehicle",
+   "read_only": 1
+  },
+  {
+   "fieldname": "party",
+   "fieldtype": "Data",
+   "label": "Party",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "net_kg",
+   "fieldtype": "Float",
+   "label": "Ticket Net (kg)",
+   "read_only": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "allocated_kg",
+   "fieldtype": "Float",
+   "label": "Allocated (kg)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "difference_kg",
+   "fieldtype": "Float",
+   "label": "Difference (kg)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_3",
+   "fieldtype": "Section Break",
+   "label": "Target"
+  },
+  {
+   "fieldname": "sales_order",
+   "fieldtype": "Link",
+   "label": "Sales Order",
+   "options": "Sales Order",
+   "depends_on": "eval:['Coffee Internal Intake','Coffee Outgrower Intake'].includes(doc.handler)",
+   "mandatory_depends_on": "eval:['Coffee Internal Intake','Coffee Outgrower Intake'].includes(doc.handler)"
+  },
+  {
+   "fieldname": "drying_assignment",
+   "fieldtype": "Link",
+   "label": "Drying Assignment",
+   "options": "Drying Assignment",
+   "depends_on": "eval:doc.handler=='Coffee Drying Removal'",
+   "mandatory_depends_on": "eval:doc.handler=='Coffee Drying Removal'"
+  },
+  {
+   "fieldname": "delivery_note",
+   "fieldtype": "Link",
+   "label": "Delivery Note",
+   "options": "Delivery Note",
+   "depends_on": "eval:doc.handler=='Coffee Dispatch'",
+   "mandatory_depends_on": "eval:doc.handler=='Coffee Dispatch'"
+  },
+  {
+   "fieldname": "column_4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "coffee_intake",
+   "fieldtype": "Link",
+   "label": "Coffee Intake Created",
+   "options": "Coffee Intake",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "depends_on": "coffee_intake"
+  },
+  {
+   "fieldname": "difference_reason",
+   "fieldtype": "Small Text",
+   "label": "Difference Reason",
+   "description": "Needed when the difference is over the tolerance in Coffee Settings."
+  },
+  {
+   "fieldname": "section_5",
+   "fieldtype": "Section Break",
+   "label": "Rows",
+   "depends_on": "eval:doc.handler!='Coffee Dispatch'"
+  },
+  {
+   "fieldname": "rows",
+   "fieldtype": "Table",
+   "label": "Rows",
+   "options": "Coffee Weighbridge Allocation Row"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "options": "Coffee Weighbridge Allocation",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-02 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Coffee Weighbridge Allocation",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
+  },
+  {
+   "role": "Coffee Harvest Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
+  },
+  {
+   "role": "Coffee Receiver",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
+  },
+  {
+   "role": "Weighbridge Supervisor",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "CWA-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "is_submittable": 1,
+ "title_field": "ticket",
+ "track_changes": 1
+}

@@ -9,7 +9,8 @@
  "field_order": [
   "coffee_type",
   "final_weight_kg",
-  "target_bin"
+  "target_bin",
+  "weighbridge_ticket"
  ],
  "fields": [
   {
@@ -34,11 +35,20 @@
    "label": "Target Bin",
    "options": "Warehouse",
    "reqd": 1
+  },
+  {
+   "fieldname": "weighbridge_ticket",
+   "fieldtype": "Link",
+   "label": "Weighbridge Ticket",
+   "options": "Weighbridge Ticket",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 0
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-03-16 08:00:00.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Drying Type Removal",

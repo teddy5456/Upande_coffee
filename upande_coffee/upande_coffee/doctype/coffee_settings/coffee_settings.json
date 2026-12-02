@@ -31,7 +31,10 @@
   "endebess_transport_item",
   "endebess_og_suffix",
   "report_section",
-  "daily_report_recipients"
+  "daily_report_recipients",
+  "weighbridge_section",
+  "weighbridge_tolerance_kg",
+  "dispatch_tolerance_pct"
  ],
  "fields": [
   {
@@ -205,11 +208,30 @@
    "fieldtype": "Small Text",
    "label": "Daily Report Recipients",
    "description": "Email addresses, one per line or comma-separated. Each evening they get the day's cherry harvested (buckets and kg), expected clean coffee and the pickers paid."
+  },
+  {
+   "fieldname": "weighbridge_section",
+   "fieldtype": "Section Break",
+   "label": "Weighbridge"
+  },
+  {
+   "fieldname": "weighbridge_tolerance_kg",
+   "fieldtype": "Float",
+   "label": "Allocation Tolerance (kg)",
+   "default": "5",
+   "description": "How far an allocation may differ from the ticket's net weight."
+  },
+  {
+   "fieldname": "dispatch_tolerance_pct",
+   "fieldtype": "Percent",
+   "label": "Dispatch Tolerance (%)",
+   "default": "2",
+   "description": "Clean coffee out: ticket net vs Delivery Note kg. Over this a reason is required."
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 21:00:00.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Settings",

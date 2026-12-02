@@ -1,0 +1,66 @@
+# Copyright (c) 2026, Upande and contributors
+# For license information, please see license.txt
+"""Allocate one weighed load (a Weighbridge Ticket from the PC app) to the next
+coffee stage. The handler is chosen by the ticket's load type."""
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+from frappe.utils import flt
+
+from upande_coffee.weighbridge.handlers import HANDLERS, ROW_TOTAL_HANDLERS
+
+
+class CoffeeWeighbridgeAllocation(Document):
+	def validate(self):
+		ticket = self._ticket()
+		self.load_type, self.net_kg, self.vehicle = ticket.load_type, flt(ticket.net_kg, 3), ticket.vehicle
+		self.party = ticket.party or ticket.party_name
+		self.handler = frappe.db.get_value("Weighbridge Load Type", ticket.load_type, "allocation_handler")
+		handler = HANDLERS.get(self.handler)
+		if not handler:
+			frappe.throw(_("Load type {0} has no coffee next step.").format(frappe.bold(ticket.load_type)))
+		if ticket.status != "Valid":
+			frappe.throw(_("Ticket {0} is void.").format(ticket.name))
+		other = frappe.db.get_value(
+			"Coffee Weighbridge Allocation",
+			{"ticket": ticket.name, "docstatus": ["<", 2], "name": ["!=", self.name or ""]},
+		)
+		if other:
+			frappe.throw(_("Ticket {0} is already allocated in {1}.").format(ticket.name, other))
+		if ticket.allocation_status not in ("To Allocate",) and not (
+			ticket.allocation_status == "Allocated" and ticket.allocation_name == self.name
+		):
+			frappe.throw(_("Ticket {0} is {1}, not waiting for allocation.").format(ticket.name, ticket.allocation_status))
+
+		handler.validate(self, ticket)
+		self.allocated_kg = flt(self.allocated_kg, 3)
+		self.difference_kg = flt(self.net_kg - self.allocated_kg, 3)
+		if self.handler in ROW_TOTAL_HANDLERS:
+			tol = flt(frappe.db.get_single_value("Coffee Settings", "weighbridge_tolerance_kg"))
+			tol = tol if tol > 0 else 5
+			if abs(self.difference_kg) > tol:
+				frappe.throw(
+					_("The rows add up to {0} kg but the ticket net is {1} kg ({2} kg off; tolerance {3} kg).").format(
+						self.allocated_kg, self.net_kg, self.difference_kg, tol)
+				)
+
+	def on_submit(self):
+		from upande_sensors.api.weighbridge import set_allocated
+
+		ticket = self._ticket()
+		if ticket.status != "Valid" or ticket.allocation_status != "To Allocate":
+			frappe.throw(_("Ticket {0} can no longer be allocated ({1}, {2}).").format(ticket.name, ticket.status, ticket.allocation_status))
+		HANDLERS[self.handler].on_submit(self)
+		set_allocated(self.ticket, self.doctype, self.name, self.allocated_kg)
+
+	def on_cancel(self):
+		from upande_sensors.api.weighbridge import release_allocation
+
+		HANDLERS[self.handler].on_cancel(self)
+		release_allocation(self.ticket)
+
+	def _ticket(self):
+		if not self.ticket:
+			frappe.throw(_("Choose the weighbridge ticket."))
+		return frappe.get_doc("Weighbridge Ticket", self.ticket)

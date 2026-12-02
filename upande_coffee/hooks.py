@@ -4,7 +4,7 @@ app_publisher = "Upande"
 app_description = "Coffee farm operations: harvest, drying, outturn and payments"
 app_email = "teddy@upande.com"
 app_license = "mit"
-required_apps = ["erpnext", "upande_core"]
+required_apps = ["erpnext", "upande_core", "upande_sensors"]
 
 # Fixtures
 # --------
@@ -19,7 +19,7 @@ fixtures = [
 	},
 	{
 		"doctype": "Workflow Action Master",
-		"filters": [["name", "in", ["Submit for Weighing", "Approve Weight", "Send Back", "Receive"]]],
+		"filters": [["name", "in", ["Submit for Weighing", "Approve Weight", "Send Back", "Receive", "Weigh", "Weigh by Ticket", "Unweigh"]]],
 	},
 	{
 		"doctype": "Workflow",
@@ -57,7 +57,18 @@ after_migrate = [
 	"upande_coffee.parchment.setup_parchment_types",
 	"upande_coffee.desk.ensure_desktop_icon",
 	"upande_coffee.coffee_production.nursery.ensure_settings",
+	"upande_coffee.weighbridge.setup.after_migrate",
 ]
+
+# Weights & Scales (upande_sensors): what a weighed coffee load is allocated to.
+# Labels appear in Weighbridge Load Type > Allocation Handler.
+weighbridge_allocation_handlers = {
+	"Coffee Cherry Intake": "upande_coffee.weighbridge.handlers",
+	"Coffee Drying Removal": "upande_coffee.weighbridge.handlers",
+	"Coffee Internal Intake": "upande_coffee.weighbridge.handlers",
+	"Coffee Outgrower Intake": "upande_coffee.weighbridge.handlers",
+	"Coffee Dispatch": "upande_coffee.weighbridge.handlers",
+}
 
 # DocType JS shipped from the app (no site Client Scripts).
 # sales_order.js is loaded on every SO but every handler bails immediately

@@ -179,7 +179,12 @@ def receive_pickup(name, reported_bucket_count):
 	if expected and reported > expected:
 		frappe.throw(_("That is more buckets than were loaded on this pickup. Recount."))
 
-	weight = flt(doc.total_weight_kg) * reported / expected if expected else flt(doc.total_weight_kg)
+	if doc.get("weighbridge_ticket"):
+		# Weighed on the bridge as it arrived: the ticket kg is what came in, so a
+		# short bucket count is reported (variance) but does not scale the stock.
+		weight = flt(doc.total_weight_kg)
+	else:
+		weight = flt(doc.total_weight_kg) * reported / expected if expected else flt(doc.total_weight_kg)
 	doc.db_set("received_bucket_count", reported, update_modified=False)
 	doc.db_set("received_weight_kg", flt(weight, 2), update_modified=False)
 	doc.db_set("weight_variance_kg", flt(flt(doc.total_weight_kg) - weight, 2), update_modified=False)
