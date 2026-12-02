@@ -28,8 +28,11 @@ Allocation never posts stock itself; the coffee documents do, as before.
    **Coffee Settings → Weighbridge**: tolerance 5 kg, dispatch tolerance 2 %.
 5. Give the people who allocate **Coffee Receiver** or **Coffee Harvest Manager**. Give the
    weighbridge supervisor **Weighbridge Supervisor**. Migrate gives the allocator roles read on
-   Weighbridge Ticket, Weighbridge Load Type, Weighbridge and Harvest Pickup. Allocating moves the
-   pickups itself, so no Harvest Pickup write is needed.
+   Weighbridge Ticket, Weighbridge Load Type and Weighbridge (as Custom DocPerm rows). Coffee Receiver
+   gets read on Harvest Pickup from the doctype itself. On a site that has already customised
+   Harvest Pickup's permissions, such as live, migrate adds that read as a custom row instead.
+   Allocating moves the pickups itself, so no Harvest Pickup write is needed. The pickups' *Weigh by
+   Ticket* and *Unweigh* buttons are refused outside an allocation: cancel the allocation to unweigh.
    - **Receive** is a different case: it submits the pickup. The person who receives needs
      Harvest Pickup *submit* permission, and Coffee Receiver has none today (not on live either).
      Grant it in Role Permissions, or receive as Coffee Harvest Manager.
