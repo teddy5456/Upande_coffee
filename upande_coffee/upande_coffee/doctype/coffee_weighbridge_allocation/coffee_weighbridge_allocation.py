@@ -48,9 +48,18 @@ class CoffeeWeighbridgeAllocation(Document):
 	def on_submit(self):
 		from upande_sensors.api.weighbridge import set_allocated
 
-		ticket = self._ticket()
+		# Lock the ticket row: a second allocator (or a void) arriving at the same
+		# moment waits here, then sees the ticket already taken.
+		ticket = frappe.db.get_value(
+			"Weighbridge Ticket", self.ticket, ["name", "status", "allocation_status"], as_dict=True, for_update=True
+		)
 		if ticket.status != "Valid" or ticket.allocation_status != "To Allocate":
 			frappe.throw(_("Ticket {0} can no longer be allocated ({1}, {2}).").format(ticket.name, ticket.status, ticket.allocation_status))
+		other = frappe.db.get_value(
+			"Coffee Weighbridge Allocation", {"ticket": self.ticket, "docstatus": 1, "name": ["!=", self.name]}
+		)
+		if other:
+			frappe.throw(_("Ticket {0} is already allocated in {1}.").format(self.ticket, other))
 		HANDLERS[self.handler].on_submit(self)
 		set_allocated(self.ticket, self.doctype, self.name, self.allocated_kg)
 

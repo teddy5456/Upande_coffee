@@ -222,3 +222,61 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 				{"coffee_type": "P2", "qty_kg": 140, "warehouse": "BIN 5 - KL"}], drying_assignment=da.name)
 		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 4 - KL"}], drying_assignment=da.name)
 		self.assertEqual(d.allocated_kg, 700)
+
+	# --- final review fixes
+	def test_submit_locks_the_ticket_row(self):
+		# Two allocators submitting at once must serialise on the ticket row.
+		from unittest.mock import patch
+
+		t, a, b = self.cherry_pair()
+		d = alloc(t, self.cherry_rows(a, b))
+		real = frappe.db.get_value
+		calls = []
+
+		def spy(*args, **kw):
+			calls.append((args[0] if args else kw.get("doctype"), kw.get("for_update")))
+			return real(*args, **kw)
+
+		with patch.object(frappe.db, "get_value", side_effect=spy):
+			d.submit()
+		self.assertIn(("Weighbridge Ticket", True), calls)
+
+	def test_pickup_buttons_refused_outside_allocation(self):
+		from frappe.model.workflow import apply_workflow
+
+		t, a, b = self.cherry_pair()
+		alloc(t, self.cherry_rows(a, b)).submit()
+		with self.assertRaisesRegex(frappe.ValidationError, "allocation"):
+			apply_workflow(frappe.get_doc("Harvest Pickup", a.name), "Unweigh")
+		c = make_pickup(5)
+		frappe.db.set_value("Harvest Pickup", c.name, "weighbridge_ticket", t)
+		frappe.db.set_value("Harvest Pickup Detail", c.block_pickups[0].name, "weight_kg", 100)
+		with self.assertRaisesRegex(frappe.ValidationError, "allocation"):
+			apply_workflow(frappe.get_doc("Harvest Pickup", c.name), "Weigh by Ticket")
+
+	def test_ensure_permissions_does_not_freeze_harvest_pickup(self):
+		from upande_coffee.weighbridge.setup import ensure_permissions
+
+		frappe.db.delete("Custom DocPerm", {"parent": "Harvest Pickup"})
+		frappe.clear_cache(doctype="Harvest Pickup")
+		ensure_permissions()
+		self.assertFalse(frappe.db.exists("Custom DocPerm", {"parent": "Harvest Pickup"}))
+		perms = frappe.get_meta("Harvest Pickup").permissions
+		self.assertTrue(any(p.role == "Coffee Receiver" and p.read for p in perms))
+
+	def test_allocation_helpers_need_a_coffee_role(self):
+		from upande_coffee.weighbridge.handlers import candidate_pickups, propose_cherry_split
+
+		t = push_ticket(CHERRY, 6000, 5000)
+		user = "wb-test-nobody@upande.local"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc({"doctype": "User", "email": user, "first_name": "Nobody", "send_welcome_email": 0,
+				"roles": [{"role": "Weighbridge Device"}]}).insert(ignore_permissions=True)
+		frappe.set_user(user)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				candidate_pickups(t)
+			with self.assertRaises(frappe.PermissionError):
+				propose_cherry_split(t, [])
+		finally:
+			frappe.set_user("Administrator")

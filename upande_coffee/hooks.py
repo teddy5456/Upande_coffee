@@ -86,6 +86,7 @@ doctype_js = {
 # ---------------
 doc_events = {
 	"Harvest Pickup": {
+		"validate": "upande_coffee.weighbridge.handlers.guard_pickup_moves",
 		"on_submit": "upande_coffee.upande_coffee.doctype.harvest_pickup.harvest_pickup.on_submit_create_stock_entry",
 		"on_cancel": "upande_coffee.upande_coffee.doctype.harvest_pickup.harvest_pickup.on_cancel_reverse_stock_entry",
 	},

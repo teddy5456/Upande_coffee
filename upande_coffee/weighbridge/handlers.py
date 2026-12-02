@@ -33,7 +33,30 @@ def _move_pickup(hp, action):
 		frappe.throw(_("{0}: you cannot {1} it from {2}.").format(hp.name, action, hp.workflow_state))
 	hp.set(workflow.workflow_state_field, transition.next_state)
 	hp.flags.ignore_permissions = True
+	hp.flags.weighbridge_allocation = True
 	hp.save()
+
+
+def guard_pickup_moves(doc, method=None):
+	"""Harvest Pickup validate: a pickup weighed by ticket only moves in or out of
+	Weighed through its allocation (submit / cancel), never by its own buttons,
+	or the pickup, the allocation and the ticket fall out of step."""
+	if doc.flags.weighbridge_allocation:
+		return
+	before = doc.get_doc_before_save()
+	if not before or before.workflow_state == doc.workflow_state:
+		return
+	ticket = doc.get("weighbridge_ticket") or before.get("weighbridge_ticket")
+	if ticket and "Weighed" in (before.workflow_state, doc.workflow_state) and doc.workflow_state != "Received":
+		frappe.throw(_("{0} is weighed by ticket {1}. Change it through the ticket's allocation (cancel it to unweigh).").format(
+			doc.name, ticket))
+
+
+def _check_allocator():
+	from upande_coffee.weighbridge.setup import ALLOCATOR_ROLES
+
+	if not (set(ALLOCATOR_ROLES) | {"System Manager"}) & set(frappe.get_roles()):
+		raise frappe.PermissionError(_("Only the coffee office can allocate weighbridge tickets."))
 
 
 # ── Cherry → Harvest Pickup ─────────────────────────────────────────────────
@@ -107,6 +130,7 @@ class CherryIntake:
 def propose_cherry_split(ticket, pickups):
 	"""Split the ticket net over the pickups' block rows by bucket share.
 	Whole kg; the last row takes the rounding remainder."""
+	_check_allocator()
 	if isinstance(pickups, str):
 		pickups = json.loads(pickups)
 	net = flt(frappe.db.get_value("Weighbridge Ticket", ticket, "net_kg"))
@@ -129,6 +153,7 @@ def propose_cherry_split(ticket, pickups):
 @frappe.whitelist()
 def candidate_pickups(ticket):
 	"""Pickups a cherry ticket can be allocated to: open, unweighed, same day or the day before."""
+	_check_allocator()
 	date = getdate(frappe.db.get_value("Weighbridge Ticket", ticket, "posting_date"))
 	return frappe.get_all(
 		"Harvest Pickup",

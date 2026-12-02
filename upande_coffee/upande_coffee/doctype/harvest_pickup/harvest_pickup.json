@@ -163,7 +163,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-02 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Harvest Pickup",
@@ -193,6 +193,15 @@
    "role": "Coffee Harvest Manager",
    "submit": 1,
    "write": 1
+  },
+  {
+   "role": "Coffee Receiver",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 0,
+   "email": 0,
+   "share": 0
   }
  ],
  "sort_field": "date",

@@ -18,7 +18,11 @@ LOAD_TYPES = (
 COLOURS = ("#C0392B", "#E67E22", "#8E6E53", "#6D4C41", "#13A89E", "#0B2545")
 
 ALLOCATOR_ROLES = ("Coffee Harvest Manager", "Coffee Receiver")
-READ_DOCTYPES = ("Weighbridge Ticket", "Weighbridge Load Type", "Weighbridge", "Harvest Pickup")
+READ_DOCTYPES = ("Weighbridge Ticket", "Weighbridge Load Type", "Weighbridge")
+# Coffee Receiver's read ships in harvest_pickup.json; a site that already
+# customised Harvest Pickup's permissions (live Kaitet) ignores that file, so it
+# gets a Custom DocPerm row there — and only there, so no site is newly frozen.
+CUSTOMISED_ONLY = ("Harvest Pickup",)
 
 
 def after_migrate():
@@ -78,8 +82,10 @@ def ensure_permissions():
 	"""The roles that allocate need to read the tickets they allocate."""
 	from frappe.permissions import add_permission
 
-	for doctype in READ_DOCTYPES:
+	for doctype in READ_DOCTYPES + CUSTOMISED_ONLY:
 		if not frappe.db.exists("DocType", doctype):
+			continue
+		if doctype in CUSTOMISED_ONLY and not frappe.db.exists("Custom DocPerm", {"parent": doctype}):
 			continue
 		for role in ALLOCATOR_ROLES:
 			if not frappe.db.exists("Role", role):
