@@ -1,6 +1,6 @@
 # Coffee nursery
 
-Module: Coffee Production. Desk: **Coffee Nursery** workspace and desk tile. Dashboard: `/coffee-nursery`.
+Module: Coffee Production. Desk: **Coffee Nursery** tile (animated, `public/images/upande-coffee-nursery-logo.svg`), workspace (Custom HTML Block "Nursery Navigation", a fixture, fed by `nursery.workspace_summary`) and its own Workspace Sidebar (`upande_coffee/workspace_sidebar/coffee_nursery.json`). Dashboard: `/coffee-nursery`. Full walkthrough and demo script: `nursery-guide.md`.
 
 ## Records
 

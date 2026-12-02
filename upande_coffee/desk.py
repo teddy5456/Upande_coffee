@@ -18,28 +18,29 @@ LABEL = "Coffee"
 LOGO = "/assets/upande_coffee/images/upande-coffee-logo.svg"
 
 
+NURSERY_LOGO = "/assets/upande_coffee/images/upande-coffee-nursery-logo.svg"
 TILES = [
-	(LABEL, "/app/coffee"),
-	("Coffee Nursery", "/app/coffee-nursery"),
+	(LABEL, "/app/coffee", LOGO),
+	("Coffee Nursery", "/app/coffee-nursery", NURSERY_LOGO),
 ]
 
 
 def ensure_desktop_icon():
-	for label, link in TILES:
+	for label, link, logo in TILES:
 		try:
-			icon = _icon(label, link)
+			icon = _icon(label, link, logo)
 			_add_to_saved_layouts(icon)
 		except Exception:
 			frappe.log_error(title=f"Coffee: could not set up the {label} desk tile")
 
 
-def _icon(label=LABEL, link="/app/coffee"):
+def _icon(label=LABEL, link="/app/coffee", logo=LOGO):
 	name = frappe.db.get_value("Desktop Icon", {"label": label})
 	if name:
 		icon = frappe.get_doc("Desktop Icon", name)
 		# a tile this app made keeps the current logo; a site's own tile stays as it is
-		if icon.app == "upande_coffee" and icon.logo_url != LOGO:
-			icon.db_set("logo_url", LOGO, update_modified=False)
+		if icon.app == "upande_coffee" and icon.logo_url != logo:
+			icon.db_set("logo_url", logo, update_modified=False)
 		return icon
 	icon = frappe.get_doc(
 		{
@@ -49,7 +50,7 @@ def _icon(label=LABEL, link="/app/coffee"):
 			"link_type": "External",
 			"link": link,
 			"app": "upande_coffee",
-			"logo_url": LOGO,
+			"logo_url": logo,
 			"bg_color": "gray",
 			# not standard: a standard icon saved in developer mode is
 			# exported back into the app as JSON

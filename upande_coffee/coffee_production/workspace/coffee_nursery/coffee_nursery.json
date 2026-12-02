@@ -1,9 +1,15 @@
 {
  "app": "upande_coffee",
  "charts": [],
- "content": "[{\"id\": \"cn_h1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Coffee Nursery</b></span>\", \"col\": 12}}, {\"id\": \"cn_s0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Nursery dashboard\", \"col\": 3}}, {\"id\": \"cn_s1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Daily Check\", \"col\": 3}}, {\"id\": \"cn_s2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Nursery Lot\", \"col\": 3}}, {\"id\": \"cn_s3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Reservation\", \"col\": 3}}, {\"id\": \"cn_s4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dispatch\", \"col\": 3}}, {\"id\": \"cn_s5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Seed Consignment\", \"col\": 3}}, {\"id\": \"cn_s6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Purchase\", \"col\": 3}}, {\"id\": \"cn_s7\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Monthly Review\", \"col\": 3}}, {\"id\": \"cn_h2\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Records</b></span>\", \"col\": 12}}, {\"id\": \"cn_c0\", \"type\": \"card\", \"data\": {\"card_name\": \"Beds & lots\", \"col\": 3}}, {\"id\": \"cn_c1\", \"type\": \"card\", \"data\": {\"card_name\": \"Checks\", \"col\": 3}}, {\"id\": \"cn_c2\", \"type\": \"card\", \"data\": {\"card_name\": \"Allocation\", \"col\": 3}}, {\"id\": \"cn_c3\", \"type\": \"card\", \"data\": {\"card_name\": \"Purchases & setup\", \"col\": 3}}]",
+ "content": "[{\"id\": \"cn-nav\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Nursery Navigation\", \"col\": 12}}]",
  "creation": "2026-12-02 10:00:00",
- "custom_blocks": [],
+ "custom_blocks": [
+  {
+   "custom_block_name": "Nursery Navigation",
+   "doctype": "Workspace Custom Block",
+   "label": "Nursery Navigation"
+  }
+ ],
  "docstatus": 0,
  "doctype": "Workspace",
  "for_user": "",
@@ -146,7 +152,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-02 10:00:00",
+ "modified": "2026-12-02 16:00:00",
  "modified_by": "Administrator",
  "module": "Coffee Production",
  "name": "Coffee Nursery",
@@ -157,64 +163,7 @@
  "quick_lists": [],
  "roles": [],
  "sequence_id": 31.0,
- "shortcuts": [
-  {
-   "color": "Green",
-   "doc_view": "List",
-   "label": "Nursery dashboard",
-   "type": "URL",
-   "url": "/coffee-nursery"
-  },
-  {
-   "color": "Blue",
-   "doc_view": "List",
-   "label": "Daily Check",
-   "link_to": "Nursery Daily Check",
-   "type": "DocType"
-  },
-  {
-   "color": "Green",
-   "doc_view": "List",
-   "label": "Nursery Lot",
-   "link_to": "Nursery Lot",
-   "type": "DocType"
-  },
-  {
-   "color": "Orange",
-   "doc_view": "List",
-   "label": "Reservation",
-   "link_to": "Seedling Reservation",
-   "type": "DocType"
-  },
-  {
-   "color": "Purple",
-   "doc_view": "List",
-   "label": "Dispatch",
-   "link_to": "Seedling Dispatch",
-   "type": "DocType"
-  },
-  {
-   "color": "Grey",
-   "doc_view": "List",
-   "label": "Seed Consignment",
-   "link_to": "Seed Consignment",
-   "type": "DocType"
-  },
-  {
-   "color": "Grey",
-   "doc_view": "List",
-   "label": "Purchase",
-   "link_to": "Nursery Purchase",
-   "type": "DocType"
-  },
-  {
-   "color": "Cyan",
-   "doc_view": "List",
-   "label": "Monthly Review",
-   "link_to": "Nursery Monthly Review",
-   "type": "DocType"
-  }
- ],
+ "shortcuts": [],
  "title": "Coffee Nursery",
  "type": "Workspace"
 }

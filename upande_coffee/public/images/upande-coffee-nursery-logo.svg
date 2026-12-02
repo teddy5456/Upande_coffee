@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img" aria-label="Upande Coffee Nursery">
+  <!--
+    Upande Coffee Nursery mark, a sibling of the Coffee tile.
+    Plays once on load: a black potting tube slides in, a coffee seed drops
+    into it, a water drop falls, and a seedling sprouts: the stem grows and two
+    pairs of leaves unfold. Then the Upande arrow rises out of the seedling and
+    grows to full size while the pot falls away: seed to seedling. It comes to
+    rest as the plain Upande arrow badge, the same artwork as the Coffee tile,
+    so the Upande tiles sit level on the desk once they have finished.
+
+    Pure CSS, no script: the desk draws this through img, where scripts never
+    run. With reduced motion set, only the resting mark is shown. Keep this
+    file well formed XML and never put two hyphens in a row inside a comment,
+    or the desk shows a broken image.
+  -->
+  <style>
+    .pot    { animation: slide 2.6s cubic-bezier(.3,.7,.2,1) both; }
+    .seed   { animation: drop 2.6s cubic-bezier(.5,0,.8,.6) both; }
+    .water  { animation: water 2.6s cubic-bezier(.5,0,.8,.6) both; }
+    .stem   { transform-box: view-box; transform-origin: 50px 47px;
+              animation: grow 2.6s cubic-bezier(.3,.7,.2,1) both; }
+    .leafL1 { transform-box: view-box; transform-origin: 50px 38px; animation: unfoldL 2.6s ease-out both; }
+    .leafR1 { transform-box: view-box; transform-origin: 50px 38px; animation: unfoldR 2.6s ease-out both; }
+    .leafL2 { transform-box: view-box; transform-origin: 50px 30px; animation: unfoldL2 2.6s ease-out both; }
+    .leafR2 { transform-box: view-box; transform-origin: 50px 30px; animation: unfoldR2 2.6s ease-out both; }
+    .goods  { animation: away 2.6s ease-in both; }
+    .arrow  { transform-box: view-box; transform-origin: 50px 50px;
+              animation: rise 2.6s cubic-bezier(.3,.7,.2,1) both; }
+    @keyframes slide {
+      0%        { transform: translate(0, 60px); }
+      18%, 100% { transform: translate(0, 0); }
+    }
+    @keyframes drop {
+      0%, 16%   { transform: translate(0, -42px); opacity: 0; }
+      18%       { opacity: 1; }
+      28%       { transform: translate(0, 0); opacity: 1; }
+      34%, 100% { transform: translate(0, 0); opacity: 0; }
+    }
+    @keyframes water {
+      0%, 26%   { transform: translate(0, -40px); opacity: 0; }
+      28%       { opacity: 1; }
+      36%       { transform: translate(0, 0); opacity: 1; }
+      40%, 100% { transform: translate(0, 2px); opacity: 0; }
+    }
+    @keyframes grow {
+      0%, 32%   { transform: scaleY(0); }
+      48%, 100% { transform: scaleY(1); }
+    }
+    @keyframes unfoldL {
+      0%, 42%   { transform: rotate(60deg) scale(0); }
+      54%, 100% { transform: rotate(0) scale(1); }
+    }
+    @keyframes unfoldR {
+      0%, 42%   { transform: rotate(-60deg) scale(0); }
+      54%, 100% { transform: rotate(0) scale(1); }
+    }
+    @keyframes unfoldL2 {
+      0%, 48%   { transform: rotate(60deg) scale(0); }
+      60%, 100% { transform: rotate(0) scale(1); }
+    }
+    @keyframes unfoldR2 {
+      0%, 48%   { transform: rotate(-60deg) scale(0); }
+      60%, 100% { transform: rotate(0) scale(1); }
+    }
+    @keyframes rise {
+      /* tiny and hidden in the leaves, up above the seedling, then home */
+      0%, 60%   { transform: translate(0, -8px) scale(.2); opacity: 0; }
+      64%       { opacity: 1; }
+      72%, 76%  { transform: translate(0, -22px) scale(.3); opacity: 1; }
+      96%, 100% { transform: translate(0, 0) scale(1); opacity: 1; }
+    }
+    @keyframes away {
+      0%, 68%   { opacity: 1; transform: translate(0, 0); }
+      86%, 100% { opacity: 0; transform: translate(0, 10px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .arrow { animation: none; }
+      .goods { display: none; }
+    }
+  </style>
+
+  <clipPath id="badge"><circle cx="50" cy="50" r="49"/></clipPath>
+
+  <circle cx="50" cy="50" r="49.3" fill="#ffffff" stroke="#1c1b19" stroke-width="0.7"/>
+
+  <g clip-path="url(#badge)">
+  <g class="goods">
+    <!-- the seedling, behind the pot rim -->
+    <g class="pot">
+      <rect class="stem" x="49" y="22" width="2" height="26" rx="1" fill="#4f7a3a"/>
+      <!-- first leaf pair: the cotyledons, low on the stem -->
+      <path class="leafL1" d="M50 38 C44 38 38 35 35 30 C41 29 47 32 50 38 Z" fill="#6a9a4c"/>
+      <path class="leafR1" d="M50 38 C56 38 62 35 65 30 C59 29 53 32 50 38 Z" fill="#5e8f42"/>
+      <!-- second leaf pair, higher and darker: true coffee leaves -->
+      <path class="leafL2" d="M50 30 C45 29 40 25 39 20 C44 20 48 24 50 30 Z" fill="#3f6b31"/>
+      <path class="leafR2" d="M50 30 C55 29 60 25 61 20 C56 20 52 24 50 30 Z" fill="#355d29"/>
+      <!-- potting mix -->
+      <ellipse cx="50" cy="48" rx="15" ry="3.2" fill="#5b3a24"/>
+    </g>
+    <!-- the coffee seed (parchment bean) dropping into the tube -->
+    <g class="seed">
+      <ellipse cx="50" cy="45" rx="4" ry="5.2" fill="#c9a878" stroke="#8a6437" stroke-width="1"/>
+      <path d="M50 40.6 C48.6 43 51.4 47 50 49.4" fill="none" stroke="#8a6437" stroke-width="1"/>
+    </g>
+    <!-- a drop of water -->
+    <path class="water" d="M66 36 C66 36 62.5 40.5 62.5 42.6 A3.5 3.5 0 0 0 69.5 42.6 C69.5 40.5 66 36 66 36 Z" fill="#5d8fb8"/>
+  </g>
+
+  <!-- the Upande arrow, same artwork as the Coffee tile; rises out of the seedling -->
+  <g class="arrow">
+    <polygon points="24.4,23.8 64,23.8 64,36.3 24.4,36.3" fill="#635e59"/>
+    <polygon points="59.2,23.8 64,23.8 64,36.3 59.2,36.3" fill="#5a5752"/>
+    <polygon points="64,23.8 76.5,23.8 76.5,76.2 64,76.2" fill="#45433f"/>
+    <polygon points="24.4,64.6 50.5,38.5 64,36.3 64,47.9 35.8,76.2 24.4,76.2" fill="#45433f"/>
+    <polygon points="50,39.2 64,36.3 64,47.9 60.4,51.4 60.4,40.6" fill="#1c1b19"/>
+  </g>
+
+  <g class="goods">
+    <g class="pot">
+      <!-- black polythene potting tube, in front of the stem base and the arrow -->
+      <path d="M34 48 L66 48 L64 74 Q63.4 78 59 78 L41 78 Q36.6 78 36 74 Z"
+            fill="#1c1b19" stroke="#0a0a0a" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M38 55 L62 55 M38.6 63 L61.4 63 M39.2 71 L60.8 71" stroke="#3a3a34" stroke-width="1"/>
+      <ellipse cx="50" cy="48" rx="16" ry="3.4" fill="none" stroke="#3a3a34" stroke-width="1.6"/>
+      <!-- the nursery bed under it -->
+      <rect x="22" y="78" width="56" height="5" rx="2.5" fill="#a8824d"/>
+    </g>
+  </g>
+  </g>
+</svg>

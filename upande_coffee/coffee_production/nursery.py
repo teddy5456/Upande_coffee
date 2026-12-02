@@ -667,3 +667,56 @@ def ensure_settings():
 		frappe.clear_document_cache("Coffee Nursery Settings", "Coffee Nursery Settings")
 	except Exception:
 		frappe.log_error(title="Coffee nursery: could not set default settings")
+
+
+# ------------------------------------------------------------------ workspace
+
+
+@frappe.whitelist()
+def workspace_summary():
+	"""Small, fast figures for the Coffee Nursery workspace strip and alerts."""
+	if not frappe.has_permission("Nursery Lot", "read"):
+		return {}
+	s = settings()
+	today = getdate(nowdate())
+	lots = frappe.db.sql(
+		"""select coalesce(sum(healthy),0), coalesce(sum(in_sick_bed),0), coalesce(sum(in_quarantine),0),
+			coalesce(sum(case when stage in ('Ready','Hardening') then healthy else 0 end),0),
+			coalesce(sum(case when days_behind > 0 then 1 else 0 end),0), count(*)
+		from `tabNursery Lot` where closed = 0"""
+	)[0]
+	healthy, sick, quar, ready, late, open_lots = (cint(x) for x in lots)
+	alive = healthy + sick + quar
+	last_check = frappe.db.sql("select max(check_date) from `tabNursery Daily Check` where docstatus=1")[0][0]
+	overdue = frappe.db.sql(
+		"""select count(*), coalesce(sum(balance_qty),0) from `tabSeedling Reservation`
+		where status in ('Reserved','Partly Dispatched') and wanted_by < %s""",
+		today,
+	)[0]
+	awaited = frappe.db.sql(
+		"""select count(*) from `tabSeed Consignment` where status='Ordered' and expected_arrival < %s""", today
+	)[0][0]
+	counts = {}
+	for dt in ("Nursery Lot", "Nursery Bed", "Seed Consignment", "Seedling Reservation", "Seedling Dispatch",
+	           "Nursery Daily Check", "Nursery Monthly Review", "Nursery Purchase"):
+		counts[dt] = frappe.db.count(dt)
+	counts["open_reservations"] = frappe.db.count(
+		"Seedling Reservation", {"status": ["in", ["Reserved", "Partly Dispatched"]]}
+	)
+	return {
+		"capacity": cint(s.capacity),
+		"alive": alive,
+		"healthy": healthy,
+		"ready": ready,
+		"sick": sick,
+		"quarantine": quar,
+		"open_lots": open_lots,
+		"late_lots": cint(late),
+		"utilisation": flt(alive * 100.0 / cint(s.capacity), 1) if cint(s.capacity) else 0,
+		"last_check": str(last_check) if last_check else None,
+		"days_since_check": date_diff(today, last_check) if last_check else None,
+		"overdue_reservations": cint(overdue[0]),
+		"overdue_seedlings": cint(overdue[1]),
+		"late_consignments": cint(awaited),
+		"counts": counts,
+	}
