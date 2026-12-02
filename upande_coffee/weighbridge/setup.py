@@ -15,7 +15,10 @@ LOAD_TYPES = (
 	("Outgrower parchment in", "Incoming", "Customer", "Coffee Outgrower Intake", 1, 1),
 	("Clean coffee out", "Outgoing", "Customer", "Coffee Dispatch", 1, 1),
 )
-COLOURS = ("#C0392B", "#E67E22", "#8E6E53", "#6D4C41", "#13A89E", "#0B2545")
+# Upande palette, one per stage: cherry red, tables amber, coffee browns, outgrower teal, dispatch ink.
+COLOURS = ("#b91c1c", "#d9962e", "#8a6437", "#53381c", "#228883", "#1c1b19")
+# The first seed's colours; a load type still carrying one is recoloured, a hand-picked colour is kept.
+OLD_COLOURS = {"#C0392B", "#E67E22", "#8E6E53", "#6D4C41", "#13A89E", "#0B2545"}
 
 ALLOCATOR_ROLES = ("Coffee Harvest Manager", "Coffee Receiver")
 READ_DOCTYPES = ("Weighbridge Ticket", "Weighbridge Load Type", "Weighbridge")
@@ -38,6 +41,7 @@ def ensure_load_types():
 	if not frappe.db.table_exists("Weighbridge Load Type"):
 		return
 	if frappe.db.count("Weighbridge Load Type", {"allocation_handler": ["like", "Coffee %"]}):
+		_recolour_seeded()
 		return
 	for (name, direction, party_type, handler, bags, batch), colour in zip(LOAD_TYPES, COLOURS):
 		if frappe.db.exists("Weighbridge Load Type", name):
@@ -55,6 +59,13 @@ def ensure_load_types():
 				"color": colour,
 			}
 		).insert(ignore_permissions=True)
+
+
+def _recolour_seeded():
+	for (name, *_rest), colour in zip(LOAD_TYPES, COLOURS):
+		current = frappe.db.get_value("Weighbridge Load Type", name, "color")
+		if current and current.upper() in OLD_COLOURS:
+			frappe.db.set_value("Weighbridge Load Type", name, "color", colour, update_modified=False)
 
 
 def ensure_custom_fields():

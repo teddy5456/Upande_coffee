@@ -280,3 +280,13 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 				propose_cherry_split(t, [])
 		finally:
 			frappe.set_user("Administrator")
+
+	def test_load_types_recoloured_in_upande_palette_unless_edited(self):
+		from upande_coffee.weighbridge.setup import COLOURS, LOAD_TYPES, ensure_load_types
+
+		frappe.db.set_value("Weighbridge Load Type", "Clean coffee out", "color", "#0B2545")  # old seed colour
+		frappe.db.set_value("Weighbridge Load Type", "Cherry → wet mill", "color", "#123456")  # edited by hand
+		ensure_load_types()
+		self.assertEqual(frappe.db.get_value("Weighbridge Load Type", "Clean coffee out", "color"), "#1c1b19")
+		self.assertEqual(frappe.db.get_value("Weighbridge Load Type", "Cherry → wet mill", "color"), "#123456")
+		self.assertEqual(dict(zip([lt[0] for lt in LOAD_TYPES], COLOURS))["Outgrower parchment in"], "#228883")
