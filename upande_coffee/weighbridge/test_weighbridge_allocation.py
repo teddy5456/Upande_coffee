@@ -170,3 +170,14 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		d.submit()
 		self.assertEqual(frappe.db.get_value("Delivery Note", dn.name, "weighbridge_ticket"), t)
 		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "Allocated")
+
+	def test_dashboard_queue_and_totals(self):
+		from upande_coffee.weighbridge.dashboard import get_dashboard
+
+		t = push_ticket(CHERRY, 6000, 5000)
+		data = get_dashboard()
+		self.assertIn(t, [q["ticket_no"] for q in data["queue"]])
+		cherry = next(r for r in data["by_load_type"] if r["load_type"] == CHERRY)
+		self.assertGreaterEqual(cherry["today_kg"], 1000)
+		self.assertIn("stages", data)
+		self.assertIn("bridges", data)
