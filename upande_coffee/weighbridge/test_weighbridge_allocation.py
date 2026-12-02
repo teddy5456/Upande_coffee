@@ -315,3 +315,17 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		from upande_coffee.weighbridge.dashboard import get_dashboard
 
 		self.assertIn(PREFIX, [b["name"] for b in get_dashboard()["bridges"]])
+
+	def test_renamed_coffee_crop_is_not_seeded_again(self):
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		settings = frappe.get_doc("Upande Sensors Settings")
+		for table in ("crops", "load_types", "fields", "list_values"):
+			for r in settings.get(table):
+				if r.get("crop") == "Coffee":
+					r.crop = "Arabica"
+		for r in settings.scales:
+			r.crops = r.crops.replace("Coffee", "Arabica")
+		settings.save(ignore_permissions=True)
+		ensure_load_types()
+		self.assertFalse(any(r.crop == "Coffee" for r in frappe.get_doc("Upande Sensors Settings").crops))

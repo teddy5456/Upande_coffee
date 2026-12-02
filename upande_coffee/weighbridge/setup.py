@@ -50,18 +50,18 @@ def ensure_load_types():
 		return
 	settings = frappe.get_doc(SETTINGS)
 	changed = False
-	if not any((r.crop or "").casefold() == CROP.casefold() for r in settings.crops):
-		settings.append("crops", {"crop": CROP, "active": 1, "units": "\n".join(CROP_UNITS)})
-		for field, label in CROP_FIELDS:
-			settings.append("fields", {"crop": CROP, "field": field, "label": label, "show": "auto"})
-		changed = True
 	if any((r.allocation_handler or "").startswith("Coffee ") for r in settings.load_types):
+		# Seeded before: a renamed or removed Coffee crop is the site's choice, not re-added.
 		for (name, *_rest), colour in zip(LOAD_TYPES, COLOURS):
 			for r in settings.load_types:
 				if r.load_type == name and (r.color or "").upper() in OLD_COLOURS:
 					r.color = colour
 					changed = True
 	else:
+		if not any((r.crop or "").casefold() == CROP.casefold() for r in settings.crops):
+			settings.append("crops", {"crop": CROP, "active": 1, "units": "\n".join(CROP_UNITS)})
+			for field, label in CROP_FIELDS:
+				settings.append("fields", {"crop": CROP, "field": field, "label": label, "show": "auto"})
 		have = {(r.load_type or "").casefold() for r in settings.load_types}
 		for (name, direction, party_type, handler, bags, batch), colour in zip(LOAD_TYPES, COLOURS):
 			if name.casefold() in have:
