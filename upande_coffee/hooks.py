@@ -37,7 +37,7 @@ fixtures = [
 			"Coffee Parchment (Pre-Mill)", "Coffee Dispatch", "Coffee Cupping"]]],
 	},
 	# The Coffee workspace is this one block (same design as Roses Production).
-	{"doctype": "Custom HTML Block", "filters": [["name", "in", ["Coffee Navigation", "Nursery Navigation", "Coffee Production Navigation"]]]},
+	{"doctype": "Custom HTML Block", "filters": [["name", "=", "Coffee Navigation"]]},
 	# pickers are paid by Payment Entry with the Harvester as the party
 	{"doctype": "Party Type", "filters": [["name", "=", "Harvester"]]},
 ]
@@ -56,7 +56,6 @@ after_migrate = [
 	"upande_coffee.custom_fields.relax_foreign_mandatory_fields",
 	"upande_coffee.parchment.setup_parchment_types",
 	"upande_coffee.desk.ensure_desktop_icon",
-	"upande_coffee.coffee_production.nursery.ensure_settings",
 	"upande_coffee.weighbridge.setup.after_migrate",
 ]
 
