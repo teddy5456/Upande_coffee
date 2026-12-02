@@ -18,7 +18,7 @@ LOAD_TYPES = (
 COLOURS = ("#C0392B", "#E67E22", "#8E6E53", "#6D4C41", "#13A89E", "#0B2545")
 
 ALLOCATOR_ROLES = ("Coffee Harvest Manager", "Coffee Receiver")
-READ_DOCTYPES = ("Weighbridge Ticket", "Weighbridge Load Type", "Weighbridge")
+READ_DOCTYPES = ("Weighbridge Ticket", "Weighbridge Load Type", "Weighbridge", "Harvest Pickup")
 
 
 def after_migrate():

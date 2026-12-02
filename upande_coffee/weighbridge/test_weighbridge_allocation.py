@@ -71,6 +71,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.db.rollback()
+		frappe.clear_cache(doctype="Harvest Pickup")  # a test may add Custom DocPerm rows, rolled back above
 
 	def cherry_pair(self):
 		a, b = make_pickup(10), make_pickup(30)
@@ -181,3 +182,43 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		self.assertGreaterEqual(cherry["today_kg"], 1000)
 		self.assertIn("stages", data)
 		self.assertIn("bridges", data)
+
+	def test_receiver_without_pickup_write_can_allocate_cherry(self):
+		# The coffee office allocates with Coffee Receiver alone; that role has no
+		# Harvest Pickup write on Kaitet, so the pickup moves ride on the allocation.
+		user = "wb-test-receiver@upande.local"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc({"doctype": "User", "email": user, "first_name": "WB Receiver", "send_welcome_email": 0,
+				"roles": [{"role": "Coffee Receiver"}]}).insert(ignore_permissions=True)
+		self.assertFalse(frappe.has_permission("Harvest Pickup", "write", user=user))
+		from upande_coffee.weighbridge.setup import ensure_permissions
+
+		ensure_permissions()
+		self.assertFalse(frappe.has_permission("Harvest Pickup", "write", user=user))
+		t, a, b = self.cherry_pair()
+		frappe.set_user(user)
+		try:
+			d = alloc(t, self.cherry_rows(a, b))
+			d.submit()
+		finally:
+			frappe.set_user("Administrator")
+		a.reload()
+		self.assertEqual((a.workflow_state, a.total_weight_kg, a.weighbridge_ticket), ("Weighed", 250, t))
+		self.assertTrue(frappe.has_permission("Harvest Pickup", "read", user=user))
+
+	def test_drying_removal_refuses_type_not_on_tables(self):
+		# The DA refuses to submit a removal of a type that never went on its tables,
+		# so the allocation must refuse it up front rather than strand the DA.
+		batch = frappe.db.get_value("Batch", {"item": frappe.db.get_single_value("Coffee Settings", "cherry_item")})
+		table = frappe.get_all("Drying Table", pluck="name", limit=1)[0]
+		da = frappe.get_doc({"doctype": "Drying Assignment", "batch": batch, "start_date": today(),
+			"drying_status": "In Progress",
+			"table_assignments": [{"drying_table": table, "coffee_type": "P1", "debes_quantity": 1, "initial_weight_kg": 50}]})
+		da.flags.ignore_validate = True  # table capacity is not what this test is about
+		da.insert()
+		t = push_ticket("Tables → storage bins", 3200, 2500)  # net 700
+		with self.assertRaisesRegex(frappe.ValidationError, "no P2 was put"):
+			alloc(t, [{"coffee_type": "P1", "qty_kg": 560, "warehouse": "BIN 4 - KL"},
+				{"coffee_type": "P2", "qty_kg": 140, "warehouse": "BIN 5 - KL"}], drying_assignment=da.name)
+		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 4 - KL"}], drying_assignment=da.name)
+		self.assertEqual(d.allocated_kg, 700)

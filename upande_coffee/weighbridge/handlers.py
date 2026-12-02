@@ -14,10 +14,26 @@ import json
 
 import frappe
 from frappe import _
-from frappe.model.workflow import apply_workflow
+from frappe.model.workflow import get_transitions, get_workflow
 from frappe.utils import add_days, cint, flt, getdate
 
+from upande_coffee import parchment
+
 OPEN_PICKUP_STATES = ("Draft", "Pending Weigh Approval")
+
+
+def _move_pickup(hp, action):
+	"""Run a Harvest Pickup workflow transition for the allocator. The session
+	user must still hold the transition's role, but the save is part of the
+	allocation, so it does not also need Harvest Pickup write (Coffee Receiver
+	has none)."""
+	workflow = get_workflow(hp.doctype)
+	transition = next((t for t in get_transitions(hp, workflow) if t.action == action), None)
+	if not transition:
+		frappe.throw(_("{0}: you cannot {1} it from {2}.").format(hp.name, action, hp.workflow_state))
+	hp.set(workflow.workflow_state_field, transition.next_state)
+	hp.flags.ignore_permissions = True
+	hp.save()
 
 
 # ── Cherry → Harvest Pickup ─────────────────────────────────────────────────
@@ -73,7 +89,7 @@ class CherryIntake:
 			for row in rows:
 				frappe.db.set_value("Harvest Pickup Detail", row.pickup_row, "weight_kg", flt(row.qty_kg, 3), update_modified=False)
 			frappe.db.set_value("Harvest Pickup", name, "weighbridge_ticket", alloc.ticket, update_modified=False)
-			apply_workflow(frappe.get_doc("Harvest Pickup", name), "Weigh by Ticket")
+			_move_pickup(frappe.get_doc("Harvest Pickup", name), "Weigh by Ticket")
 
 	@staticmethod
 	def on_cancel(alloc):
@@ -81,7 +97,7 @@ class CherryIntake:
 			hp = frappe.get_doc("Harvest Pickup", name)
 			if hp.docstatus != 0 or hp.workflow_state != "Weighed" or hp.weighbridge_ticket != alloc.ticket:
 				frappe.throw(_("{0} has moved on ({1}); it can no longer be un-weighed.").format(name, hp.workflow_state))
-			apply_workflow(hp, "Unweigh")
+			_move_pickup(hp, "Unweigh")
 			for d in hp.block_pickups:
 				frappe.db.set_value("Harvest Pickup Detail", d.name, "weight_kg", 0, update_modified=False)
 			frappe.db.set_value("Harvest Pickup", name, {"weighbridge_ticket": None, "total_weight_kg": 0}, update_modified=False)
@@ -140,9 +156,14 @@ class DryingRemoval:
 			frappe.throw(_("{0} uses removal mode {1}; set it to Per Coffee Type to take weighbridge loads.").format(da.name, da.removal_mode))
 		if not alloc.rows:
 			frappe.throw(_("Add the coffee type, kg and target bin."))
+		# Same rule the DA applies when it is submitted: only types that went on its tables come off them.
+		loaded = {parchment.parchment_type_for(r.coffee_type) for r in da.table_assignments
+			if r.coffee_type and flt(r.debes_quantity)}
 		for row in alloc.rows:
 			if not (row.coffee_type and row.warehouse and flt(row.qty_kg) > 0):
 				frappe.throw(_("Row {0}: coffee type, kg and target bin are all needed.").format(row.idx))
+			if parchment.parchment_type_for(row.coffee_type) not in loaded:
+				frappe.throw(_("Row {0}: no {1} was put on {2}'s tables.").format(row.idx, row.coffee_type, da.name))
 		alloc.allocated_kg = flt(sum(flt(r.qty_kg) for r in alloc.rows), 3)
 
 	@staticmethod
