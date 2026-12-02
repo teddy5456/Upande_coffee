@@ -65,13 +65,16 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 
 		frappe.set_user("Administrator")
 		ensure_load_types()
-		if not frappe.db.exists("Weighbridge", PREFIX):
-			frappe.get_doc({"doctype": "Weighbridge", "ticket_prefix": PREFIX, "title": "Coffee Test Bridge",
-				"device_user": "Administrator"}).insert(ignore_permissions=True)
+		settings = frappe.get_doc("Upande Sensors Settings")
+		if not any(r.ticket_prefix == PREFIX for r in settings.scales):
+			settings.append("scales", {"ticket_prefix": PREFIX, "title": "Coffee Test Bridge", "crops": "Coffee",
+				"active": 1, "device_user": "Administrator"})
+			settings.save(ignore_permissions=True)
 
 	def tearDown(self):
 		frappe.db.rollback()
 		frappe.clear_cache(doctype="Harvest Pickup")  # a test may add Custom DocPerm rows, rolled back above
+		frappe.clear_document_cache("Upande Sensors Settings", "Upande Sensors Settings")
 
 	def cherry_pair(self):
 		a, b = make_pickup(10), make_pickup(30)
@@ -284,9 +287,31 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 	def test_load_types_recoloured_in_upande_palette_unless_edited(self):
 		from upande_coffee.weighbridge.setup import COLOURS, LOAD_TYPES, ensure_load_types
 
-		frappe.db.set_value("Weighbridge Load Type", "Clean coffee out", "color", "#0B2545")  # old seed colour
-		frappe.db.set_value("Weighbridge Load Type", "Cherry → wet mill", "color", "#123456")  # edited by hand
+		def colour(name):
+			return next(r.color for r in frappe.get_doc("Upande Sensors Settings").load_types if r.load_type == name)
+
+		settings = frappe.get_doc("Upande Sensors Settings")
+		for r in settings.load_types:
+			if r.load_type == "Clean coffee out":
+				r.color = "#0B2545"  # old seed colour
+			if r.load_type == "Cherry → wet mill":
+				r.color = "#123456"  # edited by hand
+		settings.save(ignore_permissions=True)
 		ensure_load_types()
-		self.assertEqual(frappe.db.get_value("Weighbridge Load Type", "Clean coffee out", "color"), "#1c1b19")
-		self.assertEqual(frappe.db.get_value("Weighbridge Load Type", "Cherry → wet mill", "color"), "#123456")
+		self.assertEqual(colour("Clean coffee out"), "#1c1b19")
+		self.assertEqual(colour("Cherry → wet mill"), "#123456")
 		self.assertEqual(dict(zip([lt[0] for lt in LOAD_TYPES], COLOURS))["Outgrower parchment in"], "#228883")
+
+	def test_coffee_crop_and_load_types_seeded_into_settings(self):
+		from upande_coffee.weighbridge.setup import LOAD_TYPES
+
+		settings = frappe.get_doc("Upande Sensors Settings")
+		self.assertTrue(any(r.crop == "Coffee" for r in settings.crops))
+		coffee = {r.load_type: r for r in settings.load_types if r.crop == "Coffee"}
+		for name, _direction, _party, handler, *_ in LOAD_TYPES:
+			self.assertEqual(coffee[name].allocation_handler, handler)
+
+	def test_dashboard_lists_scales_from_settings(self):
+		from upande_coffee.weighbridge.dashboard import get_dashboard
+
+		self.assertIn(PREFIX, [b["name"] for b in get_dashboard()["bridges"]])

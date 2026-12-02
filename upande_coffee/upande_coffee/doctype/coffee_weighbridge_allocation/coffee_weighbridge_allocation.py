@@ -9,6 +9,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from upande_coffee.weighbridge.handlers import HANDLERS, ROW_TOTAL_HANDLERS
+from upande_sensors.api import weighing_config
 
 
 class CoffeeWeighbridgeAllocation(Document):
@@ -16,7 +17,8 @@ class CoffeeWeighbridgeAllocation(Document):
 		ticket = self._ticket()
 		self.load_type, self.net_kg, self.vehicle = ticket.load_type, flt(ticket.net_kg, 3), ticket.vehicle
 		self.party = ticket.party or ticket.party_name
-		self.handler = frappe.db.get_value("Weighbridge Load Type", ticket.load_type, "allocation_handler")
+		lt = weighing_config.load_type(ticket.load_type)
+		self.handler = lt.allocation_handler if lt else None
 		handler = HANDLERS.get(self.handler)
 		if not handler:
 			frappe.throw(_("Load type {0} has no coffee next step.").format(frappe.bold(ticket.load_type)))

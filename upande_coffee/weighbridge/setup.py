@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Upande and contributors
 # For license information, please see license.txt
-"""Coffee's side of Weights & Scales: seeded load types, the Delivery Note link
+"""Coffee's side of Weights & Scales: the seeded Coffee crop and load types (in
+Upande Sensors Settings), the Delivery Note link
 field, and read access to tickets for the coffee roles that allocate them."""
 
 import frappe
@@ -21,7 +22,7 @@ COLOURS = ("#b91c1c", "#d9962e", "#8a6437", "#53381c", "#228883", "#1c1b19")
 OLD_COLOURS = {"#C0392B", "#E67E22", "#8E6E53", "#6D4C41", "#13A89E", "#0B2545"}
 
 ALLOCATOR_ROLES = ("Coffee Harvest Manager", "Coffee Receiver")
-READ_DOCTYPES = ("Weighbridge Ticket", "Weighbridge Load Type", "Weighbridge")
+READ_DOCTYPES = ("Weighbridge Ticket",)
 # Coffee Receiver's read ships in harvest_pickup.json; a site that already
 # customised Harvest Pickup's permissions (live Kaitet) ignores that file, so it
 # gets a Custom DocPerm row there — and only there, so no site is newly frozen.
@@ -36,36 +37,44 @@ def after_migrate():
 			frappe.log_error(title=f"upande_coffee weighbridge setup: {step.__name__}")
 
 
+CROP = "Coffee"
+CROP_UNITS = ("Bags", "Cherry", "Parchment")
+CROP_FIELDS = (("item", "Item / grade"), ("unit", "Load"), ("batch", "Batch / lot"))
+SETTINGS = "Upande Sensors Settings"
+
+
 def ensure_load_types():
-	"""Seed the coffee load types once. Users may rename, edit or deactivate them."""
-	if not frappe.db.table_exists("Weighbridge Load Type"):
+	"""Seed the Coffee crop and the coffee load types into Upande Sensors Settings →
+	Weights & Scales once. Users may rename, edit or deactivate them afterwards."""
+	if not frappe.db.exists("DocType", "Weighing Load Type"):
 		return
-	if frappe.db.count("Weighbridge Load Type", {"allocation_handler": ["like", "Coffee %"]}):
-		_recolour_seeded()
-		return
-	for (name, direction, party_type, handler, bags, batch), colour in zip(LOAD_TYPES, COLOURS):
-		if frappe.db.exists("Weighbridge Load Type", name):
-			continue
-		frappe.get_doc(
-			{
-				"doctype": "Weighbridge Load Type",
-				"load_type": name,
-				"direction": direction,
-				"party_type": party_type,
-				"allocation_handler": handler,
-				"ask_bags": bags,
-				"ask_batch": batch,
-				"ask_remarks": 1,
-				"color": colour,
-			}
-		).insert(ignore_permissions=True)
-
-
-def _recolour_seeded():
-	for (name, *_rest), colour in zip(LOAD_TYPES, COLOURS):
-		current = frappe.db.get_value("Weighbridge Load Type", name, "color")
-		if current and current.upper() in OLD_COLOURS:
-			frappe.db.set_value("Weighbridge Load Type", name, "color", colour, update_modified=False)
+	settings = frappe.get_doc(SETTINGS)
+	changed = False
+	if not any((r.crop or "").casefold() == CROP.casefold() for r in settings.crops):
+		settings.append("crops", {"crop": CROP, "active": 1, "units": "\n".join(CROP_UNITS)})
+		for field, label in CROP_FIELDS:
+			settings.append("fields", {"crop": CROP, "field": field, "label": label, "show": "auto"})
+		changed = True
+	if any((r.allocation_handler or "").startswith("Coffee ") for r in settings.load_types):
+		for (name, *_rest), colour in zip(LOAD_TYPES, COLOURS):
+			for r in settings.load_types:
+				if r.load_type == name and (r.color or "").upper() in OLD_COLOURS:
+					r.color = colour
+					changed = True
+	else:
+		have = {(r.load_type or "").casefold() for r in settings.load_types}
+		for (name, direction, party_type, handler, bags, batch), colour in zip(LOAD_TYPES, COLOURS):
+			if name.casefold() in have:
+				continue
+			settings.append("load_types", {
+				"crop": CROP, "load_type": name, "direction": direction, "active": 1, "party_type": party_type,
+				"allocation_handler": handler, "ask_bags": bags, "ask_batch": batch, "ask_remarks": 1, "color": colour,
+			})
+			changed = True
+	if changed:
+		settings.flags.ignore_permissions = True
+		settings.flags.ignore_mandatory = True
+		settings.save()
 
 
 def ensure_custom_fields():

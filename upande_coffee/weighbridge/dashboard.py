@@ -8,6 +8,7 @@ from frappe import _
 from frappe.utils import add_days, flt, getdate, now_datetime
 
 from upande_coffee.weighbridge.setup import ALLOCATOR_ROLES
+from upande_sensors.api import weighing_config
 
 VIEW_ROLES = set(ALLOCATOR_ROLES) | {"Weighbridge Supervisor", "System Manager", "Coffee Harvest User"}
 
@@ -35,11 +36,8 @@ def get_dashboard(from_date=None, to_date=None):
 	week_start = add_days(today, -today.weekday())
 
 	coffee_types = {
-		r.name: r for r in frappe.get_all(
-			"Weighbridge Load Type",
-			filters={"allocation_handler": ["like", "Coffee %"]},
-			fields=["name", "allocation_handler", "direction", "color", "active"],
-		)
+		r.name: r for r in weighing_config.load_types(active_only=False)
+		if (r.allocation_handler or "").startswith("Coffee ")
 	}
 	names = list(coffee_types) or ["__none__"]
 	tickets = frappe.get_all(
@@ -109,13 +107,11 @@ def get_dashboard(from_date=None, to_date=None):
 		c["kg_per_bucket"] = flt(c.total_weight_kg / c.total_buckets, 2) if c.total_buckets else None
 		c["date"] = str(c.date)
 
-	bridges = frappe.get_all(
-		"Weighbridge",
-		filters={"active": 1},
-		fields=["name", "title", "last_seen", "outbox_pending", "waiting_vehicles", "app_version"],
-	)
-	for b in bridges:
-		b["last_seen"] = str(b.last_seen) if b.last_seen else None
+	bridges = [
+		{"name": r.ticket_prefix, "title": r.title, "last_seen": str(r.last_seen) if r.last_seen else None,
+			"outbox_pending": r.outbox_pending, "waiting_vehicles": r.waiting_vehicles, "app_version": r.app_version}
+		for r in weighing_config.scales()
+	]
 
 	return {
 		"from_date": str(from_date),

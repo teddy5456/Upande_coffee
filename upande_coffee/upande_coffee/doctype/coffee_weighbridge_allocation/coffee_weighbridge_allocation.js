@@ -27,7 +27,8 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 	ticket(frm) {
 		if (!frm.doc.ticket) return;
 		frappe.db.get_doc("Weighbridge Ticket", frm.doc.ticket).then((t) => {
-			frappe.db.get_value("Weighbridge Load Type", t.load_type, "allocation_handler").then((r) => {
+			frappe.call("upande_sensors.api.weighing_config.get_load_type", { name: t.load_type }).then((r) => {
+				r.message = r.message || {};
 				frm.set_value({
 					load_type: t.load_type,
 					net_kg: t.net_kg,
