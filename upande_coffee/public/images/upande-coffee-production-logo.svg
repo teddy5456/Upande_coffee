@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img" aria-label="Upande Coffee Production">
+  <!--
+    Upande Coffee Production mark, a sibling of the Coffee tile.
+    Plays once on load: a coffee tree grows out of the ground, its trunk rises,
+    branches reach out and the leaves open. Green cherries set along the
+    branches and ripen to red. Then the Upande arrow rises out of the crown
+    while the tree falls away: from the field to the crop. It comes to rest as
+    the plain Upande arrow badge, the same artwork as the Coffee tile, so the
+    Upande tiles sit level on the desk once they have finished.
+
+    Pure CSS, no script: the desk draws this through img, where scripts never
+    run. With reduced motion set, only the resting mark is shown. Keep this
+    file well formed XML and never put two hyphens in a row inside a comment,
+    or the desk shows a broken image.
+  -->
+  <style>
+    .ground { animation: ground 2.8s cubic-bezier(.3,.7,.2,1) both; }
+    .trunk  { transform-box: view-box; transform-origin: 50px 76px;
+              animation: grow 2.8s cubic-bezier(.3,.7,.2,1) both; }
+    .brL    { transform-box: view-box; transform-origin: 50px 58px; animation: reachL 2.8s ease-out both; }
+    .brR    { transform-box: view-box; transform-origin: 50px 50px; animation: reachR 2.8s ease-out both; }
+    .brT    { transform-box: view-box; transform-origin: 50px 42px; animation: reachT 2.8s ease-out both; }
+    .leaves { transform-box: view-box; transform-origin: 50px 46px; animation: leaves 2.8s ease-out both; }
+    .cherry { transform-box: fill-box; transform-origin: center; animation: set 2.8s ease-out both, ripen 2.8s linear both; }
+    .c2 { animation-delay: .06s, .06s; }
+    .c3 { animation-delay: .12s, .12s; }
+    .c4 { animation-delay: .18s, .18s; }
+    .goods  { animation: away 2.8s ease-in both; }
+    .arrow  { transform-box: view-box; transform-origin: 50px 50px;
+              animation: rise 2.8s cubic-bezier(.3,.7,.2,1) both; }
+    @keyframes ground {
+      0%        { transform: translate(0, 14px); opacity: 0; }
+      10%, 100% { transform: translate(0, 0); opacity: 1; }
+    }
+    @keyframes grow {
+      0%, 8%    { transform: scaleY(0); }
+      26%, 100% { transform: scaleY(1); }
+    }
+    @keyframes reachL {
+      0%, 20%   { transform: scale(0); }
+      32%, 100% { transform: scale(1); }
+    }
+    @keyframes reachR {
+      0%, 24%   { transform: scale(0); }
+      36%, 100% { transform: scale(1); }
+    }
+    @keyframes reachT {
+      0%, 28%   { transform: scale(0); }
+      40%, 100% { transform: scale(1); }
+    }
+    @keyframes leaves {
+      0%, 30%   { transform: scale(0); opacity: 0; }
+      44%, 100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes set {
+      0%, 42%   { transform: scale(0); }
+      50%, 100% { transform: scale(1); }
+    }
+    @keyframes ripen {
+      0%, 50%   { fill: #7fa650; }
+      58%       { fill: #d9962e; }
+      66%, 100% { fill: #b3261e; }
+    }
+    @keyframes rise {
+      /* tiny and hidden in the crown, up above the tree, then home */
+      0%, 64%   { transform: translate(0, -14px) scale(.2); opacity: 0; }
+      68%       { opacity: 1; }
+      74%, 78%  { transform: translate(0, -24px) scale(.3); opacity: 1; }
+      96%, 100% { transform: translate(0, 0) scale(1); opacity: 1; }
+    }
+    @keyframes away {
+      0%, 70%   { opacity: 1; transform: translate(0, 0); }
+      88%, 100% { opacity: 0; transform: translate(0, 10px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .arrow { animation: none; }
+      .goods { display: none; }
+    }
+  </style>
+
+  <clipPath id="badge"><circle cx="50" cy="50" r="49"/></clipPath>
+
+  <circle cx="50" cy="50" r="49.3" fill="#ffffff" stroke="#1c1b19" stroke-width="0.7"/>
+
+  <g clip-path="url(#badge)">
+  <g class="goods">
+    <!-- the field the tree stands in -->
+    <g class="ground">
+      <path d="M8 80 Q50 72 92 80 L92 100 L8 100 Z" fill="#a8824d"/>
+      <path d="M8 80 Q50 72 92 80" fill="none" stroke="#8a6437" stroke-width="1.2"/>
+    </g>
+    <!-- the trunk -->
+    <path class="trunk" d="M48.6 78 L48.9 40 Q50 37 51.1 40 L51.4 78 Z" fill="#5b3a24"/>
+    <!-- branches -->
+    <path class="brL" d="M50 58 Q42 55 32 56" fill="none" stroke="#5b3a24" stroke-width="1.8" stroke-linecap="round"/>
+    <path class="brR" d="M50 50 Q58 47 68 48" fill="none" stroke="#5b3a24" stroke-width="1.8" stroke-linecap="round"/>
+    <path class="brT" d="M50 42 Q44 38 38 38" fill="none" stroke="#5b3a24" stroke-width="1.5" stroke-linecap="round"/>
+    <!-- glossy coffee leaves along the branches and the crown -->
+    <g class="leaves">
+      <path d="M34 56 C30 52 25 52 22 54 C25 58 30 59 34 56 Z" fill="#3f6b31"/>
+      <path d="M40 56 C38 61 34 63 30 63 C31 59 35 56 40 56 Z" fill="#4f7a3a"/>
+      <path d="M66 48 C70 44 75 44 78 46 C75 50 70 51 66 48 Z" fill="#355d29"/>
+      <path d="M60 48 C62 53 66 55 70 55 C69 51 65 48 60 48 Z" fill="#4f7a3a"/>
+      <path d="M40 38 C37 34 32 33 29 35 C32 39 36 40 40 38 Z" fill="#3f6b31"/>
+      <path d="M50 38 C46 33 46 27 50 22 C54 27 54 33 50 38 Z" fill="#5e8f42"/>
+      <path d="M50 40 C55 36 60 35 63 37 C60 41 55 42 50 40 Z" fill="#355d29"/>
+    </g>
+    <!-- cherries: set green, ripen red -->
+    <circle class="cherry"    cx="40" cy="58.6" r="2.4"/>
+    <circle class="cherry c2" cx="44.6" cy="59.2" r="2.4"/>
+    <circle class="cherry c3" cx="58" cy="51.6" r="2.4"/>
+    <circle class="cherry c4" cx="62.4" cy="51" r="2.4"/>
+    <circle class="cherry c2" cx="45" cy="41" r="2.1"/>
+  </g>
+
+  <!-- the Upande arrow, same artwork as the Coffee tile; rises out of the crown -->
+  <g class="arrow">
+    <polygon points="24.4,23.8 64,23.8 64,36.3 24.4,36.3" fill="#635e59"/>
+    <polygon points="59.2,23.8 64,23.8 64,36.3 59.2,36.3" fill="#5a5752"/>
+    <polygon points="64,23.8 76.5,23.8 76.5,76.2 64,76.2" fill="#45433f"/>
+    <polygon points="24.4,64.6 50.5,38.5 64,36.3 64,47.9 35.8,76.2 24.4,76.2" fill="#45433f"/>
+    <polygon points="50,39.2 64,36.3 64,47.9 60.4,51.4 60.4,40.6" fill="#1c1b19"/>
+  </g>
+  </g>
+</svg>

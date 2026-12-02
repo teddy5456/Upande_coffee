@@ -24,9 +24,10 @@ The nursery has room for **300,000 seedlings**. Seed arrives in **consignments**
 
 | Place | What you see |
 |---|---|
-| Desk tile **Coffee Nursery** | Animated tile: a seed drops into a potting tube, sprouts, and turns into the Upande arrow. Opens the workspace |
+| Desk tile **Coffee Production** | Animated tile: a coffee tree grows, sets green cherries that ripen red, and turns into the Upande arrow. Opens the Coffee Production workspace |
+| Workspace **Coffee Production** (`/app/coffee-production`) | The parent area. Four cards: **Coffee Nursery** (live, with plants in the nursery, healthy, ready, capacity bar and any warnings) and three marked *Coming soon*: **Crop Nutrition Planning**, **Scouting** and **Production**. Click the nursery card to go in |
 | Workspace **Coffee Nursery** (`/app/coffee-nursery`) | Live strip (plants in the nursery, healthy, ready, sick/quarantine), alert pills (daily check overdue, lots behind plan, overdue reservations, late seed), and tiles grouped by job. Each tile shows a record count and has a **+** button to create a new record |
-| Sidebar | Home · Nursery Dashboard · Every day · Beds & seed · Allocation · Reviews & spend · Setup |
+| Nursery sidebar | Home · Coffee Production (back up) · Nursery Dashboard · Every day · Beds & seed · Allocation · Reviews & spend · Setup |
 | Dashboard `/coffee-nursery` | Upande-themed page with 7 tabs (section 5) |
 
 Who can use it: **System Manager** and **Coffee Harvest Manager** have full access. **Coffee Harvest User** can create, edit and submit, but cannot delete or cancel.
@@ -177,7 +178,7 @@ The demo data contains:
 - 60 days of daily checks, 6 monthly reviews and 29 purchases;
 - 11 reservations and 4 dispatches.
 
-1. **Desk → Coffee Nursery tile.** Point out the animation (seed → seedling → Upande arrow). In the workspace, show the live strip and the alert pills, such as "N lots behind plan".
+1. **Desk → Coffee Production tile.** Point out the animation (tree → ripe cherries → Upande arrow). The Coffee Production page shows where the nursery sits: one live area and three coming next (crop nutrition, scouting, field production). Click **Coffee Nursery**. In the nursery workspace, show the live strip and the alert pills, such as "N lots behind plan".
 2. **Dashboard → Overview.** "We hold about 198k of 300k. 82k are ready or hardening. Overall success is about 77 %." Then the allocation bars: CSR, infilling and sale against their targets.
 3. **Lots & timeline.** Click a Ruiru 11 lot. "Seed was due 1 March and came on the 24th: 23 days late. Every later step inherits that." Then show *Where the days are lost*, where procurement is the biggest bar.
 4. **Seed & purchases.** The consignments table shows the delay reasons, then the spend per month and by category.

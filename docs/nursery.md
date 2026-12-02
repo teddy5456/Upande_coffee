@@ -1,6 +1,6 @@
 # Coffee nursery
 
-Module: Coffee Production. Desk: **Coffee Nursery** tile (animated, `public/images/upande-coffee-nursery-logo.svg`), workspace (Custom HTML Block "Nursery Navigation", a fixture, fed by `nursery.workspace_summary`) and its own Workspace Sidebar (`upande_coffee/workspace_sidebar/coffee_nursery.json`). Dashboard: `/coffee-nursery`. Full walkthrough and demo script: `nursery-guide.md`.
+Module: Coffee Production. Desk: the **Coffee Production** tile (animated, `public/images/upande-coffee-production-logo.svg`) opens the Coffee Production workspace (Custom HTML Block "Coffee Production Navigation": Nursery live; Crop Nutrition Planning, Scouting and Production listed as coming soon; own sidebar `workspace_sidebar/coffee_production.json`). The old Coffee Nursery tile is retired by `desk.RETIRED`. Nursery workspace (Custom HTML Block "Nursery Navigation", a fixture, fed by `nursery.workspace_summary`) and its own Workspace Sidebar (`upande_coffee/workspace_sidebar/coffee_nursery.json`). Dashboard: `/coffee-nursery`. Full walkthrough and demo script: `nursery-guide.md`.
 
 ## Records
 

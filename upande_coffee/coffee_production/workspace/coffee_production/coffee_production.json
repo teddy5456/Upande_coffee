@@ -1,0 +1,85 @@
+{
+ "app": "upande_coffee",
+ "charts": [],
+ "content": "[{\"id\": \"cp-nav\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Coffee Production Navigation\", \"col\": 12}}]",
+ "creation": "2026-12-02 18:00:00",
+ "custom_blocks": [
+  {
+   "custom_block_name": "Coffee Production Navigation",
+   "doctype": "Workspace Custom Block",
+   "label": "Coffee Production Navigation"
+  }
+ ],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "agriculture",
+ "idx": 0,
+ "is_hidden": 0,
+ "label": "Coffee Production",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Coffee Nursery",
+   "link_count": 4,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Nursery Lot",
+   "link_count": 0,
+   "link_to": "Nursery Lot",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Nursery Daily Check",
+   "link_count": 0,
+   "link_to": "Nursery Daily Check",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Seedling Reservation",
+   "link_count": 0,
+   "link_to": "Seedling Reservation",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Seedling Dispatch",
+   "link_count": 0,
+   "link_to": "Seedling Dispatch",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-12-02 18:00:00",
+ "modified_by": "Administrator",
+ "module": "Coffee Production",
+ "name": "Coffee Production",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "roles": [],
+ "sequence_id": 30.5,
+ "shortcuts": [],
+ "title": "Coffee Production",
+ "type": "Workspace"
+}

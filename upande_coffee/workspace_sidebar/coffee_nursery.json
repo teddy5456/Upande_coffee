@@ -21,6 +21,18 @@
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "arrow-up-left",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Coffee Production",
+   "link_type": "Workspace",
+   "show_arrow": 0,
+   "type": "Link",
+   "link_to": "Coffee Production"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
    "icon": "layout-dashboard",
    "indent": 0,
    "keep_closed": 0,
@@ -230,7 +242,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-02 17:00:00.000000",
+ "modified": "2026-12-02 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Coffee Production",
  "name": "Coffee Nursery",
