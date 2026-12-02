@@ -9,9 +9,6 @@ from upande_coffee.custom_fields import create_coffee_custom_fields
 def after_install():
 	create_coffee_custom_fields()
 	_ensure_roles()
-	from upande_coffee.coffee_production.nursery import ensure_settings
-
-	ensure_settings()
 
 
 def _ensure_roles():
