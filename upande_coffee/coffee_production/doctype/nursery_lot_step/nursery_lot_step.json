@@ -1,0 +1,75 @@
+{
+ "actions": [],
+ "creation": "2026-12-02 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "step",
+  "planned_date",
+  "actual_date",
+  "days_late",
+  "qty",
+  "notes"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "step",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Step",
+   "options": "Seed Arrival\nSeed Preparation\nSeed Bedding\nGermination\nPotting\nMaintenance\nHardening\nReady",
+   "reqd": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "planned_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Planned"
+  },
+  {
+   "columns": 2,
+   "fieldname": "actual_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Done on"
+  },
+  {
+   "columns": 1,
+   "fieldname": "days_late",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Days late",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "description": "Seeds / seedlings handled at this step",
+   "fieldname": "qty",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Qty"
+  },
+  {
+   "columns": 2,
+   "fieldname": "notes",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Notes"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-02 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Coffee Production",
+ "name": "Nursery Lot Step",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -18,16 +18,23 @@ LABEL = "Coffee"
 LOGO = "/assets/upande_coffee/images/upande-coffee-logo.svg"
 
 
+TILES = [
+	(LABEL, "/app/coffee"),
+	("Coffee Nursery", "/app/coffee-nursery"),
+]
+
+
 def ensure_desktop_icon():
-	try:
-		icon = _icon()
-		_add_to_saved_layouts(icon)
-	except Exception:
-		frappe.log_error(title="Coffee: could not set up the desk tile")
+	for label, link in TILES:
+		try:
+			icon = _icon(label, link)
+			_add_to_saved_layouts(icon)
+		except Exception:
+			frappe.log_error(title=f"Coffee: could not set up the {label} desk tile")
 
 
-def _icon():
-	name = frappe.db.get_value("Desktop Icon", {"label": LABEL})
+def _icon(label=LABEL, link="/app/coffee"):
+	name = frappe.db.get_value("Desktop Icon", {"label": label})
 	if name:
 		icon = frappe.get_doc("Desktop Icon", name)
 		# a tile this app made keeps the current logo; a site's own tile stays as it is
@@ -37,10 +44,10 @@ def _icon():
 	icon = frappe.get_doc(
 		{
 			"doctype": "Desktop Icon",
-			"label": LABEL,
+			"label": label,
 			"icon_type": "App",
 			"link_type": "External",
-			"link": "/app/coffee",
+			"link": link,
 			"app": "upande_coffee",
 			"logo_url": LOGO,
 			"bg_color": "gray",
@@ -74,7 +81,7 @@ def _add_to_saved_layouts(icon):
 			continue
 		if not isinstance(layout, list):
 			continue
-		mine = _find(layout)
+		mine = _find(layout, icon.label)
 		if mine is None:
 			layout.append(entry)
 		elif mine.get("app") == "upande_coffee" and mine.get("logo_url") != entry["logo_url"]:
@@ -86,13 +93,13 @@ def _add_to_saved_layouts(icon):
 		frappe.cache.hdel("bootinfo", row.name)
 
 
-def _find(entries):
+def _find(entries, label=LABEL):
 	for e in entries or []:
 		if not isinstance(e, dict):
 			continue
-		if e.get("label") == LABEL:
+		if e.get("label") == label:
 			return e
-		found = _find(e.get("child_icons"))
+		found = _find(e.get("child_icons"), label)
 		if found is not None:
 			return found
 	return None

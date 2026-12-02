@@ -1,0 +1,640 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Upande · Kaitet · Coffee Nursery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Same tokens as /coffee-dashboard (Upande ink + roast ramp); nursery adds a leaf green accent for living plants */
+:root{
+  --ink:#0a0a0a;--ink-1:#1a1a18;--ink-2:#2a2a26;--ink-3:#3a3a34;--ink-4:#5a5a52;--ink-mute:#8a8780;--ink-faint:#b8b6ae;
+  --bg:#f4f3ef;--surface:#fafaf6;--surface-2:#ffffff;--hairline:rgba(10,10,10,0.06);
+  --shadow-card:0 1px 0 rgba(10,10,10,0.04),0 8px 32px -16px rgba(10,10,10,0.10);
+  --shadow-hover:0 1px 0 rgba(10,10,10,0.05),0 14px 32px -18px rgba(10,10,10,0.16);
+  --acc-100:#f2e9dc;--acc-200:#e3d2b7;--acc-300:#c9a878;--acc-400:#a8824d;--acc-500:#8a6437;--acc-600:#6f4e29;--acc-700:#53381c;
+  --leaf-100:#e6efe3;--leaf-300:#9cbf8f;--leaf-500:#4f7f45;--leaf-700:#2f5229;
+  --warn:#d9962e;--neg:#c4302b;--pos:#3f8f4f;
+  --grad-ink:linear-gradient(135deg,#0a0a0a 0%,#3a3a34 100%);
+  --meta:'DM Sans',-apple-system,'Segoe UI',sans-serif;
+  --sans:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+  --sbw:214px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--sans);font-size:14px;color:var(--ink-3);background:var(--bg);line-height:1.55;-webkit-font-smoothing:antialiased;padding-left:calc(var(--sbw) + 26px)}
+a{color:inherit}
+:where(button,a):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* rail */
+.sidebar{position:fixed;left:16px;top:16px;bottom:16px;width:var(--sbw);background:var(--surface-2);border-radius:14px;box-shadow:var(--shadow-card);display:flex;flex-direction:column;padding:16px 10px;z-index:50}
+.sidebar__logo{display:flex;align-items:center;gap:9px;padding:4px 8px;margin-bottom:14px;text-decoration:none;white-space:nowrap;overflow:hidden;font:600 13px var(--sans);color:var(--ink)}
+.sidebar__logo img{height:26px;width:26px}
+.sidebar__nav{flex:1;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+.snav{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;font:500 11.5px var(--sans);color:var(--ink-4);cursor:pointer;border:0;background:transparent;text-align:left;white-space:nowrap;width:100%;text-decoration:none}
+.snav svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.snav:hover{background:rgba(10,10,10,0.05);color:var(--ink)}
+.snav.on{background:linear-gradient(135deg,var(--acc-600),var(--acc-700));color:#fafaf6}
+.sb-sec{padding:12px 10px 5px;font:500 8px var(--sans);letter-spacing:1.2px;text-transform:uppercase;color:var(--ink-mute)}
+.sidebar__foot{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hairline);padding:12px 6px 2px}
+.avatar{width:27px;height:27px;border-radius:50%;background:var(--grad-ink);color:#fafaf6;display:grid;place-items:center;font-weight:600;font-size:11px;flex:none}
+.sidebar__who{min-width:0;flex:1}
+.sidebar__who .nm{font:600 11px var(--sans);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar__who .em{font:400 9px var(--sans);color:var(--ink-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deskbtn{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;flex:none;width:29px;height:29px;border:1px solid var(--hairline);border-radius:8px;color:var(--ink-mute);text-decoration:none}
+.deskbtn:hover{background:rgba(10,10,10,.045);color:var(--ink)}
+.deskbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.page{max-width:1480px;margin:0;padding:30px 36px 72px}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.tpill{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 12px;background:var(--surface-2);border-radius:999px;box-shadow:var(--shadow-card);font:500 12px var(--sans);color:var(--ink);min-width:0}
+.tpill>svg{width:15px;height:15px;stroke:var(--acc-500);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tsel{border:0;background:transparent;font:inherit;color:inherit;padding:0;cursor:pointer;outline:none;max-width:170px}
+.tdate{border:0;background:transparent;font:inherit;color:inherit;outline:none;width:122px;cursor:pointer}
+.tsep{color:var(--ink-mute);font-size:12px}
+.iconbtn{width:38px;height:38px;border:0;background:var(--surface-2);border-radius:50%;display:grid;place-items:center;cursor:pointer;color:var(--ink-4);box-shadow:var(--shadow-card)}
+.iconbtn:hover{color:var(--ink);background:#f0efe9}
+.iconbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+.btn{display:inline-flex;align-items:center;gap:6px;border:0;background:var(--grad-ink);color:#fafaf6;font:600 11.5px var(--sans);padding:9px 16px;border-radius:999px;cursor:pointer;text-decoration:none;box-shadow:0 4px 14px rgba(10,10,10,.2)}
+.btn--ghost{background:rgba(10,10,10,0.05);color:var(--ink);box-shadow:none}
+
+.pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-bottom:20px;border-bottom:1px solid var(--hairline);margin-bottom:24px}
+.pagehead__eyebrow{font:500 9.5px var(--sans);text-transform:uppercase;letter-spacing:2px;color:var(--ink-mute)}
+.pagehead__title{margin:4px 0 0;font:600 32px/1.05 var(--sans);color:var(--ink);letter-spacing:-.6px}
+.pagehead__sub{margin:6px 0 0;font:400 12.5px var(--meta);color:var(--ink-mute)}
+.pagehead__tools{display:flex;gap:8px;flex-wrap:wrap}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:24px}
+.kpi{background:var(--surface-2);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-card);position:relative;overflow:hidden}
+.kpi__label{font:500 10px var(--sans);text-transform:uppercase;letter-spacing:1.6px;color:var(--ink-mute)}
+.kpi__value{font:600 28px/1 var(--sans);color:var(--ink);letter-spacing:-1px;margin-top:10px;font-feature-settings:"tnum"}
+.kpi__unit{font:400 11.5px var(--meta);color:var(--ink-mute);margin-top:7px}
+.kpi--alert .kpi__value{color:var(--neg)}
+.kpi--good .kpi__value{color:var(--leaf-700)}
+.kpi__meter{height:6px;background:rgba(10,10,10,.06);border-radius:99px;margin-top:10px;overflow:hidden}
+.kpi__meter i{display:block;height:100%;background:linear-gradient(90deg,var(--leaf-300),var(--leaf-700));border-radius:99px}
+
+.card{background:var(--surface-2);border-radius:14px;box-shadow:var(--shadow-card);padding:20px 22px;margin-bottom:20px;min-width:0}
+.card__head{display:flex;align-items:baseline;justify-content:space-between;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+.card__head h3{margin:0;font:600 14.5px var(--sans);color:var(--ink);letter-spacing:-.2px}
+.card__head .meta{font:400 11.5px var(--meta);color:var(--ink-mute)}
+.row-2{display:grid;grid-template-columns:3fr 2fr;gap:14px}
+.row-2-eq{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.row-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.row-2>*,.row-2-eq>*,.row-3>*{min-width:0}
+
+.tbl{width:100%;border-collapse:collapse;font-feature-settings:"tnum"}
+.tbl th{text-align:left;font:500 8.5px var(--sans);text-transform:uppercase;letter-spacing:1px;color:var(--ink-mute);padding:0 10px 9px;white-space:nowrap}
+.tbl td{padding:9px 10px;border-top:1px solid var(--hairline);font:400 13px var(--meta);color:var(--ink-2);vertical-align:top}
+.tbl tr:hover td{background:rgba(10,10,10,0.02)}
+.tbl .num{text-align:right;font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+.tbl a{text-decoration:none;border-bottom:1px dotted var(--ink-faint)}
+.tbl tr.clickable{cursor:pointer}
+.tbl--nw td{white-space:nowrap}
+.tbl tr.detail td{background:var(--surface);padding:14px 16px;white-space:normal}
+.tblwrap{overflow-x:auto}
+.tbl tfoot td{font-weight:600;color:var(--ink)}
+
+.pill{display:inline-block;font:600 8.5px var(--sans);letter-spacing:.5px;text-transform:uppercase;padding:3px 8px;border-radius:99px;white-space:nowrap;background:#f0efe9;color:var(--ink-4)}
+.pill--leaf{background:var(--leaf-100);color:var(--leaf-700)}
+.pill--acc{background:var(--acc-100);color:var(--acc-700)}
+.pill--warn{background:#fbf0dc;color:#8a5b12}
+.pill--neg{background:#fbe6e5;color:#8e2320}
+.pill--ink{background:var(--ink-2);color:#fafaf6}
+
+.hbars{display:flex;flex-direction:column;gap:8px}
+.hbar{display:grid;grid-template-columns:minmax(80px,140px) 1fr auto;gap:12px;align-items:center;font:500 12px var(--sans);color:var(--ink-3)}
+.hbar__lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbar__track{height:10px;background:rgba(10,10,10,.05);border-radius:99px;overflow:hidden}
+.hbar__track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--acc-300),var(--acc-700))}
+.hbar__val{font:600 12px var(--mono);color:var(--ink);text-align:right;min-width:60px}
+
+/* allocation tracks: target box, reserved fill, dispatched fill */
+.alloc{display:grid;gap:18px}
+.alloc__row{display:grid;gap:6px}
+.alloc__top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font:600 13px var(--sans);color:var(--ink)}
+.alloc__top small{font:400 11.5px var(--meta);color:var(--ink-mute)}
+.alloc__track{position:relative;height:14px;border-radius:99px;background:rgba(10,10,10,.05);overflow:hidden}
+.alloc__track .r{position:absolute;left:0;top:0;bottom:0;background:var(--acc-300);border-radius:99px}
+.alloc__track .d{position:absolute;left:0;top:0;bottom:0;background:var(--leaf-500);border-radius:99px}
+.alloc__track.over{box-shadow:inset 0 0 0 2px var(--neg)}
+.alloc__legend{display:flex;gap:14px;font:400 11px var(--meta);color:var(--ink-mute);flex-wrap:wrap}
+.alloc__legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+/* beds */
+.sections{display:grid;gap:22px}
+.section h4{margin:0 0 10px;font:600 12px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute)}
+.bedgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.bed{background:var(--surface-2);border-radius:12px;box-shadow:var(--shadow-card);padding:14px 16px;display:grid;gap:8px;border-top:4px solid var(--ink-faint)}
+.bed--Seed-Bed{border-top-color:var(--acc-300)}
+.bed--Potting-Bed{border-top-color:var(--leaf-300)}
+.bed--Hardening{border-top-color:var(--leaf-700)}
+.bed--Sick-Bed{border-top-color:var(--warn)}
+.bed--Quarantine{border-top-color:var(--neg)}
+.bed__head{display:flex;justify-content:space-between;align-items:baseline}
+.bed__code{font:600 15px var(--sans);color:var(--ink)}
+.bed__type{font:500 9.5px var(--sans);text-transform:uppercase;letter-spacing:1px;color:var(--ink-mute)}
+.bed__count{font:600 13px var(--mono);color:var(--ink)}
+.bed__count small{font:400 11px var(--meta);color:var(--ink-mute)}
+.bed__meter{height:6px;border-radius:99px;background:rgba(10,10,10,.06);overflow:hidden}
+.bed__meter i{display:block;height:100%;background:var(--leaf-500)}
+.bed__lots{display:flex;flex-direction:column;gap:4px;font:400 11.5px var(--meta);color:var(--ink-3)}
+.bed__lots a{text-decoration:none}
+.bed__lots .lotline{display:flex;justify-content:space-between;gap:6px}
+.bed--empty{opacity:.6}
+
+/* charts */
+.chart{width:100%;height:auto;display:block;overflow:visible}
+.chart text{font:400 10px var(--meta);fill:var(--ink-mute)}
+.chart .axis-title{font:500 9.5px var(--sans);fill:var(--ink-4);letter-spacing:.6px;text-transform:uppercase}
+.chart .grid{stroke:rgba(10,10,10,.07)}
+.chart .axis{stroke:rgba(10,10,10,.25)}
+.chart .val{font:500 9.5px var(--mono);fill:var(--ink-3)}
+
+/* timeline inside a lot */
+.steps{display:grid;grid-template-columns:repeat(8,minmax(90px,1fr));gap:8px;overflow-x:auto}
+.step{border-radius:10px;background:var(--surface-2);padding:10px 12px;box-shadow:var(--shadow-card);font:400 11.5px var(--meta)}
+.step b{display:block;font:600 11.5px var(--sans);color:var(--ink);margin-bottom:4px}
+.step--done{border-left:3px solid var(--leaf-500)}
+.step--late{border-left:3px solid var(--warn)}
+.step--due{border-left:3px solid var(--neg)}
+.step--todo{border-left:3px solid var(--ink-faint);opacity:.75}
+
+.tabs{display:inline-flex;gap:3px;margin-bottom:18px;background:rgba(10,10,10,0.04);padding:4px;border-radius:999px;max-width:100%;overflow-x:auto}
+.tab{background:transparent;border:0;font:500 12px var(--sans);color:var(--ink-4);padding:7px 13px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.tab.on{background:var(--grad-ink);color:#fafaf6}
+
+.view{display:none}.view.on{display:block}
+.loading{display:flex;align-items:center;gap:10px;padding:22px;color:var(--ink-mute);font:500 12.5px var(--sans)}
+.spin{width:15px;height:15px;border:2px solid var(--hairline);border-top-color:var(--ink);border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.emptybox{padding:22px;text-align:center;color:var(--ink-mute);font:400 13px var(--meta)}
+.err{background:#fbe6e5;color:#8e2320;border-radius:10px;padding:12px 16px;margin-bottom:16px;font:500 12.5px var(--sans)}
+.note{font:400 11.5px var(--meta);color:var(--ink-mute);margin-top:10px}
+
+@media (max-width:1080px){
+  body{--sbw:64px}
+  .snav span,.sb-sec,.sidebar__who,.sidebar__logo span{display:none}
+  .sidebar{padding:16px 8px}
+  .snav{justify-content:center;padding:9px 0}
+  .sidebar__foot{flex-direction:column;gap:8px;padding:12px 0 2px}
+  .deskbtn{margin-left:0}
+  .row-2,.row-2-eq,.row-3{grid-template-columns:1fr}
+}
+@media (max-width:700px){
+  body{padding-left:0;padding-bottom:86px}
+  .page{padding:18px 16px 40px}
+  .sidebar{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:62px;flex-direction:row;align-items:center;padding:6px 8px;gap:6px}
+  .sidebar__logo,.sb-sec,.sidebar__foot .avatar{display:none}
+  .sidebar__nav{flex-direction:row;overflow-x:auto;overflow-y:hidden;gap:4px}
+  .snav{width:auto;flex:none;padding:12px}
+  .sidebar__foot{border-top:0;border-left:1px solid var(--hairline);padding:0 0 0 8px;flex-direction:row}
+  .pagehead__title{font-size:26px}
+  .kpi-grid{grid-template-columns:repeat(2,1fr)}
+  .kpi__value{font-size:22px}
+}
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="sidebar__logo" href="/coffee-dashboard"><img src="/assets/upande_coffee/images/upande-coffee-logo.svg" alt=""><span>Coffee Nursery</span></a>
+  <nav class="sidebar__nav" id="nav">
+    <div class="sb-sec">Nursery</div>
+    <button class="snav on" data-view="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg><span>Overview</span></button>
+    <button class="snav" data-view="beds"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><rect x="3" y="11" width="18" height="5" rx="1"/><path d="M3 20h18"/></svg><span>Beds</span></button>
+    <button class="snav" data-view="lots"><svg viewBox="0 0 24 24"><path d="M12 22V12"/><path d="M12 12C12 7 8 4 3 4c0 5 4 8 9 8z"/><path d="M12 14c0-4 3-7 9-7 0 4-3 7-9 7z"/></svg><span>Lots &amp; timeline</span></button>
+    <button class="snav" data-view="daily"><svg viewBox="0 0 24 24"><path d="M12 2.7C12 2.7 5 10 5 14.5a7 7 0 0 0 14 0C19 10 12 2.7 12 2.7z"/></svg><span>Daily checks</span></button>
+    <button class="snav" data-view="monthly"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Monthly review</span></button>
+    <button class="snav" data-view="supply"><svg viewBox="0 0 24 24"><path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Seed &amp; purchases</span></button>
+    <button class="snav" data-view="reservations"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Reservations</span></button>
+    <div class="sb-sec">Record</div>
+    <a class="snav" href="/app/nursery-daily-check/new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Daily check</span></a>
+    <a class="snav" href="/app/nursery-lot/new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New lot</span></a>
+    <a class="snav" href="/app/seedling-reservation/new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Reservation</span></a>
+    <a class="snav" href="/app/seedling-dispatch/new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Dispatch</span></a>
+    <a class="snav" href="/app/nursery-purchase/new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Purchase</span></a>
+    <a class="snav" href="/app/nursery-monthly-review/new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Monthly review</span></a>
+    <a class="snav" href="/app/coffee-nursery-settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></a>
+  </nav>
+  <div class="sidebar__foot">
+    <div class="avatar" id="sb-avatar">·</div>
+    <div class="sidebar__who"><div class="nm" id="sb-name"></div><div class="em" id="sb-user"></div></div>
+    <a class="deskbtn" href="/app/coffee-nursery" title="Back to the desk" aria-label="Back to the desk"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></a>
+  </div>
+</aside>
+
+<div class="page">
+  <div class="toolbar">
+    <label class="tpill" title="Variety"><svg viewBox="0 0 24 24"><path d="M12 22V12"/><path d="M12 12C12 7 8 4 3 4c0 5 4 8 9 8z"/></svg><select class="tsel" id="f-variety"><option value="">All varieties</option></select></label>
+    <div class="tpill" title="Period for checks, purchases and dispatches"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg><input type="date" class="tdate" id="f-from" aria-label="From"><span class="tsep">→</span><input type="date" class="tdate" id="f-to" aria-label="To"></div>
+    <button class="iconbtn" id="btn-refresh" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button>
+  </div>
+  <div class="pagehead">
+    <div>
+      <div class="pagehead__eyebrow">Kaitet · Coffee · Nursery <span id="season"></span></div>
+      <h1 class="pagehead__title" id="title">Nursery</h1>
+      <p class="pagehead__sub" id="sub">Seed to seedling: beds, lots, checks, allocation and reservations</p>
+    </div>
+    <div class="pagehead__tools" id="tools"></div>
+  </div>
+  <div id="err"></div>
+
+  <section class="view on" id="v-overview"><div class="loading"><div class="spin"></div>Loading…</div></section>
+  <section class="view" id="v-beds"></section>
+  <section class="view" id="v-lots"></section>
+  <section class="view" id="v-daily"></section>
+  <section class="view" id="v-monthly"></section>
+  <section class="view" id="v-supply"></section>
+  <section class="view" id="v-reservations"></section>
+</div>
+
+<script>
+(function () {
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+var D = null;
+var VIEW_TITLES = {
+  overview: ["Nursery", "Seed to seedling: what is in the nursery, how it is doing and where it is going"],
+  beds: ["Beds", "What stands on each bed today — seed beds, potting, hardening, sick bed and quarantine"],
+  lots: ["Lots & timeline", "Every bed × variety lot with its step plan, delays, success and failure"],
+  daily: ["Daily checks", "Pests & diseases, water and weeds from the daily bed checks"],
+  monthly: ["Monthly review", "Labour, fertiliser and stage of development, month by month"],
+  supply: ["Seed & purchases", "Seed consignments and their delays, and everything the nursery buys"],
+  reservations: ["Reservations", "CSR, infilling and external sale: targets, pre-orders and dispatches"]
+};
+var NEW = {
+  overview: [["Daily check", "/app/nursery-daily-check/new"], ["Reservation", "/app/seedling-reservation/new"]],
+  beds: [["New bed", "/app/nursery-bed/new"], ["All beds", "/app/nursery-bed"]],
+  lots: [["New lot", "/app/nursery-lot/new"], ["All lots", "/app/nursery-lot"]],
+  daily: [["Daily check", "/app/nursery-daily-check/new"], ["All checks", "/app/nursery-daily-check"]],
+  monthly: [["Monthly review", "/app/nursery-monthly-review/new"], ["All reviews", "/app/nursery-monthly-review"]],
+  supply: [["Seed consignment", "/app/seed-consignment/new"], ["Purchase", "/app/nursery-purchase/new"]],
+  reservations: [["Reservation", "/app/seedling-reservation/new"], ["Dispatch", "/app/seedling-dispatch/new"]]
+};
+
+/* ── helpers ─────────────────────────────────────────────────────────────── */
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function n(v) { return Math.round(+v || 0).toLocaleString("en-KE"); }
+function kes(v) { return "KES " + n(v); }
+function pct(v) { return (Math.round((+v || 0) * 10) / 10).toLocaleString("en-KE") + "%"; }
+function short(v) { v = +v || 0; var a = Math.abs(v); if (a >= 1e6) return (v / 1e6).toFixed(a >= 1e7 ? 0 : 1) + "M"; if (a >= 1e3) return (v / 1e3).toFixed(a >= 1e4 ? 0 : 1) + "k"; return String(Math.round(v)); }
+function d(v) { if (!v) return "—"; var p = String(v).slice(0, 10).split("-"); return p[2] + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+p[1] - 1] + " " + p[0].slice(2); }
+function dm(v) { var p = String(v).slice(0, 10).split("-"); return p[2] + "/" + p[1]; }
+function mon(v) { var p = String(v).slice(0, 7).split("-"); return ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+p[1] - 1] + " " + p[0].slice(2); }
+function link(dt, name, label) { return '<a href="/app/' + dt.toLowerCase().replace(/ /g, "-") + "/" + encodeURIComponent(name) + '">' + esc(label || name) + "</a>"; }
+function kpi(label, value, unit, cls, meter) {
+  return '<div class="kpi ' + (cls || "") + '"><div class="kpi__label">' + esc(label) + '</div><div class="kpi__value">' + value + '</div>' +
+    (unit ? '<div class="kpi__unit">' + unit + "</div>" : "") +
+    (meter != null ? '<div class="kpi__meter"><i style="width:' + Math.min(100, Math.max(0, meter)) + '%"></i></div>' : "") + "</div>";
+}
+function card(title, meta, body, extra) { return '<div class="card ' + (extra || "") + '"><div class="card__head"><h3>' + esc(title) + "</h3>" + (meta ? '<div class="meta">' + meta + "</div>" : "") + "</div>" + body + "</div>"; }
+function empty(msg) { return '<div class="emptybox">' + esc(msg) + "</div>"; }
+var STAGE_PILL = { "Planned": "", "Seed Preparation": "pill--acc", "Seed Bedding": "pill--acc", "Germination": "pill--acc", "Potting": "pill--leaf", "Maintenance": "pill--leaf", "Hardening": "pill--leaf", "Ready": "pill--ink", "Closed": "" };
+function stagePill(s) { return '<span class="pill ' + (STAGE_PILL[s] || "") + '">' + esc(s) + "</span>"; }
+function late(days) { days = +days || 0; if (days <= 0) return '<span class="pill pill--leaf">on time</span>'; return '<span class="pill ' + (days > 14 ? "pill--neg" : "pill--warn") + '">' + days + " d late</span>"; }
+var CHART_N = 0;
+function niceMax(v) { if (v <= 0) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))); var m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+
+/* Thin vertical bar chart with labelled x and y axes. One series per chart, by design. */
+function bars(labels, values, opt) {
+  opt = opt || {};
+  if (!labels.length) return empty(opt.empty || "Nothing recorded in this period.");
+  var W = 640, H = opt.h || 220, L = 54, R = 10, T = 14, B = 46;
+  var cw = W - L - R, ch = H - T - B;
+  var max = niceMax(Math.max.apply(null, values.map(function (v) { return +v || 0; })));
+  var step = cw / labels.length, bw = Math.max(2, Math.min(opt.bw || 16, step * 0.6));
+  var uid = "c" + (++CHART_N) + "_";
+  var color = (opt.color || "url(#gAcc)").replace("#g", "#" + uid + "g");
+  var s = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(opt.title || "") + '">' +
+    '<defs><linearGradient id="' + uid + 'gAcc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a6437"/><stop offset="1" stop-color="#c9a878"/></linearGradient>' +
+    '<linearGradient id="' + uid + 'gLeaf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5229"/><stop offset="1" stop-color="#9cbf8f"/></linearGradient>' +
+    '<linearGradient id="' + uid + 'gWarn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c4302b"/><stop offset="1" stop-color="#e9a39f"/></linearGradient>' +
+    '<linearGradient id="' + uid + 'gWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5d80"/><stop offset="1" stop-color="#9cc0db"/></linearGradient></defs>';
+  for (var g = 0; g <= 4; g++) {
+    var gy = T + ch - ch * g / 4, gv = max * g / 4;
+    s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '"/>' +
+      '<text x="' + (L - 6) + '" y="' + (gy + 3) + '" text-anchor="end">' + (opt.fmt ? opt.fmt(gv) : short(gv)) + "</text>";
+  }
+  s += '<line class="axis" x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (T + ch) + '"/><line class="axis" x1="' + L + '" x2="' + (W - R) + '" y1="' + (T + ch) + '" y2="' + (T + ch) + '"/>';
+  var every = Math.max(1, Math.ceil(labels.length / (opt.maxLabels || 12)));
+  labels.forEach(function (lb, i) {
+    var v = +values[i] || 0, h = ch * v / max, x = L + step * i + (step - bw) / 2, y = T + ch - h;
+    s += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, h).toFixed(1) + '" rx="2" fill="' + color + '"><title>' + esc(lb) + ": " + (opt.fmt ? opt.fmt(v) : n(v)) + "</title></rect>";
+    if (opt.values && labels.length <= 14 && v) s += '<text class="val" x="' + (x + bw / 2) + '" y="' + (y - 4) + '" text-anchor="middle">' + (opt.fmt ? opt.fmt(v) : short(v)) + "</text>";
+    if (i % every === 0) s += '<text x="' + (L + step * i + step / 2) + '" y="' + (T + ch + 14) + '" text-anchor="middle">' + esc(lb) + "</text>";
+  });
+  s += '<text class="axis-title" x="' + (L + cw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(opt.x || "") + "</text>";
+  s += '<text class="axis-title" transform="translate(12 ' + (T + ch / 2) + ') rotate(-90)" text-anchor="middle">' + esc(opt.y || "") + "</text>";
+  return s + "</svg>";
+}
+function hbars(rows, opt) {
+  opt = opt || {};
+  if (!rows.length) return empty(opt.empty || "Nothing recorded.");
+  var max = Math.max.apply(null, rows.map(function (r) { return +r[1] || 0; })) || 1;
+  return '<div class="hbars">' + rows.map(function (r) {
+    return '<div class="hbar"><div class="hbar__lbl" title="' + esc(r[0]) + '">' + esc(r[0]) + '</div><div class="hbar__track"><i style="width:' + (100 * (+r[1] || 0) / max) + '%' + (opt.color ? ";background:" + opt.color : "") + '"></i></div><div class="hbar__val">' + (opt.fmt ? opt.fmt(r[1]) : n(r[1])) + "</div></div>";
+  }).join("") + "</div>";
+}
+function table(head, rows, opt) {
+  opt = opt || {};
+  if (!rows.length) return empty(opt.empty || "Nothing to show.");
+  return '<div class="tblwrap"><table class="tbl' + (opt.nw ? " tbl--nw" : "") + '"><thead><tr>' + head.map(function (h) {
+    var num = h.charAt(0) === "#"; return "<th" + (num ? ' class="num"' : "") + ">" + esc(num ? h.slice(1) : h) + "</th>";
+  }).join("") + "</tr></thead><tbody>" + rows.join("") + "</tbody>" + (opt.foot ? "<tfoot>" + opt.foot + "</tfoot>" : "") + "</table></div>";
+}
+function td(v, num) { return "<td" + (num ? ' class="num"' : "") + ">" + v + "</td>"; }
+
+/* ── data ────────────────────────────────────────────────────────────────── */
+function load() {
+  $("err").innerHTML = "";
+  var qp = new URLSearchParams();
+  if ($("f-from").value) qp.set("from_date", $("f-from").value);
+  if ($("f-to").value) qp.set("to_date", $("f-to").value);
+  if ($("f-variety").value) qp.set("variety", $("f-variety").value);
+  return fetch("/api/method/upande_coffee.coffee_production.nursery.dashboard?" + qp, {
+    credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" }
+  }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(msg(j) || "HTTP " + r.status); return j.message; }); })
+    .then(function (data) {
+      D = data;
+      if (!$("f-from").value) $("f-from").value = data.from_date;
+      if (!$("f-to").value) $("f-to").value = data.to_date;
+      var sel = $("f-variety"), cur = sel.value;
+      if (sel.options.length <= 1) data.varieties_list.forEach(function (v) { var o = document.createElement("option"); o.value = o.textContent = v; sel.appendChild(o); });
+      sel.value = cur;
+      $("season").textContent = data.season ? "· " + data.season : "";
+      render();
+    })
+    .catch(function (e) { $("err").innerHTML = '<div class="err">Could not load the nursery: ' + esc(e.message) + "</div>"; });
+}
+function msg(j) { try { return JSON.parse(JSON.parse(j._server_messages)[0]).message; } catch (e) { return j.exception || ""; } }
+
+function render() {
+  ["overview", "beds", "lots", "daily", "monthly", "supply", "reservations"].forEach(function (v) {
+    try { $("v-" + v).innerHTML = RENDER[v](); }
+    catch (e) { $("v-" + v).innerHTML = '<div class="err">' + esc(e.message) + "</div>"; console.error(e); }
+  });
+  bindLots();
+}
+
+/* ── views ───────────────────────────────────────────────────────────────── */
+var RENDER = {};
+
+RENDER.overview = function () {
+  var k = D.kpis, alertN = k.sick + k.quarantine;
+  var h = '<div class="kpi-grid">' +
+    kpi("In the nursery", n(k.alive), "of " + n(k.capacity) + " capacity · " + pct(k.utilisation), "kpi--good", k.utilisation) +
+    kpi("Healthy", n(k.healthy), k.open_lots + " open lots") +
+    kpi("Ready & hardening", n(k.ready), "can go out soon") +
+    kpi("Sick bed / quarantine", n(k.sick) + " / " + n(k.quarantine), alertN ? pct(alertN * 100 / Math.max(1, k.alive)) + " of plants" : "none", alertN ? "kpi--alert" : "") +
+    kpi("Success rate", pct(k.success), "alive + dispatched / seeds bedded", "kpi--good") +
+    kpi("Failure rate", pct(k.failure), "not germinated, culled or lost", k.failure > 30 ? "kpi--alert" : "") +
+    kpi("Dispatched", n(k.dispatched), "all time") +
+    kpi("Lots behind plan", k.late_lots, "of " + k.open_lots + " open", k.late_lots ? "kpi--alert" : "") +
+    "</div>";
+  var st = D.stages.filter(function (s) { return s.stage !== "Planned"; });
+  h += '<div class="row-2">' +
+    card("Plants by stage", "alive plants in open lots", bars(st.map(function (s) { return s.stage.replace("Seed ", ""); }), st.map(function (s) { return s.plants; }), { x: "Stage", y: "Plants", color: "url(#gLeaf)", values: true, bw: 34 })) +
+    card("Allocation", "targets from Coffee Nursery Settings", allocBlock()) +
+    "</div>";
+  var vr = D.varieties;
+  h += card("Success and failure by variety", "all lots, open and closed",
+    table(["Variety", "#Lots", "#Seeds bedded", "#Germination", "#Alive now", "#Dispatched", "#Losses", "#Success", "#Failure"],
+      vr.map(function (v) {
+        return "<tr>" + td(esc(v.variety)) + td(v.lots, 1) + td(n(v.sown), 1) + td(v.germination ? pct(v.germination) : "—", 1) + td(n(v.alive), 1) + td(n(v.dispatched), 1) + td(n(v.losses), 1) +
+          td('<span class="pill pill--leaf">' + pct(v.success) + "</span>", 1) + td('<span class="pill ' + (v.failure > 30 ? "pill--neg" : "pill--warn") + '">' + pct(v.failure) + "</span>", 1) + "</tr>";
+      }), { empty: "No lots yet." }));
+  var due = D.reservations.filter(function (r) { return r.wanted_by && daysTo(r.wanted_by) <= 45; });
+  h += card("Due in the next 45 days", "ready & hardening stock is promised to reservations in wanted-by order", dueTable(due));
+  return h;
+};
+function daysTo(v) { return Math.round((new Date(String(v).slice(0, 10)) - new Date(new Date().toISOString().slice(0, 10))) / 864e5); }
+function allocBlock() {
+  return '<div class="alloc">' + D.allocation.map(function (a) {
+    var t = Math.max(1, a.target), over = a.reserved > a.target;
+    return '<div class="alloc__row"><div class="alloc__top"><span>' + esc(a.purpose) + " <small>" + pct(a.pct) + " · target " + n(a.target) + "</small></span><small>" + n(a.reserved) + " reserved · " + n(a.dispatched) + " out</small></div>" +
+      '<div class="alloc__track' + (over ? " over" : "") + '"><span class="r" style="width:' + Math.min(100, 100 * a.reserved / t) + '%"></span><span class="d" style="width:' + Math.min(100, 100 * a.dispatched / t) + '%"></span></div></div>';
+  }).join("") + '<div class="alloc__legend"><span><i style="background:var(--leaf-500)"></i>Dispatched</span><span><i style="background:var(--acc-300)"></i>Reserved</span><span><i style="background:rgba(10,10,10,.08)"></i>Target not yet reserved</span><span><i style="box-shadow:inset 0 0 0 2px var(--neg)"></i>Over target</span></div></div>';
+}
+/* Ready & hardening stock is promised in wanted-by order, so two reservations never count the same seedlings. */
+function cover() {
+  var pool = {}, out = {};
+  Object.keys(D.ready_by_variety || {}).forEach(function (k) { pool[k] = D.ready_by_variety[k]; });
+  D.reservations.slice().sort(function (a, b) { return String(a.wanted_by || "9999").localeCompare(String(b.wanted_by || "9999")); }).forEach(function (r) {
+    var need = +r.balance_qty || 0, keys = r.variety ? [r.variety] : Object.keys(pool);
+    keys.forEach(function (k) { var take = Math.min(need, pool[k] || 0); pool[k] = (pool[k] || 0) - take; need -= take; });
+    out[r.name] = need;
+  });
+  return out;
+}
+function dueTable(rows) {
+  var short = cover();
+  return table(["Wanted by", "Purpose", "Recipient", "Variety", "#Reserved", "#Still to send", "Ready stock"],
+    rows.map(function (r) {
+      var dd = daysTo(r.wanted_by), s = short[r.name] || 0;
+      return "<tr>" + td(d(r.wanted_by) + (dd < 0 ? ' <span class="pill pill--neg">' + -dd + " d overdue</span>" : "")) + td(esc(r.purpose)) + td(link("Seedling Reservation", r.name, r.recipient || r.name)) + td(esc(r.variety || "any")) +
+        td(n(r.qty), 1) + td(n(r.balance_qty), 1) + td(s <= 0 ? '<span class="pill pill--leaf">covered</span>' : '<span class="pill pill--neg">short ' + n(s) + "</span>" + (s < r.balance_qty ? ' <span class="pill">part covered</span>' : "")) + "</tr>";
+    }), { empty: "Nothing due.", nw: true });
+}
+
+RENDER.beds = function () {
+  var groups = {}, order = [];
+  D.beds.forEach(function (b) { var s = b.section || "Unsectioned"; if (!groups[s]) { groups[s] = []; order.push(s); } groups[s].push(b); });
+  var alertPct = D.alert_pct || 5;
+  var tot = D.beds.reduce(function (a, b) { return a + (b.plants || 0); }, 0);
+  var h = '<div class="kpi-grid">' + kpi("Beds", D.beds.length, D.beds.filter(function (b) { return b.lots.length; }).length + " in use") +
+    kpi("Plants on beds", n(tot), "") + kpi("Sick bed", n(D.kpis.sick), "") + kpi("Quarantine", n(D.kpis.quarantine), "") + "</div>";
+  h += '<div class="sections">' + order.map(function (s) {
+    return '<div class="section"><h4>' + esc(s) + '</h4><div class="bedgrid">' + groups[s].map(function (b) {
+      var occ = b.occupancy == null ? null : b.occupancy;
+      var lots = b.lots.map(function (l) {
+        var bad = l.healthy && (l.sick + l.quarantine) * 100 / (l.healthy + l.sick + l.quarantine) >= alertPct;
+        return '<div class="lotline"><span>' + link("Nursery Lot", l.name, l.variety) + " " + stagePill(l.stage) + "</span><span>" + n(l.healthy) + (bad ? ' <span class="pill pill--warn">sick ' + n(l.sick + l.quarantine) + "</span>" : "") + "</span></div>";
+      }).join("");
+      return '<div class="bed bed--' + esc(b.bed_type.replace(/ /g, "-")) + (b.plants ? "" : " bed--empty") + '">' +
+        '<div class="bed__head"><span class="bed__code">' + link("Nursery Bed", b.name) + '</span><span class="bed__type">' + esc(b.bed_type) + "</span></div>" +
+        '<div class="bed__count">' + n(b.plants) + (b.capacity ? " <small>of " + n(b.capacity) + " · " + pct(occ) + "</small>" : "") + "</div>" +
+        (b.capacity ? '<div class="bed__meter"><i style="width:' + Math.min(100, occ || 0) + "%;" + ((occ || 0) > 100 ? "background:var(--neg)" : "") + '"></i></div>' : "") +
+        '<div class="bed__lots">' + (lots || '<span style="color:var(--ink-mute)">' + (b.bed_type === "Sick Bed" || b.bed_type === "Quarantine" ? "plants from all lots" : "empty") + "</span>") + "</div></div>";
+    }).join("") + "</div></div>";
+  }).join("") + "</div>";
+  return h;
+};
+
+RENDER.lots = function () {
+  var lots = D.lots.slice().reverse();
+  var rows = lots.map(function (l, i) {
+    return '<tr class="clickable" data-lot="' + i + '">' + td(link("Nursery Lot", l.name)) + td(esc(l.variety)) + td(esc(l.bed) + (l.where && l.where !== l.bed ? " → " + esc(l.where) : "")) + td(stagePill(l.closed ? "Closed" : l.stage)) +
+      td(d(l.bedding_date)) + td(n(l.seeds_sown), 1) + td(l.germination_rate ? pct(l.germination_rate) : "—", 1) + td(n(l.healthy), 1) + td(n(l.in_sick_bed) + " / " + n(l.in_quarantine), 1) + td(n(l.losses), 1) + td(n(l.dispatched), 1) +
+      td(pct(l.success_rate), 1) + td(pct(l.failure_rate), 1) + td(l.closed ? "" : late(l.days_behind)) + td(esc(l.next_step || "")) + "</tr>" +
+      '<tr class="detail" id="lot-d-' + i + '" style="display:none"><td colspan="15">' + timeline(l) + "</td></tr>";
+  });
+  var sowN = D.lots.reduce(function (s, l) { return s + (+l.seeds_sown || 0); }, 0);
+  var h = card("Lots", "click a lot for its step plan · days late are against Coffee Nursery Settings timings",
+    table(["Lot", "Variety", "Bed", "Stage", "Bedded", "#Seeds", "#Germ.", "#Healthy", "#Sick / quar.", "#Losses", "#Dispatched", "#Success", "#Failure", "Plan", "Next step"], rows, { empty: "No lots yet — start one from a seed consignment.", nw: true }));
+  var vs = D.varieties;
+  h += '<div class="row-2-eq">' +
+    card("Success rate by variety", "alive + dispatched out of seeds bedded", bars(vs.map(function (v) { return v.variety; }), vs.map(function (v) { return v.success; }), { x: "Variety", y: "Success %", color: "url(#gLeaf)", fmt: function (v) { return Math.round(v) + "%"; }, values: true, bw: 30 })) +
+    card("Failure rate by variety", "not germinated, culled or lost", bars(vs.map(function (v) { return v.variety; }), vs.map(function (v) { return v.failure; }), { x: "Variety", y: "Failure %", color: "url(#gWarn)", fmt: function (v) { return Math.round(v) + "%"; }, values: true, bw: 30 })) +
+    "</div>";
+  var byStep = {};
+  D.lots.forEach(function (l) {
+    var prev = 0;
+    (l.steps || []).forEach(function (s) {
+      if (!s.actual_date) return;
+      var slip = (+s.days_late || 0) - prev; prev = +s.days_late || 0;
+      if (slip > 0) byStep[s.step] = (byStep[s.step] || 0) + slip;
+    });
+  });
+  h += card("Where the days are lost", "days each step added to the delay, summed over all lots (seed arrival = procurement)", hbars(Object.keys(byStep).map(function (k) { return [k, byStep[k]]; }).sort(function (a, b) { return b[1] - a[1]; }), { fmt: function (v) { return v + " d"; }, empty: "Every step on time." }));
+  return h;
+};
+function timeline(l) {
+  var today = new Date().toISOString().slice(0, 10), firstOpen = true;
+  return '<div class="steps">' + (l.steps || []).map(function (s) {
+    var cls = "step--todo", extra = "";
+    if (s.actual_date) { cls = s.days_late > 0 ? "step--late" : "step--done"; extra = "done " + d(s.actual_date) + (s.days_late > 0 ? " · " + s.days_late + " d late" : s.days_late < 0 ? " · " + -s.days_late + " d early" : ""); }
+    else if (firstOpen) { firstOpen = false; cls = String(s.planned_date) < today ? "step--due" : "step--todo"; extra = String(s.planned_date) < today ? "overdue " + s.days_late + " d" : "next"; }
+    return '<div class="step ' + cls + '"><b>' + esc(s.step) + "</b>plan " + d(s.planned_date) + "<br>" + extra + (s.qty ? "<br>" + n(s.qty) + " plants" : "") + "</div>";
+  }).join("") + "</div>";
+}
+function bindLots() {
+  Array.prototype.forEach.call(document.querySelectorAll("tr.clickable"), function (tr) {
+    tr.addEventListener("click", function (e) {
+      if (e.target.tagName === "A") return;
+      var row = $("lot-d-" + tr.getAttribute("data-lot"));
+      row.style.display = row.style.display === "none" ? "" : "none";
+    });
+  });
+}
+
+RENDER.daily = function () {
+  var dl = D.daily;
+  var req = dl.reduce(function (s, r) { return s + (+r.water_required || 0); }, 0), app = dl.reduce(function (s, r) { return s + (+r.water_applied || 0); }, 0);
+  var pdDays = dl.filter(function (r) { return r.pd > 0; }).length, losses = dl.reduce(function (s, r) { return s + (+r.losses || 0); }, 0);
+  var moved = dl.reduce(function (s, r) { return s + (+r.to_sick || 0) + (+r.to_quarantine || 0); }, 0);
+  var stale = D.last_check ? daysTo(D.last_check) : null;
+  var h = '<div class="kpi-grid">' +
+    kpi("Last check", D.last_check ? d(D.last_check) : "never", stale != null && stale < -1 ? -stale + " days ago" : "up to date", stale != null && stale < -1 ? "kpi--alert" : "") +
+    kpi("Checks in period", dl.length, d(D.from_date) + " – " + d(D.to_date)) +
+    kpi("Days with pests/disease", pdDays, D.pd_log.length + " bed findings", pdDays ? "kpi--alert" : "") +
+    kpi("Water applied", req ? pct(app * 100 / req) : "—", n(app) + " of " + n(req) + " L needed") +
+    kpi("Losses", n(losses), n(moved) + " moved to sick bed / quarantine") + "</div>";
+  var lbl = dl.map(function (r) { return dm(r.date); });
+  h += '<div class="row-2-eq">' +
+    card("Water needed", "litres per day, from healthy plants × settings rate", bars(lbl, dl.map(function (r) { return r.water_required; }), { x: "Day", y: "Litres", color: "url(#gWater)" })) +
+    card("Water applied", "litres per day, as recorded", bars(lbl, dl.map(function (r) { return r.water_applied; }), { x: "Day", y: "Litres", color: "url(#gWater)" })) +
+    "</div><div class=\"row-3\">" +
+    card("Beds with pests or disease", "per day", bars(lbl, dl.map(function (r) { return r.pd; }), { x: "Day", y: "Beds", color: "url(#gWarn)", fmt: function (v) { return Math.round(v * 10) / 10; } })) +
+    card("Beds needing weeding", "moderate / heavy weeds", bars(lbl, dl.map(function (r) { return r.weedy; }), { x: "Day", y: "Beds", fmt: function (v) { return Math.round(v * 10) / 10; } })) +
+    card("Plants lost", "died or culled per day", bars(lbl, dl.map(function (r) { return r.losses; }), { x: "Day", y: "Plants", color: "url(#gWarn)" })) +
+    "</div>";
+  h += card("Pest & disease log", "latest findings in the period",
+    table(["Date", "Bed", "Lot", "Variety", "Finding", "Severity", "#Plants", "Action"], D.pd_log.map(function (r) {
+      var sev = { High: "pill--neg", Medium: "pill--warn", Low: "pill--acc" }[r.severity] || "";
+      return "<tr>" + td(d(r.date)) + td(esc(r.bed)) + td(r.lot ? link("Nursery Lot", r.lot) : "") + td(esc(r.variety || "")) + td((r.diseases_found ? '<span class="pill pill--neg">disease</span> ' : '<span class="pill pill--warn">pest</span> ') + esc(r.pest_disease || "")) +
+        td('<span class="pill ' + sev + '">' + esc(r.severity) + "</span>") + td(n(r.plants_affected), 1) + td(esc(r.action_taken || "")) + "</tr>";
+    }), { empty: "No pests or disease reported in this period." }));
+  return h;
+};
+
+RENDER.monthly = function () {
+  var m = D.monthly;
+  if (!m.length) return card("Monthly review", "", empty("No monthly review submitted yet."));
+  var last = m[m.length - 1], lbl = m.map(function (r) { return mon(r.month); });
+  var h = '<div class="kpi-grid">' + kpi("Latest review", mon(last.month), link("Nursery Monthly Review", last.name)) +
+    kpi("Man-days", n(last.man_days), "in " + mon(last.month)) + kpi("Labour cost", kes(last.labour_cost), "") + kpi("Fertiliser & chemicals", kes(last.fertiliser_cost), "") + "</div>";
+  h += '<div class="row-3">' +
+    card("Man-days", "per month", bars(lbl, m.map(function (r) { return r.man_days; }), { x: "Month", y: "Man-days", values: true, bw: 26 })) +
+    card("Labour cost", "KES per month", bars(lbl, m.map(function (r) { return r.labour_cost; }), { x: "Month", y: "KES", values: true, bw: 26 })) +
+    card("Fertiliser & chemicals", "KES per month", bars(lbl, m.map(function (r) { return r.fertiliser_cost; }), { x: "Month", y: "KES", color: "url(#gLeaf)", values: true, bw: 26 })) +
+    "</div>";
+  h += '<div class="row-2-eq">' +
+    card("Labour by activity", mon(last.month) + " · man-days", hbars(D.labour.map(function (r) { return [r.activity, r.man_days]; }), { fmt: function (v) { return (Math.round(v * 10) / 10) + " md"; } })) +
+    card("Inputs applied", mon(last.month), table(["Product", "Type", "#Qty", "#Cost"], D.fertiliser.map(function (r) {
+      return "<tr>" + td(esc(r.product)) + td(esc(r.input_type)) + td(n(r.qty) + " " + esc(r.uom || ""), 1) + td(kes(r.cost), 1) + "</tr>";
+    }))) + "</div>";
+  // development: lot × month, height and leaf pairs
+  var months = [], lots = {}, lotOrder = [];
+  D.development.forEach(function (r) {
+    var k = String(r.month).slice(0, 7); if (months.indexOf(k) < 0) months.push(k);
+    if (!lots[r.lot]) { lots[r.lot] = { variety: r.variety, m: {} }; lotOrder.push(r.lot); }
+    lots[r.lot].m[k] = r;
+  });
+  months.sort();
+  h += card("Stage of development", "height (cm) · leaf pairs, per lot per month",
+    table(["Lot", "Variety"].concat(months.map(function (k) { return "#" + mon(k); })), lotOrder.map(function (lot) {
+      var L = lots[lot];
+      return "<tr>" + td(link("Nursery Lot", lot)) + td(esc(L.variety)) + months.map(function (k) {
+        var r = L.m[k]; return td(r ? (r.height_cm ? r.height_cm + " cm" : "—") + '<br><span style="color:var(--ink-mute)">' + (r.leaf_pairs || 0) + " pairs · " + esc(r.stage || "") + "</span>" : "", 1);
+      }).join("") + "</tr>";
+    }), { empty: "No development records yet.", nw: true }));
+  return h;
+};
+
+RENDER.supply = function () {
+  var c = D.consignments;
+  var lateC = c.filter(function (r) { return r.delay_days > 0; });
+  var spend = D.spend_by_category.reduce(function (s, r) { return s + (+r.amount || 0); }, 0);
+  var h = '<div class="kpi-grid">' +
+    kpi("Consignments", c.length, c.filter(function (r) { return r.status === "Ordered"; }).length + " still awaited") +
+    kpi("Arrived late", lateC.length, lateC.length ? "avg " + Math.round(lateC.reduce(function (s, r) { return s + r.delay_days; }, 0) / lateC.length) + " days" : "", lateC.length ? "kpi--alert" : "") +
+    kpi("Seeds unsown", n(c.reduce(function (s, r) { return s + (r.status === "Arrived" ? +r.seeds_remaining || 0 : 0); }, 0)), "arrived, not yet bedded") +
+    kpi("Spend in period", kes(spend), d(D.from_date) + " – " + d(D.to_date)) + "</div>";
+  h += card("Seed consignments", "procurement delays push every later step — the lot plans start from the expected arrival",
+    table(["Consignment", "Variety", "Supplier", "Expected", "Arrived", "Delay", "Reason", "#kg", "#Est. seeds", "#Bedded", "#Germ. test"], c.map(function (r) {
+      return "<tr>" + td(link("Seed Consignment", r.name)) + td(esc(r.variety)) + td(esc(r.supplier || "")) + td(d(r.expected_arrival)) + td(r.arrival_date ? d(r.arrival_date) : '<span class="pill">' + esc(r.status) + "</span>") +
+        td(r.delay_days > 0 ? late(r.delay_days) : (r.arrival_date ? late(0) : "")) + td(esc(r.delay_reason || "")) + td(n(r.qty_kg), 1) + td(n(r.est_seeds), 1) + td(n(r.seeds_sown), 1) + td(r.germination_test_pct ? pct(r.germination_test_pct) : "—", 1) + "</tr>";
+    }), { empty: "No seed consignments yet.", nw: true }));
+  var sm = D.spend_by_month;
+  h += '<div class="row-2">' +
+    card("Spend per month", "all nursery purchases, last 12 months", bars(sm.map(function (r) { return mon(r.month + "-01"); }), sm.map(function (r) { return r.amount; }), { x: "Month", y: "KES", values: true, bw: 24 })) +
+    card("Spend by category", "in the period", hbars(D.spend_by_category.map(function (r) { return [r.category, r.amount]; }), { fmt: short })) +
+    "</div>";
+  h += card("Purchases", "simple nursery log, outside ERPNext stock", table(["Date", "Entry", "Supplier", "Ref.", "Categories", "#Total"], D.purchases.map(function (r) {
+    return "<tr>" + td(d(r.purchase_date)) + td(link("Nursery Purchase", r.name)) + td(esc(r.supplier || "")) + td(esc(r.reference || "")) + td(esc(r.categories || "")) + td(kes(r.total), 1) + "</tr>";
+  }), { empty: "No purchases in this period." }));
+  return h;
+};
+
+RENDER.reservations = function () {
+  var a = D.allocation;
+  var h = '<div class="kpi-grid">' + a.map(function (r) {
+    var left = r.target - r.reserved;
+    return kpi(r.purpose, n(r.reserved), "reserved of " + n(r.target) + " target · " + (left >= 0 ? n(left) + " free" : n(-left) + " over"), left < 0 ? "kpi--alert" : "", 100 * r.reserved / Math.max(1, r.target));
+  }).join("") + kpi("Ready & hardening", n(D.kpis.ready), "stock to meet them") + "</div>";
+  h += card("Targets", "share of capacity per purpose", allocBlock());
+  h += card("Open reservations", "pre-orders not yet fully dispatched · ready & hardening stock is promised in wanted-by order", dueTable(D.reservations));
+  h += card("Dispatches", "in the period", table(["Date", "Dispatch", "Purpose", "Recipient", "Reservation", "#Seedlings"], D.dispatches.map(function (r) {
+    return "<tr>" + td(d(r.dispatch_date)) + td(link("Seedling Dispatch", r.name)) + td(esc(r.purpose)) + td(esc(r.recipient || "")) + td(r.reservation ? link("Seedling Reservation", r.reservation) : "") + td(n(r.total_qty), 1) + "</tr>";
+  }), { empty: "No dispatches in this period." }));
+  return h;
+};
+
+/* ── navigation ──────────────────────────────────────────────────────────── */
+function show(view) {
+  if (!VIEW_TITLES[view]) view = "overview";
+  Array.prototype.forEach.call(document.querySelectorAll(".view"), function (el) { el.classList.toggle("on", el.id === "v-" + view); });
+  Array.prototype.forEach.call(document.querySelectorAll(".snav[data-view]"), function (el) { el.classList.toggle("on", el.getAttribute("data-view") === view); });
+  $("title").textContent = VIEW_TITLES[view][0];
+  $("sub").textContent = VIEW_TITLES[view][1];
+  $("tools").innerHTML = NEW[view].map(function (b, i) { return '<a class="btn' + (i ? " btn--ghost" : "") + '" href="' + b[1] + '">' + (i ? "" : "+ ") + esc(b[0]) + "</a>"; }).join("");
+  var u = new URL(location.href); u.searchParams.set("tab", view); history.replaceState(null, "", u);
+}
+Array.prototype.forEach.call(document.querySelectorAll(".snav[data-view]"), function (el) {
+  el.addEventListener("click", function () { show(el.getAttribute("data-view")); });
+});
+$("btn-refresh").addEventListener("click", load);
+["f-from", "f-to", "f-variety"].forEach(function (id) { $(id).addEventListener("change", load); });
+show(new URLSearchParams(location.search).get("tab") || "overview");
+load();
+
+fetch("/api/method/frappe.auth.get_logged_user", { credentials: "same-origin", headers: { Accept: "application/json" } })
+  .then(function (r) { return r.json(); })
+  .then(function (j) {
+    var u = j.message || "";
+    $("sb-user").textContent = u; $("sb-name").textContent = u; $("sb-avatar").textContent = (u[0] || "·").toUpperCase();
+    return fetch("/api/method/frappe.client.get_value?doctype=User&fieldname=full_name&filters=" + encodeURIComponent(JSON.stringify({ name: u })), { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (k) { var full = (k.message && k.message.full_name) || u; $("sb-name").textContent = full; $("sb-avatar").textContent = (full[0] || "·").toUpperCase(); });
+  }).catch(function () {});
+})();
+</script>
+</body></html>

@@ -1,0 +1,174 @@
+{
+ "actions": [],
+ "autoname": "NMR-.YYYY.-.###",
+ "creation": "2026-12-02 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "month",
+  "reviewed_by",
+  "cb_1",
+  "total_man_days",
+  "total_labour_cost",
+  "total_fertiliser_cost",
+  "sb_labour",
+  "labour",
+  "sb_fert",
+  "fertiliser",
+  "sb_dev",
+  "development",
+  "sb_notes",
+  "notes",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "description": "Any day in the month; saved as the 1st",
+   "fieldname": "month",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Month",
+   "reqd": 1
+  },
+  {
+   "default": "__user",
+   "fieldname": "reviewed_by",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Reviewed By",
+   "options": "User"
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_man_days",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Man-days",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_labour_cost",
+   "fieldtype": "Currency",
+   "label": "Labour cost",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_fertiliser_cost",
+   "fieldtype": "Currency",
+   "label": "Fertiliser & chemicals cost",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_labour",
+   "fieldtype": "Section Break",
+   "label": "Labour"
+  },
+  {
+   "fieldname": "labour",
+   "fieldtype": "Table",
+   "label": "Labour",
+   "options": "Nursery Labour Row"
+  },
+  {
+   "fieldname": "sb_fert",
+   "fieldtype": "Section Break",
+   "label": "Fertiliser, manure & chemicals applied"
+  },
+  {
+   "fieldname": "fertiliser",
+   "fieldtype": "Table",
+   "label": "Fertiliser",
+   "options": "Nursery Fertiliser Row"
+  },
+  {
+   "description": "'Load lots' adds a row for every open lot with its current stage and healthy count.",
+   "fieldname": "sb_dev",
+   "fieldtype": "Section Break",
+   "label": "Stage of development"
+  },
+  {
+   "fieldname": "development",
+   "fieldtype": "Table",
+   "label": "Development",
+   "options": "Nursery Development Row"
+  },
+  {
+   "fieldname": "sb_notes",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Nursery Monthly Review",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-02 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Coffee Production",
+ "name": "Nursery Monthly Review",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Coffee Harvest Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Coffee Harvest User",
+   "submit": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "month",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

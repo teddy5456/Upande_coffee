@@ -56,6 +56,7 @@ after_migrate = [
 	"upande_coffee.custom_fields.relax_foreign_mandatory_fields",
 	"upande_coffee.parchment.setup_parchment_types",
 	"upande_coffee.desk.ensure_desktop_icon",
+	"upande_coffee.coffee_production.nursery.ensure_settings",
 ]
 
 # DocType JS shipped from the app (no site Client Scripts).

@@ -1,0 +1,233 @@
+{
+ "actions": [],
+ "autoname": "SRES-.YYYY.-.####",
+ "creation": "2026-12-02 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "purpose",
+  "status",
+  "customer",
+  "recipient",
+  "phone",
+  "destination_block",
+  "cb_1",
+  "variety",
+  "qty",
+  "reserved_on",
+  "wanted_by",
+  "sb_money",
+  "price_per_seedling",
+  "amount",
+  "cb_2",
+  "deposit",
+  "balance_due",
+  "sb_progress",
+  "dispatched_qty",
+  "cb_3",
+  "balance_qty",
+  "over_target",
+  "sb_notes",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "purpose",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Purpose",
+   "options": "CSR\nInfilling\nExternal Sale",
+   "reqd": 1
+  },
+  {
+   "default": "Reserved",
+   "description": "Set to Cancelled to release the seedlings; the rest is worked out from dispatches.",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Reserved\nPartly Dispatched\nFulfilled\nCancelled"
+  },
+  {
+   "depends_on": "eval:doc.purpose=='External Sale'",
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "options": "Customer"
+  },
+  {
+   "description": "Person, group or farm receiving the seedlings",
+   "fieldname": "recipient",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Recipient"
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "options": "Phone"
+  },
+  {
+   "depends_on": "eval:doc.purpose=='Infilling'",
+   "fieldname": "destination_block",
+   "fieldtype": "Link",
+   "label": "Block to infill",
+   "options": "Coffee Block Profile"
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Leave blank for any variety",
+   "fieldname": "variety",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Variety",
+   "options": "Coffee Variety Protocol"
+  },
+  {
+   "fieldname": "qty",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Seedlings",
+   "reqd": 1
+  },
+  {
+   "default": "Today",
+   "fieldname": "reserved_on",
+   "fieldtype": "Date",
+   "label": "Reserved On"
+  },
+  {
+   "fieldname": "wanted_by",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Wanted by"
+  },
+  {
+   "depends_on": "eval:doc.purpose=='External Sale'",
+   "fieldname": "sb_money",
+   "fieldtype": "Section Break",
+   "label": "Price"
+  },
+  {
+   "fieldname": "price_per_seedling",
+   "fieldtype": "Currency",
+   "label": "Price Per Seedling"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "deposit",
+   "fieldtype": "Currency",
+   "label": "Deposit paid"
+  },
+  {
+   "fieldname": "balance_due",
+   "fieldtype": "Currency",
+   "label": "Balance Due",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_progress",
+   "fieldtype": "Section Break",
+   "label": "Progress"
+  },
+  {
+   "fieldname": "dispatched_qty",
+   "fieldtype": "Int",
+   "label": "Dispatched",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "balance_qty",
+   "fieldtype": "Int",
+   "label": "Still to dispatch",
+   "read_only": 1
+  },
+  {
+   "fieldname": "over_target",
+   "fieldtype": "Check",
+   "label": "Over the allocation target",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_notes",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-02 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Coffee Production",
+ "name": "Seedling Reservation",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Coffee Harvest Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Coffee Harvest User",
+   "write": 1
+  }
+ ],
+ "search_fields": "purpose,recipient,variety,status",
+ "show_title_field_in_link": 0,
+ "sort_field": "reserved_on",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "recipient",
+ "track_changes": 1
+}
