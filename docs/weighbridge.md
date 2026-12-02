@@ -52,6 +52,8 @@ The PC app pulls it and cannot change it while it is connected to the ERP.
 1. Build the exe with `build_exe.bat` from the `upande-weights-scales` repo on any Windows PC with
    Python, copy it to the weighbridge PC (RustDesk file transfer) and run it.
 2. First-run setup: ERP URL, scale `KWB`, API key and secret. Set a supervisor PIN. The rest comes from the ERP.
+   If the PIN is forgotten: Weights & Scales → Scales → open the scale's row → *Reset PC PIN*. The PC takes the new
+   PIN at its next sync, and the row shows when it was applied.
 3. **Keep V3 installed during the trial.** If the new app has a problem, the operator can go back to
    V3. Afterwards, import V3's history: Upande Sensors Settings → *Weights & Scales → Import V3 history* (attach
    `Documents\Coffee_Weighbridge_Data\weighbridge.db`). Imported tickets are recorded only, never allocated.
