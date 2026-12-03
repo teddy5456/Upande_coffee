@@ -60,7 +60,7 @@ after_migrate = [
 ]
 
 # Weights & Scales (upande_sensors): what a weighed coffee load is allocated to.
-# Labels appear in Upande Sensors Settings → Weights & Scales → Load Types → Next Step.
+# Labels appear in Sensor Settings → Weights & Scales → Load Types → Next Step.
 weighbridge_allocation_handlers = {
 	"Coffee Cherry Intake": "upande_coffee.weighbridge.handlers",
 	"Coffee Drying Removal": "upande_coffee.weighbridge.handlers",

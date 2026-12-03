@@ -65,7 +65,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 
 		frappe.set_user("Administrator")
 		ensure_load_types()
-		settings = frappe.get_doc("Upande Sensors Settings")
+		settings = frappe.get_doc("Sensor Settings")
 		if not any(r.ticket_prefix == PREFIX for r in settings.scales):
 			settings.append("scales", {"ticket_prefix": PREFIX, "title": "Coffee Test Bridge", "crops": "Coffee",
 				"active": 1, "device_user": "Administrator"})
@@ -74,7 +74,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 		frappe.clear_cache(doctype="Harvest Pickup")  # a test may add Custom DocPerm rows, rolled back above
-		frappe.clear_document_cache("Upande Sensors Settings", "Upande Sensors Settings")
+		frappe.clear_document_cache("Sensor Settings", "Sensor Settings")
 
 	def cherry_pair(self):
 		a, b = make_pickup(10), make_pickup(30)
@@ -288,9 +288,9 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		from upande_coffee.weighbridge.setup import COLOURS, LOAD_TYPES, ensure_load_types
 
 		def colour(name):
-			return next(r.color for r in frappe.get_doc("Upande Sensors Settings").load_types if r.load_type == name)
+			return next(r.color for r in frappe.get_doc("Sensor Settings").load_types if r.load_type == name)
 
-		settings = frappe.get_doc("Upande Sensors Settings")
+		settings = frappe.get_doc("Sensor Settings")
 		for r in settings.load_types:
 			if r.load_type == "Clean coffee out":
 				r.color = "#0B2545"  # old seed colour
@@ -305,7 +305,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 	def test_coffee_crop_and_load_types_seeded_into_settings(self):
 		from upande_coffee.weighbridge.setup import LOAD_TYPES
 
-		settings = frappe.get_doc("Upande Sensors Settings")
+		settings = frappe.get_doc("Sensor Settings")
 		self.assertTrue(any(r.crop == "Coffee" for r in settings.crops))
 		coffee = {r.load_type: r for r in settings.load_types if r.crop == "Coffee"}
 		for name, _direction, _party, handler, *_ in LOAD_TYPES:
@@ -319,7 +319,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 	def test_renamed_coffee_crop_is_not_seeded_again(self):
 		from upande_coffee.weighbridge.setup import ensure_load_types
 
-		settings = frappe.get_doc("Upande Sensors Settings")
+		settings = frappe.get_doc("Sensor Settings")
 		for table in ("crops", "load_types", "fields", "list_values"):
 			for r in settings.get(table):
 				if r.get("crop") == "Coffee":
@@ -328,4 +328,4 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 			r.crops = r.crops.replace("Coffee", "Arabica")
 		settings.save(ignore_permissions=True)
 		ensure_load_types()
-		self.assertFalse(any(r.crop == "Coffee" for r in frappe.get_doc("Upande Sensors Settings").crops))
+		self.assertFalse(any(r.crop == "Coffee" for r in frappe.get_doc("Sensor Settings").crops))

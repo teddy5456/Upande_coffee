@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Upande and contributors
 # For license information, please see license.txt
 """Coffee's side of Weights & Scales: the seeded Coffee crop and load types (in
-Upande Sensors Settings), the Delivery Note link
+Sensor Settings), the Delivery Note link
 field, and read access to tickets for the coffee roles that allocate them."""
 
 import frappe
@@ -40,11 +40,11 @@ def after_migrate():
 CROP = "Coffee"
 CROP_UNITS = ("Bags", "Cherry", "Parchment")
 CROP_FIELDS = (("item", "Item / grade"), ("unit", "Load"), ("batch", "Batch / lot"))
-SETTINGS = "Upande Sensors Settings"
+SETTINGS = "Sensor Settings"
 
 
 def ensure_load_types():
-	"""Seed the Coffee crop and the coffee load types into Upande Sensors Settings →
+	"""Seed the Coffee crop and the coffee load types into Sensor Settings →
 	Weights & Scales once. Users may rename, edit or deactivate them afterwards."""
 	if not frappe.db.exists("DocType", "Weighing Load Type"):
 		return

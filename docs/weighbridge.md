@@ -15,7 +15,7 @@ ticket is **allocated** to the next coffee stage:
 Allocation never posts stock itself; the coffee documents do, as before.
 
 ## Setup in the ERP (once)
-Everything about weighing is set up in one place: **Upande Sensors Settings → Weights & Scales**.
+Everything about weighing is set up in one place: **Sensor Settings → Weights & Scales**.
 The PC app pulls it and cannot change it while it is connected to the ERP.
 
 1. Deploy `upande_sensors` (branch `austin`) and `upande_coffee` (branch `weighbridge`), then `bench migrate`.
@@ -55,7 +55,7 @@ The PC app pulls it and cannot change it while it is connected to the ERP.
    If the PIN is forgotten: Weights & Scales → Scales → open the scale's row → *Reset PC PIN*. The PC takes the new
    PIN at its next sync, and the row shows when it was applied.
 3. **Keep V3 installed during the trial.** If the new app has a problem, the operator can go back to
-   V3. Afterwards, import V3's history: Upande Sensors Settings → *Weights & Scales → Import V3 history* (attach
+   V3. Afterwards, import V3's history: Sensor Settings → *Weights & Scales → Import V3 history* (attach
    `Documents\Coffee_Weighbridge_Data\weighbridge.db`). Imported tickets are recorded only, never allocated.
 
 ## Daily use

@@ -151,7 +151,7 @@
    "type": "Link",
    "label": "Weighing Settings",
    "link_type": "DocType",
-   "link_to": "Upande Sensors Settings",
+   "link_to": "Sensor Settings",
    "hidden": 0,
    "is_query_report": 0,
    "link_count": 0,
