@@ -5,4 +5,7 @@ from frappe.model.document import Document
 
 
 class CoffeeSettings(Document):
-	pass
+	def validate(self):
+		from upande_coffee.post_harvest import bins
+
+		bins.check_settings(self)

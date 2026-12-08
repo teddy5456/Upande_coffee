@@ -57,6 +57,7 @@ after_migrate = [
 	"upande_coffee.parchment.setup_parchment_types",
 	"upande_coffee.desk.ensure_desktop_icon",
 	"upande_coffee.weighbridge.setup.after_migrate",
+	"upande_coffee.post_harvest.bins.seed",
 ]
 
 # Weights & Scales (upande_sensors): what a weighed coffee load is allocated to.

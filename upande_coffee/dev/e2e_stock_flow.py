@@ -53,6 +53,11 @@ def expect_error(label, fn, contains):
 def run(keep=0):
 	frappe.set_user("Administrator")
 	s = frappe.get_single("Coffee Settings")
+	# this flow predates bins-by-type (dev/e2e_post_harvest.py covers those):
+	# run it with the Bins table empty, rolled back with everything else
+	s.set("post_harvest_bins", [])
+	s.flags.ignore_mandatory = True
+	s.save()
 	tables, wet, dry, clean = s.drying_tables_warehouse, s.wet_mill_warehouse, s.dry_mill_warehouse, s.milled_store_warehouse
 	P1, P3, PL, NAT = ("Coffee Parchment-P1", "Coffee Parchment-P3", "Coffee Parchment-PL",
 		"Coffee Parchment-Naturals")

@@ -35,10 +35,23 @@ def container_of(da):
 	return None
 
 
+def route_for_type(coffee_type):
+	ptype = parchment.parchment_type_for(coffee_type, throw=False)
+	for route, types in ROUTE_TYPES.items():
+		if ptype in types:
+			return route
+	return None
+
+
 def check_rows(da):
 	for r in _loaded(da):
+		if not r.coffee_type:
+			continue
+		if not r.get("route"):
+			# blank: the type says where it came from (old types like Honey stay blank)
+			r.route = route_for_type(r.coffee_type)
 		route = r.get("route")
-		if not route or not r.coffee_type:
+		if not route:
 			continue
 		allowed = ROUTE_TYPES.get(route)
 		if allowed is None:

@@ -4,7 +4,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from upande_coffee import parchment
-from upande_coffee.post_harvest import routes
+from upande_coffee.post_harvest import bins, routes
 from upande_coffee.stock import apply_coffee_defaults
 
 
@@ -154,8 +154,9 @@ class DryingAssignment(Document):
                     frappe.throw(_("Row {0}: Final Weight is required.").format(row.idx))
                 if not row.target_bin:
                     frappe.throw(_("Row {0}: Target Bin is required.").format(row.idx))
-        # every dry weight must name the parchment type it is stocked as
-        self.removal_by_item_bin()
+        # every dry weight must name the parchment type it is stocked as,
+        # and go to an in-use bin of that type with room for it
+        bins.check_targets(self.removal_by_item_bin())
 
     def _calculate_totals(self):
         # Wet parchment on the tables, by the stocks sheet's kg-per-debe.

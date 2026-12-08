@@ -39,7 +39,9 @@
   "bag_tare_kg",
   "target_moisture_pct",
   "column_break_post_harvest",
-  "outturn_lot_resets"
+  "outturn_lot_resets",
+  "bins_section",
+  "post_harvest_bins"
  ],
  "fields": [
   {
@@ -263,6 +265,18 @@
    "options": "Every season\nEvery week",
    "default": "Every season",
    "description": "The last four digits of the outturn number count through the season, or start at 0001 each week."
+  },
+  {
+   "fieldname": "bins_section",
+   "fieldtype": "Section Break",
+   "label": "Bins"
+  },
+  {
+   "fieldname": "post_harvest_bins",
+   "fieldtype": "Table",
+   "label": "Bins",
+   "options": "Coffee Bin Setting",
+   "description": "Each bin holds one parchment type. Dry coffee off the tables may only go to an in-use bin of its type, within capacity. Leave the table empty to switch the check off."
   }
  ],
  "issingle": 1,

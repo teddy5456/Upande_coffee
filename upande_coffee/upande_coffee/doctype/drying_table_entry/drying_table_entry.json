@@ -27,10 +27,9 @@
    "fieldtype": "Select",
    "label": "Route",
    "options": "\nWet Mill\nAerobic\nAnaerobic",
-   "default": "Wet Mill",
    "in_list_view": 1,
    "columns": 2,
-   "description": "Wet Mill: P1, P2, P3, PL, Mbuni. Aerobic: Naturals. Anaerobic: Anaerobic, from a container."
+   "description": "Filled from the coffee type when left blank. Wet Mill: P1, P2, P3, PL, Mbuni. Aerobic: Naturals. Anaerobic: Anaerobic, from a container."
   },
   {
    "fieldname": "coffee_type",

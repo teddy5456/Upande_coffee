@@ -47,8 +47,12 @@ def t1_routes():
 	ok("Wet Mill + P1 passes", True)
 	_da([("Aerobic", "Naturals", 5)]).run_method("validate")
 	ok("Aerobic + Naturals passes", True)
-	_da([("", "P1", 5)]).run_method("validate")
-	ok("no route (an old row) is not checked", True)
+	d = _da([("", "Naturals", 5), ("", "P1", 5)])
+	d.run_method("validate")
+	ok("a blank route is filled from the type", [r.route for r in d.table_assignments] == ["Aerobic", "Wet Mill"])
+	d = _da([("", "Honey", 0)])
+	d.run_method("validate")
+	ok("an old type with no route stays blank", not d.table_assignments[0].route)
 	expect_error("anaerobic mixed with wet mill",
 		lambda: _da([("Anaerobic", "Anaerobic", 5), ("Wet Mill", "P1", 5)]).run_method("validate"),
 		"its own Drying Assignment")
@@ -56,7 +60,44 @@ def t1_routes():
 		frappe.db.get_value("Parchment Type", "Anaerobic", "item") == "Coffee Parchment-Anaerobic")
 
 
-STEPS = [t1_routes]
+# ── Task 2: bins ────────────────────────────────────────────────────────────
+def set_bins(rows):
+	"""rows = [(warehouse, type, capacity, active)]; saved on Coffee Settings (rolled back)."""
+	s = frappe.get_single("Coffee Settings")
+	s.set("post_harvest_bins", [{"warehouse": w, "parchment_type": t, "capacity_kg": c, "active": a} for w, t, c, a in rows])
+	s.flags.ignore_mandatory = True
+	s.save()
+	frappe.message_log = []
+
+
+def t2_bins():
+	from upande_coffee.post_harvest import bins
+
+	print("2. bins hold one type")
+	P1, NAT = "Coffee Parchment-P1", "Coffee Parchment-Naturals"
+	set_bins([])
+	bins.check_targets({(NAT, "BIN 1 - KL"): 10})
+	ok("no bins table: anything goes", True)
+	held1 = sum(bins.held_kg("BIN 1 - KL").values())
+	held6 = sum(bins.held_kg("BIN 6 - KL").values())
+	set_bins([("BIN 1 - KL", "P1", held1 + 1000, 1), ("BIN 6 - KL", "P1", held6 + 40000, 1),
+		("BIN 4 - KL", "Naturals", 0, 0)])
+	expect_error("Naturals into a P1 bin", lambda: bins.check_targets({(NAT, "BIN 1 - KL"): 10}), "BIN 1 - KL holds P1")
+	expect_error("over capacity", lambda: bins.check_targets({(P1, "BIN 1 - KL"): 1200}), "room for")
+	bins.check_targets({(P1, "BIN 1 - KL"): 900})
+	ok("900 kg P1 fits BIN 1", True)
+	expect_error("inactive bin", lambda: bins.check_targets({(NAT, "BIN 4 - KL"): 10}), "not in use")
+	expect_error("bin not in the table", lambda: bins.check_targets({(P1, "BIN 2 - KL"): 10}), "not a Post Harvest bin")
+	ok("suggest P1: most room first", bins.suggest("P1")[0]["warehouse"] == "BIN 6 - KL")
+	expect_error("re-typing a bin that holds P1",
+		lambda: set_bins([("BIN 1 - KL", "P2", 0, 1), ("BIN 6 - KL", "P1", 0, 1)]), "still holds")
+	da = _da([("Aerobic", "Naturals", 5)], drying_status="Completed", completed_drying=1, removal_mode="Per Coffee Type")
+	da.append("type_removals", {"coffee_type": "Naturals", "final_weight_kg": 20, "target_bin": "BIN 1 - KL"})
+	expect_error("a drying assignment checks its bins", lambda: da.run_method("validate"), "holds P1")
+	set_bins([])
+
+
+STEPS = [t1_routes, t2_bins]
 
 
 def run(keep=0, only=None):
