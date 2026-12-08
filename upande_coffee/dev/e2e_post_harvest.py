@@ -97,7 +97,30 @@ def t2_bins():
 	set_bins([])
 
 
-STEPS = [t1_routes, t2_bins]
+# ── Task 3: moisture ────────────────────────────────────────────────────────
+def t3_moisture():
+	from upande_coffee.post_harvest import moisture
+
+	print("3. moisture readings")
+	t = _table(0)
+	a = frappe.get_doc({"doctype": "Moisture Reading", "drying_table": t, "moisture_pct": 30,
+		"reading_time": f"{DAY} 08:00:00"}).insert()
+	b = frappe.get_doc({"doctype": "Moisture Reading", "drying_table": t, "moisture_pct": 11.5,
+		"reading_time": f"{DAY} 16:00:00"}).insert()
+	ok("latest is the newest reading", flt(frappe.db.get_value("Drying Table", t, "latest_moisture_pct")) == 11.5)
+	b.delete()
+	ok("deleting it brings back the one before", flt(frappe.db.get_value("Drying Table", t, "latest_moisture_pct")) == 30)
+	w = moisture.warn_before_off(_da([("Wet Mill", "P1", 5)]))
+	ok("wet table warned, not blocked", len(w) == 1 and "30" in w[0])
+	a.delete()
+	w = moisture.warn_before_off(_da([("Wet Mill", "P1", 5)]))
+	ok("no reading is warned", len(w) == 1 and "no moisture" in w[0])
+	frappe.message_log = []
+	expect_error("moisture over 60", lambda: frappe.get_doc({"doctype": "Moisture Reading", "drying_table": t,
+		"moisture_pct": 75}).insert(), "between 0 and 60")
+
+
+STEPS = [t1_routes, t2_bins, t3_moisture]
 
 
 def run(keep=0, only=None):

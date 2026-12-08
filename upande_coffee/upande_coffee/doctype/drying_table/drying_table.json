@@ -15,7 +15,9 @@
   "current_coffee_type",
   "capacity_debes",
   "current_debes",
-  "date_loaded"
+  "date_loaded",
+  "latest_moisture_pct",
+  "latest_moisture_at"
  ],
  "fields": [
   {
@@ -70,6 +72,19 @@
    "fieldname": "date_loaded",
    "fieldtype": "Date",
    "label": "Date Loaded",
+   "read_only": 1
+  },
+  {
+   "fieldname": "latest_moisture_pct",
+   "fieldtype": "Float",
+   "label": "Latest Moisture %",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "latest_moisture_at",
+   "fieldtype": "Datetime",
+   "label": "Latest Moisture At",
    "read_only": 1
   }
  ],

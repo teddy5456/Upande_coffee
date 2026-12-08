@@ -10,7 +10,9 @@
   "drying_table",
   "coffee_type",
   "final_weight_kg",
-  "target_bin"
+  "target_bin",
+  "moisture_pct",
+  "scale"
  ],
  "fields": [
   {
@@ -43,6 +45,19 @@
    "label": "Target Bin",
    "options": "Warehouse",
    "reqd": 1
+  },
+  {
+   "fieldname": "moisture_pct",
+   "fieldtype": "Float",
+   "label": "Moisture %",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "scale",
+   "fieldtype": "Data",
+   "label": "Scale",
+   "description": "The scale it was weighed on (not the weighbridge)."
   }
  ],
  "istable": 1,

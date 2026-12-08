@@ -9,7 +9,9 @@
  "field_order": [
   "target_bin",
   "weight_kg",
-  "coffee_type"
+  "coffee_type",
+  "moisture_pct",
+  "scale"
  ],
  "fields": [
   {
@@ -34,6 +36,19 @@
    "label": "Coffee Type",
    "options": "\nP1\nP2\nP3\nP4\nP-Lite\nHoney\nMbuni\nNaturals",
    "description": "Needed only when the batch dried more than one coffee type."
+  },
+  {
+   "fieldname": "moisture_pct",
+   "fieldtype": "Float",
+   "label": "Moisture %",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "scale",
+   "fieldtype": "Data",
+   "label": "Scale",
+   "description": "The scale it was weighed on (not the weighbridge)."
   }
  ],
  "istable": 1,

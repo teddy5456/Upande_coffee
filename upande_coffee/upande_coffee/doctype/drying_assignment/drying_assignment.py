@@ -4,7 +4,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from upande_coffee import parchment
-from upande_coffee.post_harvest import bins, routes
+from upande_coffee.post_harvest import bins, moisture, routes
 from upande_coffee.stock import apply_coffee_defaults
 
 
@@ -309,6 +309,7 @@ class DryingAssignment(Document):
         if not self.completed_drying:
             frappe.throw(_("Please check 'Drying Completed' before submitting."))
         self._validate_completion()
+        moisture.warn_before_off(self)
 
     def on_submit(self):
         pass  # handled by doc_events hook
