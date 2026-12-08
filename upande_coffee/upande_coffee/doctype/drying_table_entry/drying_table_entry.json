@@ -8,6 +8,7 @@
  "engine": "InnoDB",
  "field_order": [
   "drying_table",
+  "route",
   "coffee_type",
   "debes_quantity",
   "initial_weight_kg"
@@ -22,11 +23,21 @@
    "reqd": 1
   },
   {
+   "fieldname": "route",
+   "fieldtype": "Select",
+   "label": "Route",
+   "options": "\nWet Mill\nAerobic\nAnaerobic",
+   "default": "Wet Mill",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Wet Mill: P1, P2, P3, PL, Mbuni. Aerobic: Naturals. Anaerobic: Anaerobic, from a container."
+  },
+  {
    "fieldname": "coffee_type",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Coffee Type",
-   "options": "P1\nP2\nP3\nP4\nP-Lite\nHoney\nMbuni\nNaturals"
+   "options": "P1\nP2\nP3\nP4\nP-Lite\nHoney\nMbuni\nNaturals\nAnaerobic"
   },
   {
    "fieldname": "debes_quantity",

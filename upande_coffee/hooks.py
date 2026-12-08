@@ -11,7 +11,7 @@ required_apps = ["erpnext", "upande_core", "upande_sensors"]
 fixtures = [
 	{
 		"doctype": "Parchment Type",
-		"filters": [["name", "in", ["P1", "P2", "P3", "PL", "Mbuni", "Naturals", "Estate Cured"]]],
+		"filters": [["name", "in", ["P1", "P2", "P3", "PL", "Mbuni", "Naturals", "Estate Cured", "Anaerobic"]]],
 	},
 	{
 		"doctype": "Workflow State",

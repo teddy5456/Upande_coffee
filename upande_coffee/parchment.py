@@ -25,6 +25,8 @@ SHEET_DEFAULTS = {
 	"PL": {"kg_per_debe": round(30 / 5.3, 6), "clean_factor": 0.5, "drying_coffee_type": "P-Lite"},
 	"Mbuni": {"kg_per_debe": 10, "clean_factor": 0.5},
 	"Naturals": {"kg_per_debe": round(1000 / 225, 6), "clean_factor": 0.5},
+	# not on the sheet yet: dried like Naturals until the factory says otherwise
+	"Anaerobic": {"kg_per_debe": round(1000 / 225, 6), "clean_factor": 0.5, "drying_coffee_type": "Anaerobic"},
 }
 
 
@@ -128,6 +130,10 @@ def setup_parchment_types():
 	"""after_migrate: link each Parchment Type to its Coffee Parchment-<type>
 	item and fill the sheet factors -- blanks only, never overwriting what ops
 	have set -- and make sure the drying tables warehouse exists."""
+	try:
+		_ensure_type_items()
+	except Exception:
+		frappe.log_error(title="Coffee: could not create a parchment item")
 	for name in frappe.get_all("Parchment Type", pluck="name"):
 		defaults = SHEET_DEFAULTS.get(name, {})
 		row = frappe.db.get_value(
@@ -147,6 +153,23 @@ def setup_parchment_types():
 	except Exception:
 		# never fail a migrate over this; set the warehouse in Coffee Settings by hand
 		frappe.log_error(title="Coffee: could not create the drying tables warehouse")
+
+
+def _ensure_type_items():
+	"""A Parchment Type added later (Anaerobic) gets its Coffee Parchment-<type>
+	item, made like the Naturals item."""
+	model = frappe.db.get_value("Item", "Coffee Parchment-Naturals",
+		["item_group", "stock_uom", "is_stock_item", "has_batch_no", "valuation_method"], as_dict=True)
+	if not model:
+		return
+	for name in frappe.get_all("Parchment Type", pluck="name"):
+		code = f"Coffee Parchment-{name}"
+		if frappe.db.exists("Item", code):
+			continue
+		if name not in SHEET_DEFAULTS:
+			continue  # only the factory's own types get an item made for them
+		frappe.get_doc({"doctype": "Item", "item_code": code, "item_name": code,
+			"description": _("{0} parchment").format(name), **model}).insert(ignore_permissions=True)
 
 
 def _ensure_tables_warehouse():

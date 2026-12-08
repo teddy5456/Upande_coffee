@@ -34,7 +34,12 @@
   "daily_report_recipients",
   "weighbridge_section",
   "weighbridge_tolerance_kg",
-  "dispatch_tolerance_pct"
+  "dispatch_tolerance_pct",
+  "post_harvest_section",
+  "bag_tare_kg",
+  "target_moisture_pct",
+  "column_break_post_harvest",
+  "outturn_lot_resets"
  ],
  "fields": [
   {
@@ -227,6 +232,37 @@
    "label": "Dispatch Tolerance (%)",
    "default": "2",
    "description": "Clean coffee out: ticket net vs Delivery Note kg. Over this a reason is required."
+  },
+  {
+   "fieldname": "post_harvest_section",
+   "fieldtype": "Section Break",
+   "label": "Post Harvest"
+  },
+  {
+   "fieldname": "bag_tare_kg",
+   "fieldtype": "Float",
+   "label": "Empty Bag Weight (kg)",
+   "default": "0.6",
+   "description": "Taken off per bag at the weighbridge (bins to the dry mill). Not the 60 kg clean-coffee bag."
+  },
+  {
+   "fieldname": "target_moisture_pct",
+   "fieldtype": "Float",
+   "label": "Target Moisture %",
+   "default": "12",
+   "description": "Coffee wetter than this when it comes off the tables is flagged (warning only)."
+  },
+  {
+   "fieldname": "column_break_post_harvest",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "outturn_lot_resets",
+   "fieldtype": "Select",
+   "label": "Outturn Lot Number",
+   "options": "Every season\nEvery week",
+   "default": "Every season",
+   "description": "The last four digits of the outturn number count through the season, or start at 0001 each week."
   }
  ],
  "issingle": 1,

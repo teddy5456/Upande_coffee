@@ -4,6 +4,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from upande_coffee import parchment
+from upande_coffee.post_harvest import routes
 from upande_coffee.stock import apply_coffee_defaults
 
 
@@ -65,6 +66,7 @@ class DryingAssignment(Document):
     def _validate_tables(self):
         if not self.table_assignments:
             frappe.throw(_("At least one drying table must be assigned."))
+        routes.check_rows(self)
 
         # A table may legitimately appear on several rows (different coffee
         # types on the same table) and be shared with other live assignments.
