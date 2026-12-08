@@ -287,11 +287,16 @@ class DryingAssignment(Document):
             return  # placed before go-live: covered by the opening stock
         want = self.loaded_by_item()
         if self.load_stock_entry:
-            if _targets(self.load_stock_entry) == want:
+            if _targets(self.load_stock_entry) == want and routes.loaded_from(self) == routes.source_warehouse(self):
                 return
+            old_source = routes.loaded_from(self)
             _cancel_entry(self.load_stock_entry)
             self._stamp(tables_loaded=0, load_stock_entry=None)
             anaerobic.refresh(routes.container_of(self))
+            # the container it was first loaded from (if it changed) gets its cherry back
+            old_container = old_source and frappe.db.get_value("Anaerobic Container", {"warehouse": old_source})
+            if old_container and old_container != routes.container_of(self):
+                anaerobic.refresh(old_container)
         if not want:
             return
         se = _make_load_entry(self, want)

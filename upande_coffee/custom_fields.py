@@ -82,7 +82,7 @@ def create_coffee_custom_fields():
 					"label": "Harvest Date",
 					"insert_after": "custom_grower_code",
 					"depends_on": _GATE_HDR,
-					"no_copy": 1,
+					"no_copy": 0,  # an amended order keeps its outturn number, so it keeps the date too
 					"description": "Day the coffee was picked; gives the outturn number its week. Estate orders are filled with the oldest harvest day not yet booked.",
 					"module": "Upande Coffee",
 				},

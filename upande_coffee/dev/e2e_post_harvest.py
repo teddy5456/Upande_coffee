@@ -194,6 +194,11 @@ def t4_anaerobic():
 		"table_assignments": [{"drying_table": _table(0), "coffee_type": "P1", "debes_quantity": 20}]}).insert()
 	check("the wet mill assignment takes only the wet mill's 700", batch_bal(batch, wet), 0)
 	check("container untouched by it", batch_bal(batch, tank.warehouse), 300)
+	other = cherry(60, 4, add_days(DAY, -1))
+	expect_error("anaerobic assignment for another day's batch", lambda: frappe.get_doc({"doctype": "Drying Assignment",
+		"batch": other, "start_date": DAY, "drying_status": "In Progress",
+		"table_assignments": [{"drying_table": _table(1), "route": "Anaerobic", "coffee_type": "Anaerobic",
+			"anaerobic_container": tank.name, "debes_quantity": 15}]}).insert(), "Set the batch to")
 	expect_error("container fill after the wet mill was emptied", lambda: anaerobic.fill(tank.name, batch, 10), "Only 0")
 	an = frappe.get_doc({"doctype": "Drying Assignment", "batch": batch, "start_date": DAY, "drying_status": "In Progress",
 		"table_assignments": [{"drying_table": _table(1), "route": "Anaerobic", "coffee_type": "Anaerobic",
@@ -264,6 +269,13 @@ def t5_trips():
 	b = bin_wh("BIN E2E P1")
 	receipt(P1, 270, b)
 	so = order(estate)
+	g = bin_wh("BIN E2E GENERIC")
+	receipt(s.parchment_item, 500, g)
+	receipt(P1, 100, g)
+	expect_error("a bin with ungraded parchment", lambda: intake(so, [{"parchment_type": P1, "source_warehouse": g,
+		"bags": 1, "gross_kg": 50.6}]), "no grade in the books")
+	expect_error("a bin with none of the type", lambda: intake(so, [{"parchment_type": "Coffee Parchment-P2",
+		"source_warehouse": b, "bags": 1, "gross_kg": 50.6}]), "holds no")
 	dry0 = bal(P1, dry)
 	t1 = intake(so, [{"parchment_type": P1, "source_warehouse": b, "bags": 4, "gross_kg": 202.4}])
 	r = t1.items[0]
@@ -355,7 +367,19 @@ def t6_outturn():
 	frappe.db.set_single_value("Coffee Settings", "outturn_lot_resets", "Every week")
 	nxt = outturn.next_number(add_days(DAY, 35), add_days(DAY, 35))
 	ok(f"Every week: a new week starts at 0001 ({nxt})", nxt.endswith("0001"))
+	order(grower, number=nxt, transaction_date=add_days(DAY, -400))  # last season used it already
+	nxt2 = outturn.next_number(add_days(DAY, 35), add_days(DAY, 35))
+	ok(f"a number an earlier season used is skipped ({nxt2})", nxt2 == nxt[:-4] + "0002")
 	frappe.db.set_single_value("Coffee Settings", "outturn_lot_resets", "Every season")
+	frappe.set_user("Guest")
+	try:
+		outturn.preview(DAY)
+		refused = False
+	except frappe.PermissionError:
+		refused = True
+	frappe.set_user("Administrator")
+	frappe.message_log = []
+	ok("Guest cannot preview the next number", refused)
 
 
 # ── Task 7: read API ────────────────────────────────────────────────────────

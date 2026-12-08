@@ -94,7 +94,11 @@ class CoffeeIntake(Document):
 		se.company = self.company or frappe.db.get_value("Sales Order", self.sales_order, "company")
 		se.stock_entry_type = "Material Transfer" if self.is_internal else "Material Receipt"
 		se.posting_date = self.posting_date or nowdate()
-		se.posting_time = nowtime()
+		# kept on the intake's date (a backdated trip, e.g. from a weighbridge
+		# allocation, would otherwise move to today) and at the same time as
+		# its gain/loss entry
+		se.set_posting_time = 1
+		se.posting_time = trips.posting_time(self)
 		se.remarks = _(
 			"Coffee intake {0} (Sales Order {1}, outturn {2})."
 		).format(self.name, self.sales_order, self.outturn_number or "?")

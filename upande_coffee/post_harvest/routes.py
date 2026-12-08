@@ -68,6 +68,28 @@ def check_rows(da):
 		containers = {r.get("anaerobic_container") for r in rows}
 		if len(containers) != 1 or None in containers or "" in containers:
 			frappe.throw(_("Every anaerobic row needs the same Anaerobic Container (the one being emptied)."))
+		_check_container_batch(da, containers.pop())
+
+
+def loaded_from(da):
+	"""The warehouse this assignment's load entry took its cherry from, if it has one."""
+	if not da.get("load_stock_entry"):
+		return None
+	return frappe.db.get_value("Stock Entry Detail", {"parent": da.load_stock_entry, "s_warehouse": ["is", "set"]},
+		"s_warehouse")
+
+
+def _check_container_batch(da, container):
+	"""The cherry must come out of the container: the assignment's batch is the one the container holds.
+	Checked until the load is posted from this container (afterwards the container may be empty)."""
+	c = frappe.db.get_value("Anaerobic Container", container, ["warehouse", "current_batch"], as_dict=True)
+	if not c or loaded_from(da) == c.warehouse:
+		return
+	if not c.current_batch:
+		frappe.throw(_("{0} is empty. Fill it from the wet mill first.").format(container))
+	if da.batch != c.current_batch:
+		frappe.throw(_("{0} holds {1}; this assignment is for {2}. Set the batch to {1}.").format(
+			container, c.current_batch, da.batch or _("no batch")))
 
 
 def source_warehouse(da):

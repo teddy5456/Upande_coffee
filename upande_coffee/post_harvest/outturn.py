@@ -57,9 +57,17 @@ def fill_harvest_date(so):
 			frappe.format(so.custom_harvest_date, "Date"), frappe.format(so.transaction_date, "Date")))
 
 
-def next_number(harvest_date, order_date=None):
+def next_number(harvest_date, order_date=None, lock=True):
+	"""lock=True (saving an order): one Coffee Settings row is locked so two
+	orders can't take the same number, without locking a range of Sales Orders."""
 	from upande_coffee.selling_hooks import _harvest_week, _season_origin
 
+	if lock:
+		q = """select value from `tabSingles` where doctype = 'Coffee Settings'
+			and field = 'outturn_lot_resets' for update"""
+		if not frappe.db.sql(q):  # a Single's field has no row until it is saved
+			frappe.db.set_single_value("Coffee Settings", "outturn_lot_resets", "Every season")
+			frappe.db.sql(q)
 	week = _harvest_week(harvest_date)
 	prefix = f"{week:02d}{CODE}"
 	per_week = (frappe.db.get_single_value("Coffee Settings", "outturn_lot_resets") or "Every season") == "Every week"
@@ -68,7 +76,7 @@ def next_number(harvest_date, order_date=None):
 	since = _season_origin(order_date or harvest_date)
 	numbers = frappe.db.sql_list(
 		"""select custom_outturn_number from `tabSales Order`
-		where custom_outturn_number like %s and transaction_date >= %s for update""",
+		where custom_outturn_number like %s and transaction_date >= %s""",
 		(pattern, since),
 	)
 	last = 0
@@ -76,12 +84,21 @@ def next_number(harvest_date, order_date=None):
 		tail = (n or "")[-4:]
 		if len(n or "") == 8 and tail.isdigit():
 			last = max(last, int(tail))
-	return f"{prefix}{last + 1:04d}"
+	# the counter is per season (or week), but the number is unique for all
+	# time: skip one an earlier season already used (e.g. 01EM0001 every year)
+	nxt = last + 1
+	while frappe.db.exists("Sales Order", {"custom_outturn_number": f"{prefix}{nxt:04d}"}):
+		nxt += 1
+	return f"{prefix}{nxt:04d}"
 
 
 @frappe.whitelist()
 def preview(harvest_date=None, transaction_date=None, customer=None):
 	"""What a new coffee order would get: its harvest date and outturn number."""
+	from upande_coffee.api.post_harvest import ROLES
+
+	if not ROLES & set(frappe.get_roles()) and not frappe.has_permission("Sales Order", "create"):
+		frappe.throw(_("Not permitted."), frappe.PermissionError)
 	transaction_date = transaction_date or nowdate()
 	if not harvest_date and (not customer or _is_internal(customer)):
 		harvest_date = oldest_unbooked_day()
@@ -90,4 +107,4 @@ def preview(harvest_date=None, transaction_date=None, customer=None):
 	from upande_coffee.selling_hooks import _harvest_week
 
 	return {"harvest_date": str(getdate(harvest_date)), "week": _harvest_week(harvest_date),
-		"number": next_number(harvest_date, transaction_date)}
+		"number": next_number(harvest_date, transaction_date, lock=False)}

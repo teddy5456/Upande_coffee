@@ -117,10 +117,14 @@ def check_settings(settings):
 def seed():
 	"""after_migrate: fill an empty Bins table from the BIN warehouses that hold
 	typed parchment, each given the type it holds most of. Nothing is added
-	while every bin holds only the old generic parchment."""
+	while every bin holds only the old generic parchment. Runs once: a table
+	someone empties on purpose is not filled again."""
 	try:
+		if frappe.db.get_default("coffee_post_harvest_bins_seeded"):
+			return
 		settings = frappe.get_single("Coffee Settings")
 		if settings.get("post_harvest_bins"):
+			frappe.db.set_default("coffee_post_harvest_bins_seeded", 1)
 			return
 		rows = []
 		for wh in parchment.bin_warehouses():
@@ -134,5 +138,6 @@ def seed():
 		settings.flags.ignore_permissions = True
 		settings.flags.ignore_mandatory = True
 		settings.save()
+		frappe.db.set_default("coffee_post_harvest_bins_seeded", 1)
 	except Exception:
 		frappe.log_error(title="Coffee: could not seed the Post Harvest bins")

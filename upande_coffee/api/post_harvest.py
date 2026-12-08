@@ -203,8 +203,15 @@ def harvest_day(batch):
 		d["rows"] = frappe.get_all("Drying Table Entry", filters={"parent": d.name, "parenttype": "Drying Assignment"},
 			fields=["drying_table", "route", "coffee_type", "debes_quantity", "initial_weight_kg", "anaerobic_container"],
 			order_by="idx")
-	return {"batch": batch, "day": str(day or ""), "pickups": pickups, "blocks": blocks, "assignments": das,
-		"containers": [c for c in _containers() if c.current_batch == batch]}
+	from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+	waiting = flt(get_batch_qty(batch_no=batch, warehouse=_s().wet_mill_warehouse), 2) \
+		if frappe.db.exists("Batch", batch) else 0
+	open_debes = sum(flt(d.total_debes) for d in das if d.docstatus == 0)
+	off = sum(flt(d.total_final_weight_kg) for d in das if d.docstatus == 1)
+	status = "Waiting" if waiting > 0.001 else "Drying" if open_debes else "Off the tables" if off else "Received"
+	return {"batch": batch, "day": str(day or ""), "waiting_kg": waiting, "status": status, "pickups": pickups,
+		"blocks": blocks, "assignments": das, "containers": [c for c in _containers() if c.current_batch == batch]}
 
 
 # ── bins ────────────────────────────────────────────────────────────────────
@@ -240,7 +247,7 @@ def suggest_bins(parchment_type, kg=0):
 # ── dry mill ────────────────────────────────────────────────────────────────
 def _orders(filters_sql="", args=(), limit=50):
 	rows = frappe.db.sql(
-		f"""select so.name, so.docstatus, so.custom_outturn_number outturn_number, so.customer,
+		f"""select so.name, so.docstatus, so.company, so.custom_outturn_number outturn_number, so.customer,
 			so.transaction_date booking_date, so.custom_harvest_date harvest_date,
 			coalesce(c.is_internal_customer, 0) internal
 		from `tabSales Order` so left join `tabCustomer` c on c.name = so.customer

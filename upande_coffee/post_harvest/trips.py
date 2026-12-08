@@ -12,7 +12,7 @@ A row without a gross weight posts its kg exactly as before."""
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import flt, getdate, nowtime, today
 
 from upande_coffee.stock import apply_coffee_defaults
 
@@ -26,6 +26,19 @@ def _item(row):
 	from upande_coffee import parchment
 
 	return parchment.item_for(row.parchment_type)
+
+
+def posting_time(intake):
+	"""One time for a trip's transfer and its gain/loss: now for today's trip,
+	late in the day for a backdated one."""
+	if not intake.posting_date or getdate(intake.posting_date) >= getdate(today()):
+		return intake.__dict__.setdefault("_trip_time", nowtime())
+	return "22:00:00"
+
+
+def _generic_held(warehouse):
+	item = frappe.db.get_single_value("Coffee Settings", "parchment_item")
+	return _held(item, warehouse) if item else 0
 
 
 def _held(item, warehouse):
@@ -48,7 +61,15 @@ def compute_rows(intake):
 		if intake.is_internal and row.source_warehouse:
 			item = _item(row)
 			key = (item, row.source_warehouse)
+			generic = _generic_held(row.source_warehouse)
+			if generic > 0.001:
+				frappe.throw(_("Row {0}: {1} still holds {2} kg of parchment with no grade in the books. "
+					"Run the stock reset before weighing coffee out of it, or the trip would book coffee "
+					"the books do not have.").format(row.idx, row.source_warehouse, flt(generic, 1)))
 			held = max(0, _held(item, row.source_warehouse) - taken.get(key, 0))
+			if held <= 0.001:
+				frappe.throw(_("Row {0}: the books say {1} holds no {2}. Check the bin and the type.").format(
+					row.idx, row.source_warehouse, row.parchment_type))
 			book = held if row.empty_bin else min(row.net_kg, held)
 			row.book_kg = flt(book, 3)
 			over = row.net_kg > held + 0.001
@@ -84,7 +105,7 @@ def post_gain_loss(intake):
 		se.company = intake.company or frappe.db.get_value("Sales Order", intake.sales_order, "company")
 		se.posting_date = intake.posting_date
 		se.set_posting_time = 1
-		se.posting_time = "23:00:00"
+		se.posting_time = posting_time(intake)
 		se.remarks = _("Coffee intake {0}: weighbridge {1} against the bin's book balance").format(
 			intake.name, _("gain") if sign > 0 else _("loss"))
 		for r in rows:

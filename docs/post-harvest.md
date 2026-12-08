@@ -86,15 +86,28 @@ outturn or the stock entries these make. The PR can't change them. Review each o
 3. Disable **Drying Assignment - fix Completed capacity recheck**. Fill Coffee
    Settings → Coffee Stock Entries, then disable the TEMP stock entry script.
    Work through the rest of the Server Scripts table above.
-4. Fill **Coffee Settings → Post Harvest**:
-   - `bag_tare_kg` (0.6) and `target_moisture_pct` (12)
-   - in **Bins**, each bin's type and capacity (the factory decides; on live
-     today BIN 4 and BIN 5 hold Naturals)
-5. **Stock reset** at the count date, as in `docs/stock-rework.md` (dry run,
+4. **Stock reset** at the count date, as in `docs/stock-rework.md` (dry run,
    then `apply`). Close or fix the 20 open and 5 "Completed" assignments
-   first, so that the open assignments agree with the tables' debes.
+   first, so that the open assignments agree with the tables' debes. Until the
+   reset, estate trips out of a bin are refused while the bin still holds
+   parchment with no grade (generic `COFFEE-PARCHMENT`).
+5. Then fill **Coffee Settings → Post Harvest**: `bag_tare_kg` (0.6),
+   `target_moisture_pct` (12), and in **Bins** each bin's type and capacity
+   (the factory decides). Do it **after** the reset: the bin rules count
+   what a bin holds, so with ~147 t of generic parchment still in them every
+   removal would be refused. The first migrate after the reset seeds the Bins
+   table once from what each bin holds.
 6. Give **Coffee Receiver** submit on Harvest Pickup (the Receive transition
    submits it). Then retire the receive stand-in scripts.
+   Decide who does the factory steps. Live permissions today:
+   - only Coffee Harvest Manager (and System Manager) can **submit** a Drying
+     Assignment, i.e. take coffee off the tables;
+   - only Stock User (and System Manager) can create a **Coffee Intake**, i.e.
+     record a weighbridge trip;
+   - Coffee Clerk and Coffee Receiver have no access to either.
+
+   Grant the roles the factory staff hold (a Custom DocPerm on live). The phone
+   app's Post Harvest tab needs the same.
 7. Check one of each document on live: a pickup received, one assignment per
    route, a moisture reading, an assignment off the tables into a typed bin, an
    estate order with two trips (one marked "bin now empty"), an outgrower
