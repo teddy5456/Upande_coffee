@@ -32,9 +32,11 @@ code. NNNN counts up through the whole season (Coffee Settings
 on Sales Orders are kept. The form shows a preview of the next number.
 
 **Where to look.**
-- **/post-harvest**: Overview, Harvest days, Drying tables, Bins, Dry mill &
-  outturns, Kilos through.
-- The **Coffee** workspace: a Post Harvest tile under Dashboards, and Moisture Readings and Anaerobic Containers under Drying & Quality (no separate module, tile or workspace).
+- Teddy's own Coffee screens and forms: Drying Assignment, Coffee Intake,
+  Sales Order (outturn number), Coffee Stock Stages. There is no separate
+  post-harvest page.
+- The **Coffee** workspace: Moisture Readings and Anaerobic Containers under
+  Drying & Quality, and a Weighbridge section.
 - The phone's Post Harvest tab.
 
 ## What was broken (live, read on 2026-12-08)
