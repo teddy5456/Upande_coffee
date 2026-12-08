@@ -37,7 +37,7 @@ fixtures = [
 			"Coffee Parchment (Pre-Mill)", "Coffee Dispatch", "Coffee Cupping"]]],
 	},
 	# The Coffee workspace is this one block (same design as Roses Production).
-	{"doctype": "Custom HTML Block", "filters": [["name", "=", "Coffee Navigation"]]},
+	{"doctype": "Custom HTML Block", "filters": [["name", "in", ["Coffee Navigation", "Post Harvest Navigation"]]]},
 	# pickers are paid by Payment Entry with the Harvester as the party
 	{"doctype": "Party Type", "filters": [["name", "=", "Harvester"]]},
 ]
@@ -76,7 +76,7 @@ weighbridge_allocation_handlers = {
 # when business_unit doesn't contain "endebess" — no side effects for other
 # tenants. First action on refresh is to force-hide the Endebess tab so
 # non-Endebess users see zero UI change.
-app_include_js = "/assets/upande_coffee/js/coffee_selling.js?v=3"
+app_include_js = "/assets/upande_coffee/js/coffee_selling.js?v=4"
 doctype_js = {
 	"Delivery Note": "public/js/delivery_note.js",
 	"Sales Invoice": "public/js/sales_invoice.js",
