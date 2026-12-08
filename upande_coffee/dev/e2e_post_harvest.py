@@ -78,6 +78,7 @@ def t2_bins():
 	set_bins([])
 	bins.check_targets({(NAT, "BIN 1 - KL"): 10})
 	ok("no bins table: anything goes", True)
+	receipt(P1, 500, "BIN 1 - KL")  # BIN 1 holds some P1 whatever the site's data
 	held1 = sum(bins.held_kg("BIN 1 - KL").values())
 	held6 = sum(bins.held_kg("BIN 6 - KL").values())
 	set_bins([("BIN 1 - KL", "P1", held1 + 1000, 1), ("BIN 6 - KL", "P1", held6 + 40000, 1),
@@ -194,7 +195,9 @@ def t4_anaerobic():
 		"table_assignments": [{"drying_table": _table(0), "coffee_type": "P1", "debes_quantity": 20}]}).insert()
 	check("the wet mill assignment takes only the wet mill's 700", batch_bal(batch, wet), 0)
 	check("container untouched by it", batch_bal(batch, tank.warehouse), 300)
-	other = cherry(60, 4, add_days(DAY, -1))
+	other = "CHERRY-E2E-OTHER"  # another day's batch (no stock needed for this check)
+	if not frappe.db.exists("Batch", other):
+		frappe.get_doc({"doctype": "Batch", "batch_id": other, "item": s.cherry_item}).insert()
 	expect_error("anaerobic assignment for another day's batch", lambda: frappe.get_doc({"doctype": "Drying Assignment",
 		"batch": other, "start_date": DAY, "drying_status": "In Progress",
 		"table_assignments": [{"drying_table": _table(1), "route": "Anaerobic", "coffee_type": "Anaerobic",
@@ -218,6 +221,12 @@ P1 = "Coffee Parchment-P1"
 
 
 def customers():
+	estate = frappe.db.get_value("Customer", {"is_internal_customer": 1, "represents_company": "Kaitet Ltd."})
+	if estate and estate != "E2E Estate":  # a site has one internal customer per company
+		if not frappe.db.exists("Customer", "E2E Grower"):
+			frappe.get_doc({"doctype": "Customer", "customer_name": "E2E Grower", "customer_type": "Company"}).insert(
+				ignore_mandatory=True)
+		return estate, "E2E Grower"
 	if not frappe.db.exists("Customer", "E2E Estate"):
 		frappe.get_doc({"doctype": "Customer", "customer_name": "E2E Estate", "customer_type": "Company",
 			"is_internal_customer": 1, "represents_company": "Kaitet Ltd.",

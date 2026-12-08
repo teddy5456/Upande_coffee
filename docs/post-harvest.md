@@ -34,7 +34,7 @@ on Sales Orders are kept. The form shows a preview of the next number.
 **Where to look.**
 - **/post-harvest**: Overview, Harvest days, Drying tables, Bins, Dry mill &
   outturns, Kilos through.
-- The **Post Harvest** workspace and sidebar.
+- The **Coffee** workspace: a Post Harvest tile under Dashboards, and Moisture Readings and Anaerobic Containers under Drying & Quality (no separate module, tile or workspace).
 - The phone's Post Harvest tab.
 
 ## What was broken (live, read on 2026-12-08)
@@ -80,7 +80,7 @@ outturn or the stock entries these make. The PR can't change them. Review each o
    Sensor Settings (see `docs/weighbridge.md`).
 2. Deploy this branch, then run `bench migrate`. This adds the fields and
    doctypes, Parchment Type "Anaerobic" with its item, the "Anaerobic
-   Containers" warehouse group, and the Post Harvest workspace and desk tile.
+   Containers" warehouse group, and the new tiles on the Coffee workspace.
    The Bins table starts empty, because every live bin holds only generic
    parchment. While it is empty, no bin rule is enforced.
 3. Disable **Drying Assignment - fix Completed capacity recheck**. Fill Coffee

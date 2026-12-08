@@ -58,6 +58,11 @@ def run(keep=0):
 	s.set("post_harvest_bins", [])
 	s.flags.ignore_mandatory = True
 	s.save()
+	# three tables nothing is drying on (a site with real data has coffee on some)
+	busy = set(frappe.db.sql_list("""select e.drying_table from `tabDrying Table Entry` e
+		join `tabDrying Assignment` da on da.name = e.parent where da.docstatus = 0 and e.debes_quantity > 0"""))
+	T = [t for t in frappe.get_all("Drying Table", filters={"status": ["!=", "Under Maintenance"]}, pluck="name",
+		order_by="name") if t not in busy][:3]
 	tables, wet, dry, clean = s.drying_tables_warehouse, s.wet_mill_warehouse, s.dry_mill_warehouse, s.milled_store_warehouse
 	P1, P3, PL, NAT = ("Coffee Parchment-P1", "Coffee Parchment-P3", "Coffee Parchment-PL",
 		"Coffee Parchment-Naturals")
@@ -82,9 +87,9 @@ def run(keep=0):
 		print("2. load: 20 debes P1 + 30 Naturals + 10 P-Lite onto the tables")
 		da = frappe.get_doc({"doctype": "Drying Assignment", "batch": batch, "start_date": DAY,
 			"drying_status": "In Progress", "table_assignments": [
-				{"drying_table": "1", "coffee_type": "P1", "debes_quantity": 20},
-				{"drying_table": "2", "coffee_type": "Naturals", "debes_quantity": 30},
-				{"drying_table": "3", "coffee_type": "P-Lite", "debes_quantity": 10}]}).insert()
+				{"drying_table": T[0], "coffee_type": "P1", "debes_quantity": 20},
+				{"drying_table": T[1], "coffee_type": "Naturals", "debes_quantity": 30},
+				{"drying_table": T[2], "coffee_type": "P-Lite", "debes_quantity": 10}]}).insert()
 		da.reload()
 		check("cherry left in batch", batch_bal(batch, wet), 0)
 		check("P1 on tables", bal(P1, tables) - start[(P1, tables)], 200)
@@ -128,14 +133,14 @@ def run(keep=0):
 		check("yield %", da.yield_percentage, 210 / da.total_initial_weight_kg * 100, 0.01)
 
 		print("6. estate intake: 5,000 kg P1 from BIN 1 to the dry mill")
-		if not frappe.db.exists("Customer", "E2E Estate"):
-			frappe.get_doc({"doctype": "Customer", "customer_name": "E2E Estate", "customer_type": "Company",
-				"is_internal_customer": 1, "represents_company": "Kaitet Ltd.",
-				"companies": [{"company": "Kaitet Ltd."}]}).insert(ignore_mandatory=True)
-		if not frappe.db.exists("Customer", "E2E Grower"):
-			frappe.get_doc({"doctype": "Customer", "customer_name": "E2E Grower",
-				"customer_type": "Company"}).insert(ignore_mandatory=True)
-		customer, grower_customer = "E2E Estate", "E2E Grower"
+		from upande_coffee.dev.e2e_post_harvest import customers
+
+		customer, grower_customer = customers()  # the site's internal customer if it has one
+		from upande_coffee.dev.e2e_post_harvest import receipt
+
+		if bal(P1, "BIN 1 - KL") < 5000:  # whatever the site's data holds
+			receipt(P1, 5000, "BIN 1 - KL")
+			start[(P1, "BIN 1 - KL")] += 5000
 		so = frappe.get_doc({"doctype": "Sales Order", "customer": customer, "company": "Kaitet Ltd.",
 			"transaction_date": today(), "delivery_date": today(),
 			"items": [{"item_code": "Coffee Grade AA", "qty": 1, "rate": 1, "warehouse": clean}]})

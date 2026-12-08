@@ -37,7 +37,7 @@ fixtures = [
 			"Coffee Parchment (Pre-Mill)", "Coffee Dispatch", "Coffee Cupping"]]],
 	},
 	# The Coffee workspace is this one block (same design as Roses Production).
-	{"doctype": "Custom HTML Block", "filters": [["name", "in", ["Coffee Navigation", "Post Harvest Navigation"]]]},
+	{"doctype": "Custom HTML Block", "filters": [["name", "=", "Coffee Navigation"]]},
 	# pickers are paid by Payment Entry with the Harvester as the party
 	{"doctype": "Party Type", "filters": [["name", "=", "Harvester"]]},
 ]

@@ -229,12 +229,15 @@ def bins(include_inactive=0):
 		held = q.get(r.warehouse, {})
 		own = items.get(r.parchment_type)
 		kg = flt(held.get(own), 2) if own else flt(sum(held.values()), 2)
-		other = {k: v for k, v in held.items() if k != own and v} if own else {}
+		generic = _s().parchment_item
+		ungraded = flt(held.get(generic), 2) if own and generic else 0
+		# ungraded parchment is not "another grade": it has none yet (shown on its own)
+		other = {k: v for k, v in held.items() if k not in (own, generic) and v} if own else {}
 		cap = flt(r.capacity_kg)
 		out.append({"name": r.warehouse, "warehouse": r.warehouse, "parchment_type": r.parchment_type, "active": r.active,
-			"capacity_kg": cap, "kg": kg, "room": flt(cap - kg - sum(other.values()), 2) if cap else None,
-			"fill_pct": flt(100 * (kg + sum(other.values())) / cap, 1) if cap else None,
-			"other_items": other, "by_type": _by_type(held)})
+			"capacity_kg": cap, "kg": kg, "room": flt(cap - kg - sum(other.values()) - ungraded, 2) if cap else None,
+			"fill_pct": flt(100 * (kg + sum(other.values()) + ungraded) / cap, 1) if cap else None,
+			"other_items": other, "ungraded_kg": ungraded, "by_type": _by_type(held)})
 	return out
 
 
@@ -266,7 +269,9 @@ def _orders(filters_sql="", args=(), limit=50):
 			"season_week": _harvest_week(r.harvest_date) if r.harvest_date else None,
 			"trips": t.trips, "gross_kg": flt(t.gross, 2), "bags": cint(t.bags), "net_kg": flt(t.net, 2),
 			"gain_loss_kg": flt(t.gl, 2), "milled_kg": flt(mo.output_weight, 2) if mo else 0,
-			"outturn_pct": flt(mo.outturn_pct, 2) if mo else 0, "outturn_statement": mo.name if mo else None,
+			# outturns saved before outturn_pct existed: worked out here
+			"outturn_pct": (flt(mo.outturn_pct, 2) or (flt(100 * flt(mo.output_weight) / flt(t.net), 2) if flt(t.net) else 0))
+				if mo else 0, "outturn_statement": mo.name if mo else None,
 			"status": "Milled" if mo else ("Receiving" if t.trips else "Booked"),
 		})
 	return rows
@@ -417,7 +422,7 @@ def workspace_summary():
 		"tables_in_use": sum(1 for t in tbl if t["debes"]), "tables_ready": sum(1 for t in tbl if t["ready"]),
 		"debes_on_tables": flt(sum(t["debes"] for t in tbl), 1),
 		"no_reading_today": sum(1 for t in tbl if t["debes"] and (not t["moisture_at"] or t["moisture_at"][:10] < today())),
-		"in_bins_kg": flt(sum(b["kg"] + sum(b["other_items"].values()) for b in bin_list), 1),
+		"in_bins_kg": flt(sum(b["kg"] + sum(b["other_items"].values()) + b["ungraded_kg"] for b in bin_list), 1),
 		"mixed_bins": sum(1 for b in bin_list if b["other_items"]),
 		"open_outturns": len(open_o), "open_outturn_kg": flt(sum(o.net_kg for o in open_o), 1),
 		"last_outturn": last, "target_moisture": flt(s.target_moisture_pct) or 12,

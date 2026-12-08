@@ -241,7 +241,7 @@ a{color:inherit}
 </head>
 <body>
 <aside class="sidebar">
-  <a class="sidebar__logo" href="/desk/post-harvest"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#6f4e29" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="12" rx="6" ry="9" transform="rotate(30 12 12)"/><path d="M9 5.5c3 3.5 3 9.5 6 13"/></svg><span>Post Harvest</span></a>
+  <a class="sidebar__logo" href="/desk/coffee"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#6f4e29" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="12" rx="6" ry="9" transform="rotate(30 12 12)"/><path d="M9 5.5c3 3.5 3 9.5 6 13"/></svg><span>Post Harvest</span></a>
   <nav class="sidebar__nav" id="nav">
     <div class="sb-sec">Post harvest</div>
     <button class="snav on" data-view="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg><span>Overview</span></button>
@@ -262,7 +262,7 @@ a{color:inherit}
   <div class="sidebar__foot">
     <div class="avatar" id="sb-avatar">·</div>
     <div class="sidebar__who"><div class="nm" id="sb-name"></div><div class="em" id="sb-user"></div></div>
-    <a class="deskbtn" href="/desk/post-harvest" title="Back to the desk" aria-label="Back to the desk"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></a>
+    <a class="deskbtn" href="/desk/coffee" title="Back to the desk" aria-label="Back to the desk"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></a>
   </div>
 </aside>
 
@@ -354,7 +354,7 @@ function load() {
 function render() {
   VIEWS.forEach(function (v) { try { $("v-" + v).innerHTML = RENDER[v](); } catch (e) { $("v-" + v).innerHTML = '<div class="err">' + esc(e.message) + "</div>"; console.error(e); } });
 }
-function binsTotal() { return D.bins.reduce(function (a, b) { return a + (+b.kg || 0) + sum(b.other_items); }, 0); }
+function binsTotal() { return D.bins.reduce(function (a, b) { return a + (+b.kg || 0) + sum(b.other_items) + (+b.ungraded_kg || 0); }, 0); }
 
 var RENDER = {
   overview: function () {
@@ -421,6 +421,7 @@ var RENDER = {
         '<div class="bin__kg">' + kg(b.kg) + (b.capacity_kg ? " <small>of " + kg(b.capacity_kg) + "</small>" : "") + "</div>" +
         '<div class="meter' + (fill >= 95 ? " full" : "") + '"><i style="width:' + fill + '%"></i></div>' +
         '<div class="dt__line"><span>' + (b.room == null ? "no capacity set" : kg(b.room) + " room") + "</span><span>" + (b.active ? "" : "not in use") + "</span></div>" +
+        (b.ungraded_kg ? '<div class="note" style="color:#8a5b12">' + kg(b.ungraded_kg) + " ungraded parchment (no grade in the books yet)</div>" : "") +
         (other.length ? '<div class="note" style="color:#8a5b12">Also holds ' + other.map(function (i) { return esc(grade(i) || i) + " " + kg(b.other_items[i]); }).join(", ") + ": another grade in this bin.</div>" : "") + "</div>";
     });
     return card("Bins", D.bins.length + " in use", cards.length ? '<div class="bins">' + cards.join("") + "</div>" : empty("No bins yet. Add them in Coffee Settings → Bins and give each a grade."));

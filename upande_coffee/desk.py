@@ -16,54 +16,45 @@ import frappe
 
 LABEL = "Coffee"
 LOGO = "/assets/upande_coffee/images/upande-coffee-logo.svg"
-# (label, link, logo): the Coffee tile, and Post Harvest (drying to clean coffee)
-# Post Harvest is only for the coffee roles (Frappe hides an icon with roles from everyone else)
-PH_ROLES = ["System Manager", "Coffee Harvest Manager", "Coffee Harvest User", "Coffee Clerk", "Coffee Receiver"]
-TILES = [
-	(LABEL, "/app/coffee", LOGO, None),
-	("Post Harvest", "/app/post-harvest", "/assets/upande_coffee/images/post-harvest.svg", PH_ROLES),
-]
 
 
 def ensure_desktop_icon():
-	for label, link, logo, roles in TILES:
-		try:
-			icon = _icon(label, link, logo, roles)
-			_add_to_saved_layouts(icon, roles)
-		except Exception:
-			frappe.log_error(title=f"Coffee: could not set up the {label} desk tile")
+	try:
+		icon = _icon()
+		_add_to_saved_layouts(icon)
+	except Exception:
+		frappe.log_error(title="Coffee: could not set up the desk tile")
 
 
-def _icon(label=LABEL, link="/app/coffee", logo=LOGO, roles=None):
-	name = frappe.db.get_value("Desktop Icon", {"label": label})
+def _icon():
+	name = frappe.db.get_value("Desktop Icon", {"label": LABEL})
 	if name:
 		icon = frappe.get_doc("Desktop Icon", name)
 		# a tile this app made keeps the current logo; a site's own tile stays as it is
-		if icon.app == "upande_coffee" and icon.logo_url != logo:
-			icon.db_set("logo_url", logo, update_modified=False)
+		if icon.app == "upande_coffee" and icon.logo_url != LOGO:
+			icon.db_set("logo_url", LOGO, update_modified=False)
 		return icon
 	icon = frappe.get_doc(
 		{
 			"doctype": "Desktop Icon",
-			"label": label,
+			"label": LABEL,
 			"icon_type": "App",
 			"link_type": "External",
-			"link": link,
+			"link": "/app/coffee",
 			"app": "upande_coffee",
-			"logo_url": logo,
+			"logo_url": LOGO,
 			"bg_color": "gray",
 			# not standard: a standard icon saved in developer mode is
 			# exported back into the app as JSON
 			"standard": 0,
 			"hidden": 0,
-			"roles": [{"role": r} for r in roles or []],
 		}
 	)
 	icon.insert(ignore_permissions=True)
 	return icon
 
 
-def _add_to_saved_layouts(icon, roles=None):
+def _add_to_saved_layouts(icon):
 	"""Append the tile to every saved layout that lacks it. Where it is
 	already there only this app's logo is refreshed: the user may have moved
 	or hidden it, and a site's own tile is not ours to change."""
@@ -76,16 +67,14 @@ def _add_to_saved_layouts(icon, roles=None):
 	}
 	entry.update(name=icon.name, idx=0, restrict_removal=0, icon_image=None, parent_icon=None,
 		hidden=0, child_icons=[])
-	for row in frappe.get_all("Desktop Layout", fields=["name", "user", "layout"]):
-		if roles and not set(roles) & set(frappe.get_roles(row.user)):
-			continue
+	for row in frappe.get_all("Desktop Layout", fields=["name", "layout"]):
 		try:
 			layout = json.loads(row.layout or "[]")
 		except ValueError:
 			continue
 		if not isinstance(layout, list):
 			continue
-		mine = _find(layout, icon.label)
+		mine = _find(layout)
 		if mine is None:
 			layout.append(entry)
 		elif mine.get("app") == "upande_coffee" and mine.get("logo_url") != entry["logo_url"]:
@@ -97,13 +86,13 @@ def _add_to_saved_layouts(icon, roles=None):
 		frappe.cache.hdel("bootinfo", row.name)
 
 
-def _find(entries, label=LABEL):
+def _find(entries):
 	for e in entries or []:
 		if not isinstance(e, dict):
 			continue
-		if e.get("label") == label:
+		if e.get("label") == LABEL:
 			return e
-		found = _find(e.get("child_icons"), label)
+		found = _find(e.get("child_icons"))
 		if found is not None:
 			return found
 	return None
