@@ -114,11 +114,27 @@ def check_settings(settings):
 		frappe.msgprint("<br>".join(warnings), title=_("Mixed bins"), indicator="orange")
 
 
+DEFAULTS = {"bag_tare_kg": 0.6, "target_moisture_pct": 12, "outturn_lot_resets": "Every season"}
+
+
+def ensure_defaults():
+	"""A Single's new field has no row until the Single is saved, and a save
+	stores it as 0 / empty, not as the field's default (0 kg bag tare would
+	silently weigh the bags as coffee). Write the defaults while they are unset."""
+	for field, value in DEFAULTS.items():
+		row = frappe.db.sql("select value from `tabSingles` where doctype='Coffee Settings' and field=%s", field)
+		if not row or row[0][0] in (None, "", "0", "0.0"):
+			if not frappe.db.get_default(f"coffee_post_harvest_default_{field}"):
+				frappe.db.set_single_value("Coffee Settings", field, value)
+				frappe.db.set_default(f"coffee_post_harvest_default_{field}", 1)
+
+
 def seed():
 	"""after_migrate: fill an empty Bins table from the BIN warehouses that hold
 	typed parchment, each given the type it holds most of. Nothing is added
 	while every bin holds only the old generic parchment. Runs once: a table
 	someone empties on purpose is not filled again."""
+	ensure_defaults()
 	try:
 		if frappe.db.get_default("coffee_post_harvest_bins_seeded"):
 			return
