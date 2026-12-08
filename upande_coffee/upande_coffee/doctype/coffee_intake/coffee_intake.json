@@ -20,6 +20,7 @@
   "items",
   "section_break_result",
   "intake_stock_entry",
+  "gain_loss_stock_entry",
   "column_break_result",
   "amended_from",
   "section_break_notes",
@@ -121,6 +122,13 @@
    "options": "Stock Entry",
    "read_only": 1,
    "description": "Populated on submit — the Material Receipt (outgrower) or Material Transfer (internal) that moved parchment into the dry mill."
+  },
+  {
+   "fieldname": "gain_loss_stock_entry",
+   "fieldtype": "Data",
+   "label": "Gain / Loss Stock Entry",
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "column_break_result",

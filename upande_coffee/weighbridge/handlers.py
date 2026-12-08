@@ -245,7 +245,9 @@ class _Intake:
 				"weighbridge_ticket": alloc.ticket,
 				"remarks": _("From weighbridge ticket {0} ({1})").format(alloc.ticket, alloc.name),
 				"items": [
+					# with bags the row's kg is the gross off the weighbridge; the intake works out the net
 					{"parchment_type": r.parchment_type, "qty_kg": flt(r.qty_kg, 3),
+						"gross_kg": flt(r.qty_kg, 3) if r.get("bags") else 0, "bags": r.get("bags") or 0,
 						"source_warehouse": r.warehouse if cls.internal else None}
 					for r in alloc.rows
 				],

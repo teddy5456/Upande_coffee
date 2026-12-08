@@ -18,6 +18,7 @@
   "column_break_1",
   "output_weight",
   "milling_loss",
+  "outturn_pct",
   "transport_expenses",
   "grade_section",
   "table_cyvh",
@@ -98,6 +99,13 @@
    "fieldtype": "Percent",
    "label": "Milling Loss %",
    "read_only": 1
+  },
+  {
+   "fieldname": "outturn_pct",
+   "fieldtype": "Percent",
+   "label": "Outturn %",
+   "read_only": 1,
+   "description": "Clean coffee out ÷ parchment received (net, from the weighbridge trips)."
   },
   {
    "default": "0",

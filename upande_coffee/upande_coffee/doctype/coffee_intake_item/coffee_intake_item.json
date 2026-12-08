@@ -7,7 +7,14 @@
  "field_order": [
   "parchment_type",
   "qty_kg",
-  "source_warehouse"
+  "source_warehouse",
+  "bags",
+  "gross_kg",
+  "tare_kg",
+  "net_kg",
+  "empty_bin",
+  "book_kg",
+  "gain_loss_kg"
  ],
  "fields": [
   {
@@ -25,7 +32,8 @@
    "label": "Qty (kg)",
    "non_negative": 1,
    "precision": 2,
-   "reqd": 1
+   "reqd": 1,
+   "description": "Posted kg. For a weighed load (gross set) this is worked out: net, or for estate coffee what the bin gives up by the books."
   },
   {
    "fieldname": "source_warehouse",
@@ -34,6 +42,55 @@
    "label": "Source Warehouse",
    "options": "Warehouse",
    "description": "Required for internal customers (Material Transfer). Leave blank for outgrowers (Material Receipt — no source)."
+  },
+  {
+   "fieldname": "bags",
+   "fieldtype": "Int",
+   "label": "Bags",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "gross_kg",
+   "fieldtype": "Float",
+   "label": "Gross (kg, with bags)",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Weighbridge weight of this load with its bags. Leave 0 to post the kg as typed."
+  },
+  {
+   "fieldname": "tare_kg",
+   "fieldtype": "Float",
+   "label": "Bags (kg)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "net_kg",
+   "fieldtype": "Float",
+   "label": "Net (kg)",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "empty_bin",
+   "fieldtype": "Check",
+   "label": "Bin Now Empty",
+   "description": "Last load from this bin: whatever the books still say it holds comes out, and the difference is a gain or loss."
+  },
+  {
+   "fieldname": "book_kg",
+   "fieldtype": "Float",
+   "label": "Out of the Bin (books)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gain_loss_kg",
+   "fieldtype": "Float",
+   "label": "Gain / Loss (kg)",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
   }
  ],
  "istable": 1,

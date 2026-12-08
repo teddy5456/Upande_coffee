@@ -58,7 +58,7 @@ def parchment_in(doc):
     got = {}
     for so in _source_orders(doc):
         rows = frappe.db.sql(
-            """SELECT i.parchment_type, SUM(i.qty_kg) AS kg FROM `tabCoffee Intake Item` i
+            """SELECT i.parchment_type, SUM(CASE WHEN i.net_kg > 0 THEN i.net_kg ELSE i.qty_kg END) AS kg FROM `tabCoffee Intake Item` i
             JOIN `tabCoffee Intake` c ON c.name = i.parent
             WHERE c.sales_order = %s AND c.docstatus = 1 GROUP BY i.parchment_type""",
             so, as_dict=True,
@@ -87,7 +87,7 @@ def _received_kg(doc):
     if not orders:
         return 0
     return flt(frappe.db.sql(
-        """SELECT COALESCE(SUM(i.qty_kg), 0) FROM `tabCoffee Intake Item` i
+        """SELECT COALESCE(SUM(CASE WHEN i.net_kg > 0 THEN i.net_kg ELSE i.qty_kg END), 0) FROM `tabCoffee Intake Item` i
         JOIN `tabCoffee Intake` c ON c.name = i.parent
         WHERE c.sales_order IN %s AND c.docstatus = 1""",
         (tuple(orders),),
@@ -264,6 +264,8 @@ class OutturnStatement(Document):
     def _calculate_milling_loss(self):
         if self.parchment_weight and self.parchment_weight > 0 and self.output_weight is not None:
             self.milling_loss = ((self.parchment_weight - self.output_weight) / self.parchment_weight) * 100
+        received = _received_kg(self)
+        self.outturn_pct = flt(flt(self.output_weight) / received * 100, 2) if received else 0
 
     def _map_grade_items(self):
         # `grade` is now a direct Link → Item, so item_code equals grade.
@@ -516,7 +518,7 @@ def create_delivery_note(outturn_name):
     settings = frappe.get_cached_doc("Coffee Settings")
     bag_kg = flt(settings.bag_weight_kg) or 60
     arrived = flt(frappe.db.sql(
-        """SELECT COALESCE(SUM(i.qty_kg), 0) FROM `tabCoffee Intake Item` i
+        """SELECT COALESCE(SUM(CASE WHEN i.net_kg > 0 THEN i.net_kg ELSE i.qty_kg END), 0) FROM `tabCoffee Intake Item` i
         JOIN `tabCoffee Intake` c ON c.name = i.parent
         WHERE c.sales_order = %s AND c.docstatus = 1""",
         so.name,

@@ -11,6 +11,7 @@
   "coffee_type",
   "parchment_type",
   "qty_kg",
+  "bags",
   "warehouse"
  ],
  "fields": [
@@ -62,6 +63,14 @@
    "label": "Qty (kg)",
    "in_list_view": 1,
    "reqd": 1
+  },
+  {
+   "fieldname": "bags",
+   "fieldtype": "Int",
+   "label": "Bags",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Parchment to the dry mill: bags on this load; kg is then the gross with the bags."
   },
   {
    "fieldname": "warehouse",

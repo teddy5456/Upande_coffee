@@ -208,7 +208,111 @@ def t4_anaerobic():
 	return {"batch": batch, "wet_da": wm.name, "tank": tank.name, "ana_bin": ana_bin}
 
 
-STEPS = [t1_routes, t2_bins, t3_moisture, t4_anaerobic]
+# ── Task 5: weighbridge trips ───────────────────────────────────────────────
+P1 = "Coffee Parchment-P1"
+
+
+def customers():
+	if not frappe.db.exists("Customer", "E2E Estate"):
+		frappe.get_doc({"doctype": "Customer", "customer_name": "E2E Estate", "customer_type": "Company",
+			"is_internal_customer": 1, "represents_company": "Kaitet Ltd.",
+			"companies": [{"company": "Kaitet Ltd."}]}).insert(ignore_mandatory=True)
+	if not frappe.db.exists("Customer", "E2E Grower"):
+		frappe.get_doc({"doctype": "Customer", "customer_name": "E2E Grower", "customer_type": "Company"}).insert(
+			ignore_mandatory=True)
+	return "E2E Estate", "E2E Grower"
+
+
+def order(customer, number=None, **kw):
+	clean = frappe.db.get_single_value("Coffee Settings", "milled_store_warehouse")
+	so = frappe.get_doc({"doctype": "Sales Order", "customer": customer, "company": "Kaitet Ltd.",
+		"transaction_date": kw.pop("transaction_date", DAY), "delivery_date": DAY,
+		"items": [{"item_code": "Coffee Grade AA", "qty": 1, "rate": 1, "warehouse": clean}], **kw})
+	so.flags.ignore_mandatory = True
+	if number is not False:
+		so.custom_outturn_number = number or f"E2E{frappe.generate_hash(length=5)}"
+	so.insert()
+	return so
+
+
+def receipt(item, kg, wh):
+	from upande_coffee.stock import apply_coffee_defaults
+
+	se = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Receipt", "company": "Kaitet Ltd.",
+		"items": [{"item_code": item, "qty": kg, "uom": "Kilogram", "t_warehouse": wh, "allow_zero_valuation_rate": 1}]})
+	apply_coffee_defaults(se)
+	se.insert()
+	se.submit()
+
+
+def intake(so, rows, internal=1):
+	doc = frappe.get_doc({"doctype": "Coffee Intake", "sales_order": so.name, "customer": so.customer,
+		"is_internal": internal, "posting_date": DAY, "company": "Kaitet Ltd.", "items": rows}).insert()
+	doc.submit()
+	frappe.message_log = []
+	return doc
+
+
+def t5_trips():
+	print("5. weighbridge trips into the dry mill")
+	s = frappe.get_single("Coffee Settings")
+	s.bag_tare_kg = 0.6
+	s.flags.ignore_mandatory = True
+	s.save()
+	dry = s.dry_mill_warehouse
+	estate, grower = customers()
+	b = bin_wh("BIN E2E P1")
+	receipt(P1, 270, b)
+	so = order(estate)
+	dry0 = bal(P1, dry)
+	t1 = intake(so, [{"parchment_type": P1, "source_warehouse": b, "bags": 4, "gross_kg": 202.4}])
+	r = t1.items[0]
+	check("trip 1 net = 202.4 - 4 x 0.6", r.net_kg, 200)
+	check("trip 1 out of the bin", r.book_kg, 200)
+	check("bin left", bal(P1, b), 70)
+	check("dry mill +200", bal(P1, dry) - dry0, 200)
+	t2 = intake(so, [{"parchment_type": P1, "source_warehouse": b, "bags": 2, "gross_kg": 73.2, "empty_bin": 1}])
+	r = t2.items[0]
+	check("trip 2 net", r.net_kg, 72)
+	check("trip 2: the bin gives its 70", r.book_kg, 70)
+	check("trip 2 gain", r.gain_loss_kg, 2)
+	check("bin empty", bal(P1, b), 0)
+	check("dry mill +272", bal(P1, dry) - dry0, 272)
+	expect_error("bags heavier than the coffee", lambda: frappe.get_doc({"doctype": "Coffee Intake",
+		"sales_order": so.name, "customer": estate, "is_internal": 1, "posting_date": DAY, "company": "Kaitet Ltd.",
+		"items": [{"parchment_type": P1, "source_warehouse": b, "bags": 5, "gross_kg": 2.0}]}).insert(), "bags weigh more")
+	so.reload()
+	ok("order: 2 trips, 272 net, +2", (so.custom_trips, flt(so.custom_net_received_kg), flt(so.custom_gain_loss_kg)) == (2, 272, 2))
+	og = order(grower)
+	og0 = bal(P1, dry)
+	intake(og, [{"parchment_type": P1, "bags": 10, "gross_kg": 606}], internal=0)
+	check("outgrower: net 600 into the dry mill", bal(P1, dry) - og0, 600)
+
+	os = frappe.get_doc({"doctype": "Outturn Statement", "outturn_type": "Normal", "outturn_number": so.custom_outturn_number,
+		"custom_source_sales_order": so.name, "table_cyvh": [{"grade": "Coffee Grade AA", "no_of_bags": 3, "no_of_pockets": 20}]}).insert()
+	check("outturn % = clean out / net received", os.outturn_pct, 200 / 272 * 100, 0.01)
+	check("outturn mills the net received", os.parchment_weight, 272)
+
+	t2.cancel()
+	so.reload()
+	check("cancel trip 2: bin back to 70", bal(P1, b), 70)
+	ok("order back to 1 trip", so.custom_trips == 1)
+
+	from upande_coffee.weighbridge import handlers
+
+	class Alloc(frappe._dict):
+		def db_set(self, *a, **k):
+			pass
+
+	alloc = Alloc(sales_order=so.name, posting_date=DAY, ticket=None, name="E2E-ALLOC", rows=[
+		frappe._dict(parchment_type=P1, qty_kg=101.2, bags=2, warehouse=b)])
+	handlers.InternalIntake.on_submit(alloc)
+	made = frappe.get_last_doc("Coffee Intake", filters={"sales_order": so.name, "docstatus": 0})
+	r = made.items[0]
+	ok("weighbridge allocation: gross 101.2, 2 bags -> net 100", (flt(r.gross_kg), r.bags, flt(r.net_kg)) == (101.2, 2, 100))
+
+
+STEPS = [t1_routes, t2_bins, t3_moisture, t4_anaerobic, t5_trips]
 
 
 def run(keep=0, only=None):
