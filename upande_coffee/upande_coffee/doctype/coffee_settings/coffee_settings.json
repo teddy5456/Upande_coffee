@@ -4,6 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "coffee_tab",
   "harvest_section",
   "cherry_item",
   "wet_mill_warehouse",
@@ -32,16 +33,59 @@
   "endebess_og_suffix",
   "report_section",
   "daily_report_recipients",
-  "weighbridge_section",
-  "weighbridge_tolerance_kg",
-  "dispatch_tolerance_pct",
   "post_harvest_section",
   "bag_tare_kg",
   "target_moisture_pct",
   "column_break_post_harvest",
   "outturn_lot_resets",
   "bins_section",
-  "post_harvest_bins"
+  "post_harvest_bins",
+  "weighbridge_tab",
+  "weighbridge_intro",
+  "weighbridge_loaded",
+  "weighbridge_section",
+  "weighbridge_tolerance_kg",
+  "dispatch_tolerance_pct",
+  "scales_section",
+  "scales",
+  "crops_section",
+  "crops",
+  "load_types_section",
+  "load_types",
+  "fields_section",
+  "fields",
+  "lists_section",
+  "list_values",
+  "list_rules",
+  "app_releases_section",
+  "app_releases",
+  "print_section",
+  "print_logo",
+  "print_logo_height_mm",
+  "print_logo_align",
+  "print_title",
+  "print_paper",
+  "print_column_1",
+  "print_company_name",
+  "print_company_details",
+  "print_signatures",
+  "print_footer",
+  "print_fields_section",
+  "print_hide_load_type",
+  "print_hide_direction",
+  "print_hide_vehicle",
+  "print_hide_driver",
+  "print_hide_party",
+  "print_fields_column_5",
+  "print_hide_item",
+  "print_hide_bags",
+  "print_hide_batch",
+  "print_hide_operator",
+  "print_hide_remarks",
+  "print_fields_column_10",
+  "print_hide_weigh_times",
+  "print_hide_gross_tare",
+  "print_hide_extra"
  ],
  "fields": [
   {
@@ -219,7 +263,7 @@
   {
    "fieldname": "weighbridge_section",
    "fieldtype": "Section Break",
-   "label": "Weighbridge"
+   "label": "Allocation"
   },
   {
    "fieldname": "weighbridge_tolerance_kg",
@@ -277,11 +321,255 @@
    "label": "Bins",
    "options": "Coffee Bin Setting",
    "description": "Each bin holds one parchment type. Dry coffee off the tables may only go to an in-use bin of its type, within capacity. Leave the table empty to switch the check off."
+  },
+  {
+   "fieldname": "coffee_tab",
+   "fieldtype": "Tab Break",
+   "label": "Coffee"
+  },
+  {
+   "fieldname": "weighbridge_tab",
+   "fieldtype": "Tab Break",
+   "label": "Weighbridge"
+  },
+  {
+   "fieldname": "weighbridge_intro",
+   "fieldtype": "HTML",
+   "options": "<p class=\"text-muted small\">These are the same weighing settings as <a href=\"/app/sensor-settings\">Sensor Settings → Weights &amp; Scales</a>: saving here saves them there, and the weighbridge PC picks them up at its next sync. Reset a PC's PIN with the button in its Scales row.</p>"
+  },
+  {
+   "fieldname": "weighbridge_loaded",
+   "fieldtype": "Check",
+   "label": "Weighing settings loaded",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "scales_section",
+   "fieldtype": "Section Break",
+   "label": "Scales",
+   "description": "Every weighbridge or scale that runs the Upande Weights & Scales PC app. The PC signs in with the scale's device user and pulls everything below."
+  },
+  {
+   "fieldname": "scales",
+   "fieldtype": "Table",
+   "label": "Scales",
+   "options": "Weighing Scale"
+  },
+  {
+   "fieldname": "crops_section",
+   "fieldtype": "Section Break",
+   "label": "Crops",
+   "description": "What is weighed. Each scale lists the crops it weighs; load types, fields and lists can be set per crop."
+  },
+  {
+   "fieldname": "crops",
+   "fieldtype": "Table",
+   "label": "Crops",
+   "options": "Weighing Crop"
+  },
+  {
+   "fieldname": "load_types_section",
+   "fieldtype": "Section Break",
+   "label": "Load Types",
+   "description": "The buttons the operator picks from. A load type's Next Step decides what the weighed load is allocated to."
+  },
+  {
+   "fieldname": "load_types",
+   "fieldtype": "Table",
+   "label": "Load Types",
+   "options": "Weighing Load Type"
+  },
+  {
+   "fieldname": "fields_section",
+   "fieldtype": "Section Break",
+   "label": "Fields",
+   "description": "Rename, show, hide or require the form's fields per crop, and add up to five extra fields of your own."
+  },
+  {
+   "fieldname": "fields",
+   "fieldtype": "Table",
+   "label": "Fields",
+   "options": "Weighing Field"
+  },
+  {
+   "fieldname": "lists_section",
+   "fieldtype": "Section Break",
+   "label": "Lists",
+   "description": "Pick lists on the PC: operators, vehicles, drivers, batches, customers / suppliers, remarks, load units and extra list fields. Customers and suppliers also come from ERPNext; vehicles and drivers also from past tickets."
+  },
+  {
+   "fieldname": "list_values",
+   "fieldtype": "Table",
+   "label": "List Values",
+   "options": "Weighing List Value"
+  },
+  {
+   "fieldname": "list_rules",
+   "fieldtype": "Table",
+   "label": "List Rules",
+   "options": "Weighing List Rule"
+  },
+  {
+   "fieldname": "app_releases_section",
+   "fieldtype": "Section Break",
+   "label": "PC App Updates",
+   "collapsible": 1,
+   "description": "Attach a new build of the Weights & Scales PC app here. Each PC downloads the newest active release for its scale and installs it by itself when no truck is mid-weighing and nothing is waiting to sync."
+  },
+  {
+   "fieldname": "app_releases",
+   "fieldtype": "Table",
+   "label": "App Releases",
+   "options": "Weighing App Release"
+  },
+  {
+   "fieldname": "print_section",
+   "fieldtype": "Section Break",
+   "label": "Printed Ticket"
+  },
+  {
+   "fieldname": "print_logo",
+   "fieldtype": "Attach Image",
+   "label": "Logo"
+  },
+  {
+   "fieldname": "print_logo_height_mm",
+   "fieldtype": "Float",
+   "label": "Logo Height (mm)",
+   "default": "18"
+  },
+  {
+   "fieldname": "print_logo_align",
+   "fieldtype": "Select",
+   "label": "Logo Position",
+   "options": "left\ncenter",
+   "default": "left"
+  },
+  {
+   "fieldname": "print_title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "default": "Weighbridge ticket"
+  },
+  {
+   "fieldname": "print_paper",
+   "fieldtype": "Select",
+   "label": "Paper",
+   "options": "A5\nA4",
+   "default": "A5"
+  },
+  {
+   "fieldname": "print_column_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "print_company_name",
+   "fieldtype": "Data",
+   "label": "Company Name",
+   "description": "Blank = the scale's company header."
+  },
+  {
+   "fieldname": "print_company_details",
+   "fieldtype": "Small Text",
+   "label": "Company Details",
+   "description": "Blank = the scale's company details."
+  },
+  {
+   "fieldname": "print_signatures",
+   "fieldtype": "Small Text",
+   "label": "Signature Lines",
+   "description": "One per line, up to 4. Blank = Operator signature and Driver signature."
+  },
+  {
+   "fieldname": "print_footer",
+   "fieldtype": "Small Text",
+   "label": "Footer"
+  },
+  {
+   "fieldname": "print_fields_section",
+   "fieldtype": "Section Break",
+   "label": "Leave Off The Printout",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "print_hide_load_type",
+   "fieldtype": "Check",
+   "label": "Load type"
+  },
+  {
+   "fieldname": "print_hide_direction",
+   "fieldtype": "Check",
+   "label": "Direction"
+  },
+  {
+   "fieldname": "print_hide_vehicle",
+   "fieldtype": "Check",
+   "label": "Vehicle"
+  },
+  {
+   "fieldname": "print_hide_driver",
+   "fieldtype": "Check",
+   "label": "Driver"
+  },
+  {
+   "fieldname": "print_hide_party",
+   "fieldtype": "Check",
+   "label": "Customer / supplier"
+  },
+  {
+   "fieldname": "print_fields_column_5",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "print_hide_item",
+   "fieldtype": "Check",
+   "label": "Item"
+  },
+  {
+   "fieldname": "print_hide_bags",
+   "fieldtype": "Check",
+   "label": "Load and count"
+  },
+  {
+   "fieldname": "print_hide_batch",
+   "fieldtype": "Check",
+   "label": "Batch / lot"
+  },
+  {
+   "fieldname": "print_hide_operator",
+   "fieldtype": "Check",
+   "label": "Operator"
+  },
+  {
+   "fieldname": "print_hide_remarks",
+   "fieldtype": "Check",
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "print_fields_column_10",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "print_hide_weigh_times",
+   "fieldtype": "Check",
+   "label": "Weighing times"
+  },
+  {
+   "fieldname": "print_hide_gross_tare",
+   "fieldtype": "Check",
+   "label": "Gross and tare"
+  },
+  {
+   "fieldname": "print_hide_extra",
+   "fieldtype": "Check",
+   "label": "Extra fields"
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-08 15:00:00",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Settings",
