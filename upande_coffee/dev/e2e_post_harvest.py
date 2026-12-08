@@ -120,7 +120,95 @@ def t3_moisture():
 		"moisture_pct": 75}).insert(), "between 0 and 60")
 
 
-STEPS = [t1_routes, t2_bins, t3_moisture]
+# ── Task 4: anaerobic containers ────────────────────────────────────────────
+BLOCK = "BLOCK BLK 1 - KL"
+
+
+def cherry(kg, debes=None, day=None):
+	"""A received pickup of kg cherry on day; returns its batch."""
+	from frappe.model.workflow import apply_workflow
+
+	day = day or DAY
+	debes = debes or int(kg // 15) or 1
+	if not frappe.db.exists("Harvester", "E2E-PICKER"):
+		frappe.get_doc({"doctype": "Harvester", "harvester_id": "E2E-PICKER", "full_name": "E2E Picker"}).insert(
+			ignore_mandatory=True)
+	for _ in range(debes):
+		frappe.get_doc({"doctype": "Harvest Log", "harvester_id": "E2E-PICKER", "block": BLOCK, "date": day}).insert()
+	hp = frappe.get_doc({"doctype": "Harvest Pickup", "date": day,
+		"block_pickups": [{"block": BLOCK, "bucket_count": debes, "weight_kg": kg}]}).insert()
+	for action in ("Submit for Weighing", "Approve Weight", "Receive"):
+		hp = apply_workflow(hp, action)
+	return f"CHERRY-{day}"
+
+
+def bin_wh(label):
+	"""A bin warehouse made like BIN 1 (rolled back)."""
+	name = f"{label} - KL"
+	if not frappe.db.exists("Warehouse", name):
+		w = frappe.copy_doc(frappe.get_doc("Warehouse", "BIN 1 - KL"))
+		w.warehouse_name = label
+		w.insert()
+		frappe.flags.pop("warehouse_account_map", None)  # ERPNext caches it per request
+	return name
+
+
+def off_tables(da, rows):
+	"""Finish a drying assignment: rows = [(coffee_type, kg, bin)]."""
+	da.reload()
+	da.update({"drying_status": "Completed", "completed_drying": 1, "end_date": da.start_date,
+		"removal_mode": "Per Coffee Type"})
+	da.set("type_removals", [{"coffee_type": t, "final_weight_kg": kg, "target_bin": b} for t, kg, b in rows])
+	da.save()
+	da.submit()
+	frappe.message_log = []
+	return da
+
+
+def t4_anaerobic():
+	from upande_coffee.post_harvest import anaerobic, bins
+
+	print("4. anaerobic containers")
+	s = frappe.get_single("Coffee Settings")
+	wet, tables = s.wet_mill_warehouse, s.drying_tables_warehouse
+	from upande_coffee.dev.e2e_stock_flow import batch_bal
+
+	batch = cherry(1000, 60)
+	check("cherry in the wet mill", batch_bal(batch, wet), 1000)
+	tank = frappe.get_doc({"doctype": "Anaerobic Container", "container_name": "E2E Tank", "capacity_kg": 500}).insert()
+	ok("container got its own warehouse", bool(tank.warehouse))
+	expect_error("more than the wet mill holds", lambda: anaerobic.fill(tank.name, batch, 1200), "Only 1000")
+	expect_error("more than the container holds", lambda: anaerobic.fill(tank.name, batch, 600), "room for 500")
+	anaerobic.fill(tank.name, batch, 300, DAY)
+	check("300 kg out of the wet mill", batch_bal(batch, wet), 700)
+	check("300 kg into the container", batch_bal(batch, tank.warehouse), 300)
+	tank.reload()
+	ok("container shows its batch", tank.current_batch == batch and flt(tank.cherry_kg) == 300)
+
+	ana_bin = bin_wh("BIN E2E ANA")
+	rows = [(r.warehouse, r.parchment_type, r.capacity_kg, r.active) for r in bins.bin_rows(active_only=False)]
+	set_bins(rows + [(ana_bin, "Anaerobic", 0, 1)])
+	ana_item = "Coffee Parchment-Anaerobic"
+	on_tables = bal(ana_item, tables)
+	wm = frappe.get_doc({"doctype": "Drying Assignment", "batch": batch, "start_date": DAY, "drying_status": "In Progress",
+		"table_assignments": [{"drying_table": _table(0), "coffee_type": "P1", "debes_quantity": 20}]}).insert()
+	check("the wet mill assignment takes only the wet mill's 700", batch_bal(batch, wet), 0)
+	check("container untouched by it", batch_bal(batch, tank.warehouse), 300)
+	expect_error("container fill after the wet mill was emptied", lambda: anaerobic.fill(tank.name, batch, 10), "Only 0")
+	an = frappe.get_doc({"doctype": "Drying Assignment", "batch": batch, "start_date": DAY, "drying_status": "In Progress",
+		"table_assignments": [{"drying_table": _table(1), "route": "Anaerobic", "coffee_type": "Anaerobic",
+			"anaerobic_container": tank.name, "debes_quantity": 15}]}).insert()
+	check("anaerobic assignment empties the container", batch_bal(batch, tank.warehouse), 0)
+	check("anaerobic wet parchment on the tables", bal(ana_item, tables) - on_tables, 15 * 1000 / 225, 0.05)
+	tank.reload()
+	ok("container empty again", flt(tank.cherry_kg) == 0 and not tank.current_batch)
+	in_bin = bal(ana_item, ana_bin)
+	off_tables(an, [("Anaerobic", 30, ana_bin)])
+	check("30 kg Anaerobic parchment in its bin", bal(ana_item, ana_bin) - in_bin, 30)
+	return {"batch": batch, "wet_da": wm.name, "tank": tank.name, "ana_bin": ana_bin}
+
+
+STEPS = [t1_routes, t2_bins, t3_moisture, t4_anaerobic]
 
 
 def run(keep=0, only=None):

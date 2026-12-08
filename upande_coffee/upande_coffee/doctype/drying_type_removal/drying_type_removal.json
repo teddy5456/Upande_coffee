@@ -20,7 +20,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Coffee Type",
-   "options": "P1\nP2\nP3\nP4\nP-Lite\nHoney\nMbuni\nNaturals",
+   "options": "P1\nP2\nP3\nP4\nP-Lite\nHoney\nMbuni\nNaturals\nAnaerobic",
    "reqd": 1
   },
   {

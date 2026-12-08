@@ -1,0 +1,136 @@
+{
+ "actions": [],
+ "creation": "2026-12-08 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "container_name",
+  "warehouse",
+  "capacity_kg",
+  "active",
+  "column_break_ac",
+  "current_batch",
+  "cherry_kg",
+  "filled_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "container_name",
+   "fieldtype": "Data",
+   "label": "Container Name",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Warehouse",
+   "options": "Warehouse",
+   "description": "Made under 'Coffee Anaerobic Containers' when left blank."
+  },
+  {
+   "fieldname": "capacity_kg",
+   "fieldtype": "Float",
+   "label": "Capacity (kg of cherry)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "In Use",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_ac",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "current_batch",
+   "fieldtype": "Link",
+   "label": "Cherry In It (harvest day)",
+   "options": "Batch",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cherry_kg",
+   "fieldtype": "Float",
+   "label": "Cherry (kg)",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "filled_on",
+   "fieldtype": "Date",
+   "label": "Filled On",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-08 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Anaerobic Container",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1
+  },
+  {
+   "role": "Coffee Harvest Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1
+  },
+  {
+   "role": "Coffee Harvest User",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Coffee Clerk",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Coffee Receiver",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "field:container_name",
+ "naming_rule": "By fieldname"
+}

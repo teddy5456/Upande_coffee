@@ -4,7 +4,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from upande_coffee import parchment
-from upande_coffee.post_harvest import bins, moisture, routes
+from upande_coffee.post_harvest import anaerobic, bins, moisture, routes
 from upande_coffee.stock import apply_coffee_defaults
 
 
@@ -291,6 +291,7 @@ class DryingAssignment(Document):
                 return
             _cancel_entry(self.load_stock_entry)
             self._stamp(tables_loaded=0, load_stock_entry=None)
+            anaerobic.refresh(routes.container_of(self))
         if not want:
             return
         se = _make_load_entry(self, want)
@@ -365,7 +366,9 @@ def _parchment_row(item, qty, **wh):
 
 def _make_load_entry(doc, want):
     settings = _settings()
-    cherry = _get_batch_stock(doc.batch, settings.wet_mill_warehouse) if doc.batch else 0
+    # the wet mill, or for an anaerobic assignment the container being emptied
+    source = routes.source_warehouse(doc) or settings.wet_mill_warehouse
+    cherry = _get_batch_stock(doc.batch, source) if doc.batch else 0
     se = _new_entry(
         "Repack" if cherry > 0 else "Material Receipt",
         doc.start_date,
@@ -377,7 +380,7 @@ def _make_load_entry(doc, want):
     if cherry > 0:
         se.append("items", {
             "item_code": settings.cherry_item, "qty": cherry, "uom": "Kilogram",
-            "s_warehouse": settings.wet_mill_warehouse, "batch_no": doc.batch,
+            "s_warehouse": source, "batch_no": doc.batch,
             "use_serial_batch_fields": 1, "allow_zero_valuation_rate": 1,
         })
     for item, kg in want.items():
@@ -385,6 +388,7 @@ def _make_load_entry(doc, want):
     apply_coffee_defaults(se)
     se.insert(ignore_permissions=True)
     se.submit()
+    anaerobic.refresh(routes.container_of(doc))
     return se
 
 
@@ -453,6 +457,7 @@ def on_cancel_reverse_repack(doc, method):
     """Cancel undoes both moves: bins back to tables, tables back to cherry."""
     _cancel_entry(doc.linked_repack_entry)
     _cancel_entry(doc.load_stock_entry)
+    anaerobic.refresh(routes.container_of(doc))
     frappe.db.set_value(
         "Drying Assignment",
         doc.name,

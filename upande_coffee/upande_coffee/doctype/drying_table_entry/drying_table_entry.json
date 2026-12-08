@@ -9,6 +9,7 @@
  "field_order": [
   "drying_table",
   "route",
+  "anaerobic_container",
   "coffee_type",
   "debes_quantity",
   "initial_weight_kg"
@@ -30,6 +31,14 @@
    "in_list_view": 1,
    "columns": 2,
    "description": "Filled from the coffee type when left blank. Wet Mill: P1, P2, P3, PL, Mbuni. Aerobic: Naturals. Anaerobic: Anaerobic, from a container."
+  },
+  {
+   "fieldname": "anaerobic_container",
+   "fieldtype": "Link",
+   "label": "Anaerobic Container",
+   "options": "Anaerobic Container",
+   "depends_on": "eval:doc.route=='Anaerobic'",
+   "mandatory_depends_on": "eval:doc.route=='Anaerobic'"
   },
   {
    "fieldname": "coffee_type",
