@@ -18,7 +18,7 @@ Allocation never posts stock itself; the coffee documents do, as before.
 Everything about weighing is set up in one place: **Sensor Settings → Weights & Scales**.
 The PC app pulls it and cannot change it while it is connected to the ERP.
 
-1. Deploy `upande_sensors` (branch `austin`) and `upande_coffee` (branch `weighbridge`), then `bench migrate`.
+1. Deploy `upande_sensors` (branch `main`) and `upande_coffee` (branch `post-harvest`), then `bench migrate`.
    upande_coffee lists upande_sensors in `required_apps`. Migrate seeds the **Coffee** crop, its six load types and
    its field labels.
 2. Create the device user, e.g. `weighbridge-kaitet@…`, with only the role **Weighbridge Device**, and
