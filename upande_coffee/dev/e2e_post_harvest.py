@@ -312,7 +312,53 @@ def t5_trips():
 	ok("weighbridge allocation: gross 101.2, 2 bags -> net 100", (flt(r.gross_kg), r.bags, flt(r.net_kg)) == (101.2, 2, 100))
 
 
-STEPS = [t1_routes, t2_bins, t3_moisture, t4_anaerobic, t5_trips]
+# ── Task 6: outturn number ──────────────────────────────────────────────────
+def coffee_order(customer, **kw):
+	"""An Endebess order, numbered by the live hook (business_unit set in memory:
+	the bench has no Business Unit dimension on Sales Order)."""
+	clean = frappe.db.get_single_value("Coffee Settings", "milled_store_warehouse")
+	so = frappe.get_doc({"doctype": "Sales Order", "customer": customer, "company": "Kaitet Ltd.",
+		"transaction_date": kw.pop("transaction_date", DAY), "delivery_date": DAY,
+		"items": [{"item_code": "Coffee Grade AA", "qty": 1, "rate": 1, "warehouse": clean}], **kw})
+	so.business_unit = "Endebess Coffee"
+	so.flags.ignore_mandatory = True
+	so.insert()
+	return so
+
+
+def t6_outturn():
+	from upande_coffee.post_harvest import outturn
+	from upande_coffee.selling_hooks import _harvest_week
+
+	print("6. outturn number: harvest week, lot through the season")
+	estate, grower = customers()
+	frappe.db.set_single_value("Coffee Settings", "outturn_lot_resets", "Every season")
+	day = outturn.oldest_unbooked_day()
+	a = coffee_order(estate)
+	ok(f"estate order gets the oldest unbooked harvest day ({day})", str(a.custom_harvest_date) == str(day))
+	ok(f"its number carries that week ({a.custom_outturn_number})",
+		a.custom_outturn_number.startswith(f"{_harvest_week(day):02d}EM"))
+	expect_error("outgrower without a harvest date", lambda: coffee_order(grower), "Enter the Harvest Date")
+	expect_error("harvest after the order date", lambda: coffee_order(grower, custom_harvest_date=add_days(DAY, 1)),
+		"cannot be after")
+	w8, w10 = add_days(DAY, -14), add_days(DAY, -1)
+	b = coffee_order(grower, custom_harvest_date=w8)
+	c = coffee_order(grower, custom_harvest_date=w10)
+	ok(f"older harvest keeps its week ({b.custom_outturn_number})", b.custom_outturn_number[:2] == f"{_harvest_week(w8):02d}")
+	ok(f"the lot counts on across weeks ({c.custom_outturn_number})",
+		int(c.custom_outturn_number[-4:]) == int(b.custom_outturn_number[-4:]) + 1
+		and int(b.custom_outturn_number[-4:]) == int(a.custom_outturn_number[-4:]) + 1)
+	n = c.custom_outturn_number
+	c.custom_harvest_date = add_days(DAY, -20)
+	c.save()
+	ok("re-saving keeps the number", c.custom_outturn_number == n)
+	frappe.db.set_single_value("Coffee Settings", "outturn_lot_resets", "Every week")
+	nxt = outturn.next_number(add_days(DAY, 35), add_days(DAY, 35))
+	ok(f"Every week: a new week starts at 0001 ({nxt})", nxt.endswith("0001"))
+	frappe.db.set_single_value("Coffee Settings", "outturn_lot_resets", "Every season")
+
+
+STEPS = [t1_routes, t2_bins, t3_moisture, t4_anaerobic, t5_trips, t6_outturn]
 
 
 def run(keep=0, only=None):

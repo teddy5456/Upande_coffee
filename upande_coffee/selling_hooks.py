@@ -174,6 +174,12 @@ def _harvest_week(on_date):
 	still right out of the box instead of falling back to the ISO week (which
 	silently produced 39EM… in September instead of 49EM…)."""
 	on_date = getdate(on_date)
+	return max(1, (on_date - _season_origin(on_date)).days // 7 + 1)
+
+
+def _season_origin(on_date):
+	"""Monday of week 1 of the season on_date falls in (see _harvest_week)."""
+	on_date = getdate(on_date)
 	origin = _october_week_one(on_date)
 
 	season = frappe.db.get_value(
@@ -190,42 +196,27 @@ def _harvest_week(on_date):
 		if anchor > origin:
 			origin = anchor
 
-	return max(1, (on_date - origin).days // 7 + 1)
+	return origin
 
 
 def _assign_outturn_number(doc):
 	"""Stamp a unique {WW}EM{####} outturn number onto a Coffee SO on first
-	save. WW is the harvest week (see _harvest_week), #### resets to 0001 at
-	the start of each week and increments across ALL Coffee SOs filed that
-	week. Example: 01EM0001, 01EM0002 … 02EM0001.
+	save. WW is the season week of the order's Harvest Date (see
+	_harvest_week); #### counts up through the season (or restarts each week,
+	per Coffee Settings). Example: 08EM0012, 10EM0013.
 
 	Idempotent — no-op if the field already has a value."""
 	if doc.get("custom_outturn_number"):
 		return
-	week = _harvest_week(doc.get("transaction_date") or nowdate())
-	prefix = f"{week:02d}EM"
+	# WW = the week the coffee was harvested (the order's Harvest Date), and
+	# the lot counts through the season (Coffee Settings: Outturn Lot Number).
+	from upande_coffee.post_harvest import outturn
 
-	# Find the highest existing number in this week's series. LIKE on the
-	# prefix + ORDER BY DESC picks the current max. Grabs FOR UPDATE so
-	# two concurrent saves can't collide on the same next-number.
-	last = frappe.db.sql(
-		"""
-		SELECT custom_outturn_number
-		FROM `tabSales Order`
-		WHERE custom_outturn_number LIKE %s
-		ORDER BY custom_outturn_number DESC
-		LIMIT 1
-		FOR UPDATE
-		""",
-		(prefix + "%",),
+	outturn.fill_harvest_date(doc)
+	doc.custom_outturn_number = outturn.next_number(
+		doc.get("custom_harvest_date") or doc.get("transaction_date") or nowdate(),
+		doc.get("transaction_date") or nowdate(),
 	)
-	next_num = 1
-	if last and last[0][0]:
-		try:
-			next_num = int(last[0][0][len(prefix):]) + 1
-		except (ValueError, IndexError):
-			pass
-	doc.custom_outturn_number = f"{prefix}{next_num:04d}"
 
 
 def sync_endebess_service_items(doc, method=None):
