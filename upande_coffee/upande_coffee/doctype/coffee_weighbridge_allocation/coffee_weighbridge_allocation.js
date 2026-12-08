@@ -39,6 +39,11 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 				toggle_rows(frm);
 				frm.refresh();
 				if (r.message.allocation_handler === "Coffee Cherry Intake" && !(frm.doc.rows || []).length) choose_pickups(frm);
+				// dry mill / outgrower trips: one row with the weighed kg and the bags the weighbridge operator counted
+				if (WB_INTAKE.includes(r.message.allocation_handler) && !(frm.doc.rows || []).length) {
+					frm.add_child("rows", { qty_kg: t.net_kg, bags: t.bags || 0 });
+					frm.refresh_field("rows");
+				}
 			});
 		});
 	},
@@ -52,6 +57,7 @@ function toggle_rows(frm) {
 	grid.update_docfield_property("buckets", "hidden", h !== "Coffee Cherry Intake");
 	grid.update_docfield_property("coffee_type", "hidden", h !== "Coffee Drying Removal");
 	grid.update_docfield_property("parchment_type", "hidden", !WB_INTAKE.includes(h));
+	grid.update_docfield_property("bags", "hidden", !WB_INTAKE.includes(h));
 	grid.update_docfield_property("warehouse", "hidden", !(h === "Coffee Drying Removal" || h === "Coffee Internal Intake"));
 	frm.refresh_field("rows");
 }
