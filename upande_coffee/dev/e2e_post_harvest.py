@@ -358,7 +358,52 @@ def t6_outturn():
 	frappe.db.set_single_value("Coffee Settings", "outturn_lot_resets", "Every season")
 
 
-STEPS = [t1_routes, t2_bins, t3_moisture, t4_anaerobic, t5_trips, t6_outturn]
+# ── Task 7: read API ────────────────────────────────────────────────────────
+def t7_api():
+	from upande_coffee.api import post_harvest as api
+
+	print("7. read API")
+	o = api.options()
+	ok("options: Anaerobic grade with its route", any(g["grade"] == "Anaerobic" and g["route"] == "Anaerobic" for g in o["grades"]))
+	ok("options: bag tare", o["bag_tare_kg"] == 0.6)
+	ov = api.overview(30)
+	for k in ("pipeline", "lots", "tables", "bins", "bookings", "milled", "containers"):
+		ok(f"overview has {k}", k in ov)
+	today_row = next((r for r in ov["lots"] if r["lot_date"] == str(DAY)), None)
+	ok("today's harvest day is listed with its anaerobic debes", bool(today_row) and today_row["anaerobic_debes"] == 15)
+	b = {x["warehouse"]: x for x in api.bins()}
+	ok("the anaerobic bin holds its 30 kg", flt(b["BIN E2E ANA - KL"]["kg"]) == 30)
+	bk = api.bookings()
+	mine = [x for x in bk if x.trips]
+	ok("bookings show trips, net and outturn %", any(x.net_kg and "outturn_pct" in x for x in mine))
+	one = api.booking(mine[0].name)
+	ok("booking detail has its weighbridge trips", len(one["receipts"]) >= 1 and "rows" in one["receipts"][0])
+	ws = api.workspace_summary()
+	ok("workspace summary counts", ws["counts"]["Moisture Reading"] >= 0 and "next_outturn" in ws)
+	tr = api.stock_trace(30)
+	ok("stock trace", tr["received_kg"] >= 1000)
+	hd = api.harvest_day(f"CHERRY-{DAY}")
+	ok("harvest day detail lists its assignments", len(hd["assignments"]) >= 2)
+
+	user = "ph.clerk@example.com"
+	if not frappe.db.exists("User", user):
+		frappe.get_doc({"doctype": "User", "email": user, "first_name": "PH Clerk", "send_welcome_email": 0,
+			"roles": [{"role": "Coffee Clerk"}]}).insert(ignore_permissions=True)
+	frappe.set_user(user)
+	try:
+		ok("a Coffee Clerk can read the overview", "pipeline" in api.overview(7))
+	finally:
+		frappe.set_user("Administrator")
+	frappe.set_user("Guest")
+	try:
+		expect_error("Guest is refused", lambda: api.overview(7), "coffee role")
+	except frappe.PermissionError:
+		ok("Guest is refused", True)
+	finally:
+		frappe.set_user("Administrator")
+
+
+STEPS = [t1_routes, t2_bins, t3_moisture, t4_anaerobic, t5_trips, t6_outturn, t7_api]
 
 
 def run(keep=0, only=None):
