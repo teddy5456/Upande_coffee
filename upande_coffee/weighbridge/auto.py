@@ -49,15 +49,22 @@ def _allocate(ticket_name):
 	save_point = f"wb_auto_{frappe.generate_hash(length=10)}"
 	messages = len(frappe.local.message_log or [])
 	frappe.db.savepoint(save_point)
+	links = _links(ticket)
 	try:
-		fields = build(ticket, _links(ticket))
+		fields = build(ticket, links)
 		if fields is None:
 			frappe.db.release_savepoint(save_point)
+			if links:  # the PC sent links, but not the one this step needs
+				_set_flag(ticket, _("links name no {0}").format(NEEDS[lt.allocation_handler]))
 			return
 		alloc = frappe.get_doc({"doctype": "Coffee Weighbridge Allocation", "ticket": ticket.name,
 			"posting_date": ticket.posting_date, "auto_allocated": 1, **fields})
-		alloc.insert()
-		alloc.submit()
+		frappe.flags.weighbridge_auto = True  # lets auto_allocated stand (the allocation resets it otherwise)
+		try:
+			alloc.insert()
+			alloc.submit()
+		finally:
+			frappe.flags.weighbridge_auto = False
 	except Exception as e:
 		frappe.db.rollback(save_point=save_point)
 		if frappe.local.message_log:
@@ -70,11 +77,23 @@ def _allocate(ticket_name):
 def _flag(ticket, exc):
 	"""Called inside the except block (log_error reads the live traceback)."""
 	message = " ".join(strip_html(str(exc)).split()) or exc.__class__.__name__
+	if _set_flag(ticket, message, action="AUTO_FAILED"):
+		frappe.log_error(title=f"Weighbridge auto-allocation failed for {ticket.name}",
+			reference_doctype="Weighbridge Ticket", reference_name=ticket.name)
+
+
+def _set_flag(ticket, message, action="AUTO_SKIPPED"):
+	"""Put a "To check:" note on a ticket still waiting for the office. A ticket
+	someone allocated (or voided) meanwhile is left alone: the locking read sees
+	the latest committed row, not this transaction's older snapshot."""
+	now = frappe.db.get_value("Weighbridge Ticket", ticket.name, ["status", "allocation_status"], as_dict=True,
+		for_update=True)
+	if not now or now.status != "Valid" or now.allocation_status != "To Allocate":
+		return False
 	frappe.db.set_value("Weighbridge Ticket", ticket.name, "allocation_flag", FLAG_PREFIX + message[:120],
 		update_modified=False)
-	_erp_event(ticket, "AUTO_FAILED", message)
-	frappe.log_error(title=f"Weighbridge auto-allocation failed for {ticket.name}",
-		reference_doctype="Weighbridge Ticket", reference_name=ticket.name)
+	_erp_event(ticket, action, message)
+	return True
 
 
 def _links(ticket):
@@ -135,6 +154,13 @@ def _bin_pair(ticket, links):
 	return {"to_warehouse": target, "rows": [{"parchment_type": _bin_item(source), "warehouse": source}]}
 
 
+# What each builder needs from the links, for the "To check:" note when it is missing.
+NEEDS = {
+	"Coffee Cherry Intake": "records",
+	"Coffee Internal Intake": "location",
+	"Coffee Outgrower Intake": "booking",
+	"Coffee Bin Transfer": "location and to_location",
+}
 BUILDERS = {
 	"Coffee Cherry Intake": _cherry,
 	"Coffee Internal Intake": _internal,

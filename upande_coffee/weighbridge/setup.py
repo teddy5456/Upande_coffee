@@ -52,7 +52,12 @@ SETTINGS = "Sensor Settings"
 
 def ensure_load_types():
 	"""Seed the Coffee crop and the coffee load types into Sensor Settings →
-	Weights & Scales once. Users may rename, edit or deactivate them afterwards."""
+	Weights & Scales once. Users may rename, edit, deactivate or delete them afterwards.
+
+	Coffee Settings `load_types_seeded` marks that it has run: the first seed, and
+	the one-time fill of link kind / label / flow on a site seeded before those
+	existed, happen only while it is off. After that a value the site blanks, or
+	the load types it deletes, stay that way (Bin → bin has its own marker)."""
 	if not frappe.db.exists("DocType", "Weighing Load Type"):
 		return
 	settings = frappe.get_doc(SETTINGS)
@@ -66,6 +71,7 @@ def ensure_load_types():
 		})
 
 	bin_to_bin_seeded = frappe.db.get_single_value("Coffee Settings", "bin_to_bin_seeded", cache=False)
+	seeded = frappe.db.get_single_value("Coffee Settings", "load_types_seeded", cache=False)
 	coffee_rows = [r for r in settings.load_types if (r.allocation_handler or "").startswith("Coffee ")]
 	if coffee_rows:
 		# Seeded before: a renamed or removed Coffee crop is the site's choice, not re-added.
@@ -83,6 +89,8 @@ def ensure_load_types():
 				if (r.color or "").upper() in OLD_COLOURS:
 					r.color = colour
 					changed = True
+				if seeded:
+					continue  # filled once already: a blank now is the site's choice
 				# A link kind or label already chosen (or deliberately blank on a row we did not seed) stays.
 				if kind and not r.link_kind and r.allocation_handler == handler:
 					r.link_kind = kind
@@ -93,7 +101,7 @@ def ensure_load_types():
 				if LINK_FLOWS.get(name) and not r.link_flow and r.allocation_handler == handler:
 					r.link_flow = LINK_FLOWS[name]
 					changed = True
-	else:
+	elif not seeded:
 		if not any((r.crop or "").casefold() == CROP.casefold() for r in settings.crops):
 			settings.append("crops", {"crop": CROP, "active": 1, "units": "\n".join(CROP_UNITS)})
 			for field, label in CROP_FIELDS:
@@ -110,6 +118,8 @@ def ensure_load_types():
 		settings.save()
 	if not bin_to_bin_seeded:
 		frappe.db.set_single_value("Coffee Settings", "bin_to_bin_seeded", 1)
+	if not seeded:
+		frappe.db.set_single_value("Coffee Settings", "load_types_seeded", 1)
 
 
 def ensure_custom_fields():
@@ -180,13 +190,20 @@ def ensure_print_defaults():
 			"file_name": DEFAULT_LOGO, "is_private": 0}, "file_url")
 		if not url:
 			path = frappe.get_app_path("upande_coffee", "public", "images", DEFAULT_LOGO)
-			with open(path, "rb") as fh:
-				content = fh.read()
-			f = frappe.get_doc({"doctype": "File", "file_name": DEFAULT_LOGO, "content": content, "is_private": 0,
-				"attached_to_doctype": SETTINGS, "attached_to_name": SETTINGS})
-			f.insert(ignore_permissions=True)
-			url = f.file_url
-		frappe.db.set_single_value(SETTINGS, "print_logo", url)
+			try:
+				with open(path, "rb") as fh:
+					content = fh.read()
+			except OSError:
+				# no image shipped: no logo, but the company name below is still seeded
+				frappe.log_error(title=f"upande_coffee: default ticket logo {DEFAULT_LOGO} not found")
+				content = None
+			if content:
+				f = frappe.get_doc({"doctype": "File", "file_name": DEFAULT_LOGO, "content": content, "is_private": 0,
+					"attached_to_doctype": SETTINGS, "attached_to_name": SETTINGS})
+				f.insert(ignore_permissions=True)
+				url = f.file_url
+		if url:
+			frappe.db.set_single_value(SETTINGS, "print_logo", url)
 	if meta.has_field("print_company_name") and not frappe.db.get_single_value(SETTINGS, "print_company_name", cache=False):
 		frappe.db.set_single_value(SETTINGS, "print_company_name", DEFAULT_COMPANY)
 	frappe.clear_document_cache(SETTINGS, SETTINGS)

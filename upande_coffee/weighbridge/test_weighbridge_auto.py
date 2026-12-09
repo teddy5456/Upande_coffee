@@ -201,3 +201,43 @@ class IntegrationTestWeighbridgeAuto(IntegrationTestCase):
 		self.assert_auto(d2)
 		self.assertEqual(d1.sales_order, d2.sales_order)
 		self.assertEqual(frappe.db.count("Sales Order", {"custom_estate_week": week_key(today()), "docstatus": 1}), 1)
+
+	# --- final fix wave
+	def test_links_without_the_handlers_key_are_flagged(self):
+		# I7c: the PC sent links, but not the one this load type needs: say so, do not skip silently.
+		t = push_one(CHERRY, 6000, 5000, {"location": "BIN 1 - KL"})
+		tk = ticket(t)
+		self.assertIsNone(allocation_for(t))
+		self.assertEqual((tk.allocation_status, tk.allocation_flag), ("To Allocate", "To check: links name no records"))
+		t2 = push_one(BIN_TO_BIN, 3000, 2200, {"location": "BIN 6 - KL"})
+		self.assertEqual(ticket(t2).allocation_flag, "To check: links name no location and to_location")
+
+	def test_flag_skipped_when_ticket_already_allocated(self):
+		# I7b: a lost race (another allocator took the ticket) must not flag an allocated ticket.
+		from upande_coffee.weighbridge import auto
+
+		t = push_one(TABLES, 3200, 2500, {"location": "BIN 1 - KL"})  # left for the office
+		frappe.db.set_value("Weighbridge Ticket", t, "allocation_status", "Allocated")
+		try:
+			raise frappe.ValidationError("lost the race")
+		except Exception as e:
+			auto._flag(frappe.get_doc("Weighbridge Ticket", t), e)
+		self.assertIsNone(ticket(t).allocation_flag)
+		frappe.db.set_value("Weighbridge Ticket", t, "allocation_status", "To Allocate")
+		try:
+			raise frappe.ValidationError("bin too small")
+		except Exception as e:
+			auto._flag(frappe.get_doc("Weighbridge Ticket", t), e)
+		self.assertEqual(ticket(t).allocation_flag, "To check: bin too small")
+
+	def test_flag_cleared_when_office_allocates(self):
+		# I7a end to end: a flagged auto failure, then the office allocates by hand.
+		from upande_coffee.weighbridge.test_weighbridge_allocation import alloc
+
+		a = make_pickup(10)
+		push_one(CHERRY, 6000, 5000, {"records": [a.name]})
+		t2 = push_one(CHERRY, 5500, 5000, {"records": [a.name]})  # a is already weighed: flagged
+		self.assertTrue(ticket(t2).allocation_flag.startswith("To check: "))
+		c = make_pickup(5)
+		alloc(t2, [{"harvest_pickup": c.name, "pickup_row": c.block_pickups[0].name, "qty_kg": 500}]).submit()
+		self.assertEqual((ticket(t2).allocation_status, ticket(t2).allocation_flag), ("Allocated", None))

@@ -358,6 +358,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 			if r.load_type == "Bins → dry mill":
 				r.link_flow = ""
 		settings.save(ignore_permissions=True)
+		frappe.db.set_single_value("Coffee Settings", "load_types_seeded", 0)  # as on the first migrate
 		ensure_load_types()
 		rows = {r.load_type: r for r in frappe.get_doc("Sensor Settings").load_types}
 		self.assertEqual(rows["Bins → dry mill"].link_flow, "Out")
@@ -370,6 +371,72 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		ensure_load_types()
 		rows = {r.load_type: r for r in frappe.get_doc("Sensor Settings").load_types}
 		self.assertEqual(rows["Bins → dry mill"].link_flow, "In")
+
+	def test_blanked_link_values_stay_blank_after_migrate(self):
+		# I6: link kind / label / flow are filled once; a value the site blanks later stays blank.
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		ensure_load_types()
+		self.assertEqual(frappe.db.get_single_value("Coffee Settings", "load_types_seeded", cache=False), 1)
+		settings = frappe.get_doc("Sensor Settings")
+		for r in settings.load_types:
+			if r.load_type == INTERNAL:
+				r.link_kind, r.link_label, r.link_flow = "", "", ""
+		settings.save(ignore_permissions=True)
+		ensure_load_types()
+		row = next(r for r in frappe.get_doc("Sensor Settings").load_types if r.load_type == INTERNAL)
+		self.assertEqual((row.link_kind or "", row.link_label or "", row.link_flow or ""), ("", "", ""))
+
+	def test_seeded_site_marked_without_changes(self):
+		# A site that already has the values (bench; live after its first migrate) only gets the marker.
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		ensure_load_types()
+		before = [(r.load_type, r.link_kind, r.link_label, r.link_flow, r.color)
+			for r in frappe.get_doc("Sensor Settings").load_types]
+		frappe.db.set_single_value("Coffee Settings", "load_types_seeded", 0)
+		ensure_load_types()
+		after = [(r.load_type, r.link_kind, r.link_label, r.link_flow, r.color)
+			for r in frappe.get_doc("Sensor Settings").load_types]
+		self.assertEqual(after, before)
+		self.assertEqual(frappe.db.get_single_value("Coffee Settings", "load_types_seeded", cache=False), 1)
+
+	def test_deleted_coffee_load_types_not_seeded_again(self):
+		# T2: a site that deletes every coffee load type after the first seed does not get them back.
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		ensure_load_types()
+		settings = frappe.get_doc("Sensor Settings")
+		settings.load_types = [r for r in settings.load_types if not (r.allocation_handler or "").startswith("Coffee ")]
+		settings.save(ignore_permissions=True)
+		ensure_load_types()
+		self.assertFalse([r for r in frappe.get_doc("Sensor Settings").load_types
+			if (r.allocation_handler or "").startswith("Coffee ")])
+
+	def test_auto_allocated_cannot_be_set_from_outside(self):
+		# M10: only the auto path may mark an allocation auto (it posts the intake at once).
+		so = self.estate_order()
+		t = push_ticket(INTERNAL, 9000, 4000)
+		d = alloc(t, [{"parchment_type": P1, "qty_kg": 5000, "warehouse": "BIN 1 - KL"}],
+			sales_order=so.name, auto_allocated=1)
+		self.assertEqual(d.auto_allocated, 0)
+		d.auto_allocated = 1
+		d.save()
+		self.assertEqual(frappe.db.get_value(d.doctype, d.name, "auto_allocated"), 0)
+		d.reload()
+		d.submit()
+		self.assertEqual(frappe.db.get_value("Coffee Intake", d.coffee_intake, "docstatus"), 0)
+
+	def test_office_allocation_clears_to_check_flag(self):
+		# I7a: the office allocating a flagged ticket by hand clears the "To check:" note; other flags stay.
+		t, a, b = self.cherry_pair()
+		frappe.db.set_value("Weighbridge Ticket", t, "allocation_flag", "To check: pickup already weighed")
+		alloc(t, self.cherry_rows(a, b)).submit()
+		self.assertIsNone(frappe.db.get_value("Weighbridge Ticket", t, "allocation_flag"))
+		t2, c, e = self.cherry_pair()
+		frappe.db.set_value("Weighbridge Ticket", t2, "allocation_flag", "Checked by supervisor")
+		alloc(t2, self.cherry_rows(c, e)).submit()
+		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t2, "allocation_flag"), "Checked by supervisor")
 
 	def test_site_link_kind_kept(self):
 		from upande_coffee.weighbridge.setup import ensure_load_types
@@ -435,9 +502,13 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		before = bin_qty(P1, "BIN 1 - KL")
 		so = self.estate_order()
 		t = push_ticket(INTERNAL, 9000, 4000)  # net 5000
-		d = alloc(t, [{"parchment_type": P1, "qty_kg": 5000, "warehouse": "BIN 1 - KL"}],
-			sales_order=so.name, auto_allocated=1)
-		d.submit()
+		frappe.flags.weighbridge_auto = True  # as the auto path does
+		try:
+			d = alloc(t, [{"parchment_type": P1, "qty_kg": 5000, "warehouse": "BIN 1 - KL"}],
+				sales_order=so.name, auto_allocated=1)
+			d.submit()
+		finally:
+			frappe.flags.weighbridge_auto = False
 		intake = frappe.get_doc("Coffee Intake", d.coffee_intake)
 		self.assertEqual(intake.docstatus, 1)
 		self.assertTrue(intake.intake_stock_entry)
@@ -460,7 +531,8 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 	def test_drying_removal_submits_da_when_all_types_off(self):
 		da = make_da(["P1"])
 		t = push_ticket("Tables → storage bins", 3200, 2500)  # net 700
-		alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name).submit()
+		alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name,
+			last_load=1).submit()
 		da.reload()
 		self.assertEqual((da.docstatus, da.drying_status, da.completed_drying), (1, "Completed", 1))
 		self.assertTrue(da.linked_repack_entry)
@@ -470,7 +542,8 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		da = make_da(["P1"])
 		before = bin_qty(P1, "BIN 1 - KL")
 		t = push_ticket("Tables → storage bins", 3200, 2500)
-		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name)
+		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name,
+			last_load=1)
 		d.submit()
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before + 700)
 		frappe.db.savepoint("t5_da")
@@ -500,25 +573,55 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		frappe.db.delete("Coffee Bin Setting", {"parent": "Coffee Settings"})  # bin type check off
 		da = make_da(["P4", "Honey"])
 		t = push_ticket("Tables → storage bins", 3200, 2500)
-		alloc(t, [{"coffee_type": "P4", "qty_kg": 700, "warehouse": "BIN 3 - KL"}], drying_assignment=da.name).submit()
+		alloc(t, [{"coffee_type": "P4", "qty_kg": 700, "warehouse": "BIN 3 - KL"}], drying_assignment=da.name,
+			last_load=1).submit()
 		da.reload()
 		self.assertEqual(da.docstatus, 0)
 		t2 = push_ticket("Tables → storage bins", 3000, 2600)
-		alloc(t2, [{"coffee_type": "Honey", "qty_kg": 400, "warehouse": "BIN 3 - KL"}], drying_assignment=da.name).submit()
+		alloc(t2, [{"coffee_type": "Honey", "qty_kg": 400, "warehouse": "BIN 3 - KL"}], drying_assignment=da.name,
+			last_load=1).submit()
 		da.reload()
 		self.assertEqual(da.docstatus, 1)
 
 	def test_drying_removal_leaves_da_open_while_a_type_is_on_the_tables(self):
 		da = make_da(["P1", "P2"])
 		t = push_ticket("Tables → storage bins", 3200, 2500)
-		alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name).submit()
+		# ticked as the last load, but P2 is still on the tables: the assignment stays open
+		alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name,
+			last_load=1).submit()
 		da.reload()
 		self.assertEqual(da.docstatus, 0)
 		self.assertEqual([r.coffee_type for r in da.type_removals], ["P1"])
 		t2 = push_ticket("Tables → storage bins", 3000, 2600)  # net 400
-		alloc(t2, [{"coffee_type": "P2", "qty_kg": 400, "warehouse": "BIN 2 - KL"}], drying_assignment=da.name).submit()
+		alloc(t2, [{"coffee_type": "P2", "qty_kg": 400, "warehouse": "BIN 2 - KL"}], drying_assignment=da.name,
+			last_load=1).submit()
 		da.reload()
 		self.assertEqual(da.docstatus, 1)
+
+	def test_type_needing_two_trips_waits_for_last_load(self):
+		# C1: one type can need several trips; the assignment closes only on the trip ticked "Last load".
+		da = make_da(["P1"])
+		t1 = push_ticket("Tables → storage bins", 3000, 2600)  # net 400
+		alloc(t1, [{"coffee_type": "P1", "qty_kg": 400, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name).submit()
+		da.reload()
+		self.assertEqual(da.docstatus, 0)  # every type has a removal, but this was not the last load
+		t2 = push_ticket("Tables → storage bins", 2900, 2600)  # net 300
+		d2 = alloc(t2, [{"coffee_type": "P1", "qty_kg": 300, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name,
+			last_load=1)
+		d2.submit()
+		da.reload()
+		self.assertEqual((da.docstatus, da.drying_status, da.completed_drying), (1, "Completed", 1))
+		self.assertEqual(sorted(r.final_weight_kg for r in da.type_removals), [300, 400])
+		self.assertEqual(frappe.db.get_value("Stock Entry", da.linked_repack_entry, "docstatus"), 1)
+
+	def test_last_load_unticked_leaves_da_open(self):
+		da = make_da(["P1"])
+		t = push_ticket("Tables → storage bins", 3200, 2500)
+		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name)
+		self.assertEqual(d.last_load, 0)
+		d.submit()
+		da.reload()
+		self.assertEqual((da.docstatus, len(da.type_removals)), (0, 1))
 
 	def test_bin_transfer_moves_stock_and_cancel_reverses(self):
 		receive_into_bin(P1, "BIN 6 - KL", 1000)
@@ -570,6 +673,20 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		drop()
 		ensure_load_types()
 		self.assertNotIn(BIN_TO_BIN, [r.load_type for r in frappe.get_doc("Sensor Settings").load_types])
+
+	def test_print_defaults_missing_logo_still_seeds_company(self):
+		# T12: a missing app image must not stop the company name being seeded.
+		from unittest.mock import patch
+
+		from upande_coffee.weighbridge import setup
+
+		frappe.db.set_single_value("Sensor Settings", {"print_logo": "", "print_company_name": ""})
+		frappe.db.delete("File", {"attached_to_doctype": "Sensor Settings", "file_name": setup.DEFAULT_LOGO})
+		with patch.object(frappe, "get_app_path", return_value="/nonexistent/endebess_coffee_logo.png"):
+			setup.ensure_print_defaults()
+		self.assertFalse(frappe.db.get_single_value("Sensor Settings", "print_logo", cache=False))
+		self.assertEqual(frappe.db.get_single_value("Sensor Settings", "print_company_name", cache=False),
+			"Endebess Coffee")
 
 	def test_print_defaults_seed_logo_once(self):
 		from upande_coffee.weighbridge import setup

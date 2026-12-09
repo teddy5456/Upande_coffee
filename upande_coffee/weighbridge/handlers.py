@@ -204,14 +204,19 @@ class DryingRemoval:
 			da.append("type_removals", {"coffee_type": row.coffee_type, "final_weight_kg": flt(row.qty_kg, 3),
 				"target_bin": row.warehouse, "weighbridge_ticket": alloc.ticket})
 		da.flags.ignore_permissions = True
-		if DryingRemoval._all_off(da):
-			# Every type that went on the tables has come off: the assignment is
-			# done. Its own submit checks still run and post tables → bins.
+		# A type can need several trips, so the office ticks "Last load" on the final
+		# one. Only then, and only once every type that went on the tables has come
+		# off, is the assignment done; its own submit checks still run and post
+		# tables → bins. Unticked, it stays open (closed by hand, as before).
+		if cint(alloc.get("last_load")) and DryingRemoval._all_off(da):
 			da.drying_status = "Completed"
 			da.completed_drying = 1
 			da.submit()
 		else:
 			da.save()
+			if cint(alloc.get("last_load")):
+				frappe.msgprint(_("{0} stays open: not every coffee type on its tables has been taken off yet.").format(
+					da.name), indicator="orange", alert=True)
 
 	@staticmethod
 	def _all_off(da):

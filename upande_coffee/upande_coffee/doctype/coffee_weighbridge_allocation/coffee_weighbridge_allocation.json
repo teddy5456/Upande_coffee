@@ -18,6 +18,7 @@
   "section_3",
   "sales_order",
   "drying_assignment",
+  "last_load",
   "delivery_note",
   "column_4",
   "coffee_intake",
@@ -122,6 +123,14 @@
    "mandatory_depends_on": "eval:doc.handler=='Coffee Drying Removal'"
   },
   {
+   "default": "0",
+   "depends_on": "eval:doc.handler=='Coffee Drying Removal'",
+   "description": "Tick on the final trip from this drying assignment. When every coffee type has been taken off, the drying assignment closes itself.",
+   "fieldname": "last_load",
+   "fieldtype": "Check",
+   "label": "Last load off these tables"
+  },
+  {
    "fieldname": "delivery_note",
    "fieldtype": "Link",
    "label": "Delivery Note",
@@ -195,7 +204,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-09 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Weighbridge Allocation",

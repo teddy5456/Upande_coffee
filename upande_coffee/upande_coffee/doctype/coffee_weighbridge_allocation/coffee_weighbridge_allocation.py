@@ -6,14 +6,26 @@ coffee stage. The handler is chosen by the ticket's load type."""
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import cint, flt
 
 from upande_coffee.weighbridge.handlers import HANDLERS, ROW_TOTAL_HANDLERS
 from upande_sensors.api import weighing_config
 
 
+# Set only by upande_coffee.weighbridge.auto around its insert/submit.
+AUTO_FLAG = "weighbridge_auto"
+TO_CHECK = "To check:"
+
+
 class CoffeeWeighbridgeAllocation(Document):
+	def before_insert(self):
+		# auto_allocated posts the intake at once: only the auto path may set it.
+		if not frappe.flags.get(AUTO_FLAG):
+			self.auto_allocated = 0
+
 	def validate(self):
+		if not frappe.flags.get(AUTO_FLAG) and not self.is_new():
+			self.auto_allocated = cint(frappe.db.get_value(self.doctype, self.name, "auto_allocated"))
 		ticket = self._ticket()
 		self.load_type, self.net_kg, self.vehicle = ticket.load_type, flt(ticket.net_kg, 3), ticket.vehicle
 		self.party = ticket.party or ticket.party_name
@@ -64,6 +76,10 @@ class CoffeeWeighbridgeAllocation(Document):
 			frappe.throw(_("Ticket {0} is already allocated in {1}.").format(self.ticket, other))
 		HANDLERS[self.handler].on_submit(self)
 		set_allocated(self.ticket, self.doctype, self.name, self.allocated_kg)
+		# the "To check:" note was for the office; allocated now, it has done its job
+		flag = frappe.db.get_value("Weighbridge Ticket", self.ticket, "allocation_flag")
+		if (flag or "").startswith(TO_CHECK):
+			frappe.db.set_value("Weighbridge Ticket", self.ticket, "allocation_flag", None, update_modified=False)
 
 	def on_cancel(self):
 		from upande_sensors.api.weighbridge import release_allocation

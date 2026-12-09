@@ -44,6 +44,7 @@
   "weighbridge_intro",
   "weighbridge_loaded",
   "bin_to_bin_seeded",
+  "load_types_seeded",
   "weighbridge_section",
   "weighbridge_tolerance_kg",
   "dispatch_tolerance_pct",
@@ -377,6 +378,15 @@
    "no_copy": 1
   },
   {
+   "fieldname": "load_types_seeded",
+   "fieldtype": "Check",
+   "label": "Coffee load types seeded",
+   "description": "Set once migrate has seeded the coffee load types and filled their link kind, label and location flow. After that a value the site blanks or a load type it deletes stays that way.",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "scales_section",
    "fieldtype": "Section Break",
    "label": "Scales",
@@ -600,7 +610,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 16:00:00",
+ "modified": "2026-12-09 18:00:00",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Settings",
