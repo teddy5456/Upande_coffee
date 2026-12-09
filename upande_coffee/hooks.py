@@ -71,6 +71,9 @@ weighbridge_allocation_handlers = {
 	"Coffee Dispatch": "upande_coffee.weighbridge.handlers",
 }
 
+# Lists the weighbridge PC caches for trip links (open pickups, bins, bookings).
+weighbridge_pull_extras = ["upande_coffee.weighbridge.extras.pull_extras"]
+
 # DocType JS shipped from the app (no site Client Scripts).
 # sales_order.js is loaded on every SO but every handler bails immediately
 # when business_unit doesn't contain "endebess" — no side effects for other
