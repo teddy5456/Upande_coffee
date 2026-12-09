@@ -44,10 +44,27 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 					frm.add_child("rows", { qty_kg: t.net_kg, bags: t.bags || 0 });
 					frm.refresh_field("rows");
 				}
+				// tables → bins: the bin the PC operator picked, with the weighed kg (coffee type is the office's)
+				const links = parse_links(t.links);
+				if (r.message.allocation_handler === "Coffee Drying Removal" && links.location && !(frm.doc.rows || []).length) {
+					frm.add_child("rows", { warehouse: links.location, qty_kg: t.net_kg });
+					frm.refresh_field("rows");
+				}
 			});
 		});
 	},
 });
+
+function parse_links(value) {
+	if (!value) return {};
+	if (typeof value === "object") return value;
+	try {
+		const parsed = JSON.parse(value);
+		return parsed && typeof parsed === "object" ? parsed : {};
+	} catch (e) {
+		return {};
+	}
+}
 
 function toggle_rows(frm) {
 	const h = frm.doc.handler;

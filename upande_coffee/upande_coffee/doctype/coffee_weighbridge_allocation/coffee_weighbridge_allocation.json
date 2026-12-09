@@ -18,10 +18,14 @@
   "section_3",
   "sales_order",
   "drying_assignment",
+  "last_load",
   "delivery_note",
   "column_4",
   "coffee_intake",
   "difference_reason",
+  "to_warehouse",
+  "stock_entry",
+  "auto_allocated",
   "section_5",
   "rows",
   "amended_from"
@@ -119,6 +123,14 @@
    "mandatory_depends_on": "eval:doc.handler=='Coffee Drying Removal'"
   },
   {
+   "default": "0",
+   "depends_on": "eval:doc.handler=='Coffee Drying Removal'",
+   "description": "Tick on the final trip from this drying assignment. When every coffee type has been taken off, the drying assignment closes itself.",
+   "fieldname": "last_load",
+   "fieldtype": "Check",
+   "label": "Last load off these tables"
+  },
+  {
    "fieldname": "delivery_note",
    "fieldtype": "Link",
    "label": "Delivery Note",
@@ -146,6 +158,29 @@
    "description": "Needed when the difference is over the tolerance in Coffee Settings."
   },
   {
+   "fieldname": "to_warehouse",
+   "fieldtype": "Link",
+   "label": "To Warehouse",
+   "options": "Warehouse",
+   "depends_on": "eval:doc.handler=='Coffee Bin Transfer'",
+   "description": "Bin → bin: the bin the parchment moves into."
+  },
+  {
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "label": "Stock Entry",
+   "options": "Stock Entry",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "auto_allocated",
+   "fieldtype": "Check",
+   "label": "Auto-allocated",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "section_5",
    "fieldtype": "Section Break",
    "label": "Rows",
@@ -169,7 +204,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-09 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Weighbridge Allocation",
