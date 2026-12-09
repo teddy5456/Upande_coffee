@@ -171,6 +171,7 @@ def get_overview(from_date=None, to_date=None, season=None):
 	received = _received(from_date, to_date)
 
 	return {
+		"payments": _paid_out(from_date, to_date),
 		"estimate": {
 			# Coffee Budget (top-down, by block) wins where one exists for this
 			# season; Coffee Season.target_cherry_kg is the fallback for a
@@ -208,6 +209,34 @@ def get_overview(from_date=None, to_date=None, season=None):
 		"dispatch": {"total_weight_kg": dispatch_kg, "shipments": shipments},
 		"invoices": {"total_billed": billed, "outstanding": outstanding},
 	}
+
+
+def _paid_out(from_date, to_date):
+	"""Money paid out to pickers in the range and the debes (buckets) it
+	covered: submitted Coffee Payments plus Coffee Backdated Payments, the
+	same set the Payments tab's "Paid Out" total counts."""
+	cond, params = ["docstatus = 1"], {}
+	if from_date:
+		cond.append("date >= %(f)s")
+		params["f"] = from_date
+	if to_date:
+		cond.append("date <= %(t)s")
+		params["t"] = to_date
+	where = " AND ".join(cond)
+	tables = ["Coffee Payment"]
+	if frappe.db.table_exists("Coffee Backdated Payment"):
+		tables.append("Coffee Backdated Payment")
+	paid = debes = count = 0
+	for t in tables:
+		r = frappe.db.sql(
+			f"""SELECT COALESCE(SUM(total_payment), 0) AS paid, COALESCE(SUM(total_buckets), 0) AS debes,
+				COUNT(*) AS cnt FROM `tab{t}` WHERE {where}""",
+			params, as_dict=True,
+		)[0]
+		paid += flt(r.paid)
+		debes += flt(r.debes)
+		count += int(r.cnt or 0)
+	return {"total_paid": paid, "debes": debes, "count": count}
 
 
 def _received(from_date, to_date):
