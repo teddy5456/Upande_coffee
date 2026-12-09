@@ -211,8 +211,11 @@ class DryingRemoval:
 
 	@staticmethod
 	def _all_off(da):
-		loaded = set(da.loaded_by_item())
-		removed = {parchment.item_for(r.coffee_type) for r in da.type_removals
+		# By parchment type, not stock item: two types can share one item (both
+		# on the Coffee Settings fallback), and one of them off is not both.
+		loaded = {parchment.parchment_type_for(r.coffee_type) for r in da.table_assignments
+			if r.coffee_type and flt(r.debes_quantity)}
+		removed = {parchment.parchment_type_for(r.coffee_type, throw=False) for r in da.type_removals
 			if r.coffee_type and flt(r.final_weight_kg) > 0}
 		return bool(loaded) and loaded <= removed
 
@@ -284,11 +287,15 @@ class _Intake:
 			return
 		intake = frappe.get_doc("Coffee Intake", name)
 		if intake.docstatus == 1:
-			# reverses its stock entry (and any gain/loss) before it goes
+			# Posted: cancel it (its stock entry and any gain/loss are reversed)
+			# and keep it, cancelled, as the record of what moved and back.
 			intake.flags.ignore_permissions = True
 			intake.cancel()
-		alloc.db_set("coffee_intake", None)
-		frappe.delete_doc("Coffee Intake", name, ignore_permissions=True, force=True)
+			return
+		if intake.docstatus == 0:
+			# the office's draft was never posted: it goes, as before
+			alloc.db_set("coffee_intake", None)
+			frappe.delete_doc("Coffee Intake", name, ignore_permissions=True, force=True)
 
 
 class InternalIntake(_Intake):

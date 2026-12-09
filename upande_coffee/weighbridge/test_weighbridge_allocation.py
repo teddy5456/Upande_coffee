@@ -423,7 +423,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before - 5000)
 		se = intake.intake_stock_entry
 		d.cancel()
-		self.assertFalse(frappe.db.exists("Coffee Intake", intake.name))
+		self.assertEqual(frappe.db.get_value("Coffee Intake", intake.name, "docstatus"), 2)  # kept, cancelled
 		self.assertEqual(frappe.db.get_value("Stock Entry", se, "docstatus"), 2)
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before)
 		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "To Allocate")
@@ -465,6 +465,27 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		d.cancel()  # the cancelled assignment is not edited; the ticket is free again
 		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "To Allocate")
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before)
+
+	def test_two_types_on_one_item_both_must_come_off(self):
+		from upande_coffee import parchment
+
+		# P4 and Honey have no items of their own: both fall back to the Coffee
+		# Settings parchment item. One of them off the tables is not both.
+		for name in ("P4", "Honey"):
+			if not frappe.db.exists("Parchment Type", name):
+				frappe.get_doc({"doctype": "Parchment Type", "parchment_type_name": name, "kg_per_debe": 10}).insert()
+		parchment.clear_cache()
+		self.assertEqual(parchment.item_for_type("P4"), parchment.item_for_type("Honey"))
+		frappe.db.delete("Coffee Bin Setting", {"parent": "Coffee Settings"})  # bin type check off
+		da = make_da(["P4", "Honey"])
+		t = push_ticket("Tables → storage bins", 3200, 2500)
+		alloc(t, [{"coffee_type": "P4", "qty_kg": 700, "warehouse": "BIN 3 - KL"}], drying_assignment=da.name).submit()
+		da.reload()
+		self.assertEqual(da.docstatus, 0)
+		t2 = push_ticket("Tables → storage bins", 3000, 2600)
+		alloc(t2, [{"coffee_type": "Honey", "qty_kg": 400, "warehouse": "BIN 3 - KL"}], drying_assignment=da.name).submit()
+		da.reload()
+		self.assertEqual(da.docstatus, 1)
 
 	def test_drying_removal_leaves_da_open_while_a_type_is_on_the_tables(self):
 		da = make_da(["P1", "P2"])
