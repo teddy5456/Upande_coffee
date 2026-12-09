@@ -4,14 +4,14 @@ app_publisher = "Upande"
 app_description = "Coffee farm operations: harvest, drying, outturn and payments"
 app_email = "teddy@upande.com"
 app_license = "mit"
-required_apps = ["erpnext", "upande_core"]
+required_apps = ["erpnext", "upande_core", "upande_sensors"]
 
 # Fixtures
 # --------
 fixtures = [
 	{
 		"doctype": "Parchment Type",
-		"filters": [["name", "in", ["P1", "P2", "P3", "PL", "Mbuni", "Naturals", "Estate Cured"]]],
+		"filters": [["name", "in", ["P1", "P2", "P3", "PL", "Mbuni", "Naturals", "Estate Cured", "Anaerobic"]]],
 	},
 	{
 		"doctype": "Workflow State",
@@ -19,7 +19,7 @@ fixtures = [
 	},
 	{
 		"doctype": "Workflow Action Master",
-		"filters": [["name", "in", ["Submit for Weighing", "Approve Weight", "Send Back", "Receive"]]],
+		"filters": [["name", "in", ["Submit for Weighing", "Approve Weight", "Send Back", "Receive", "Weigh", "Weigh by Ticket", "Unweigh"]]],
 	},
 	{
 		"doctype": "Workflow",
@@ -54,14 +54,29 @@ after_install = "upande_coffee.setup.after_install"
 after_migrate = [
 	"upande_coffee.custom_fields.create_coffee_custom_fields",
 	"upande_coffee.custom_fields.relax_foreign_mandatory_fields",
+	"upande_coffee.parchment.setup_parchment_types",
+	"upande_coffee.desk.ensure_desktop_icon",
+	"upande_coffee.weighbridge.setup.after_migrate",
+	"upande_coffee.post_harvest.bins.seed",
+	"upande_coffee.post_harvest.anaerobic.ensure_group",
 ]
+
+# Weights & Scales (upande_sensors): what a weighed coffee load is allocated to.
+# Labels appear in Sensor Settings → Weights & Scales → Load Types → Next Step.
+weighbridge_allocation_handlers = {
+	"Coffee Cherry Intake": "upande_coffee.weighbridge.handlers",
+	"Coffee Drying Removal": "upande_coffee.weighbridge.handlers",
+	"Coffee Internal Intake": "upande_coffee.weighbridge.handlers",
+	"Coffee Outgrower Intake": "upande_coffee.weighbridge.handlers",
+	"Coffee Dispatch": "upande_coffee.weighbridge.handlers",
+}
 
 # DocType JS shipped from the app (no site Client Scripts).
 # sales_order.js is loaded on every SO but every handler bails immediately
 # when business_unit doesn't contain "endebess" — no side effects for other
 # tenants. First action on refresh is to force-hide the Endebess tab so
 # non-Endebess users see zero UI change.
-app_include_js = "/assets/upande_coffee/js/coffee_selling.js?v=3"
+app_include_js = "/assets/upande_coffee/js/coffee_selling.js?v=4"
 doctype_js = {
 	"Delivery Note": "public/js/delivery_note.js",
 	"Sales Invoice": "public/js/sales_invoice.js",
@@ -72,6 +87,7 @@ doctype_js = {
 # ---------------
 doc_events = {
 	"Harvest Pickup": {
+		"validate": "upande_coffee.weighbridge.handlers.guard_pickup_moves",
 		"on_submit": "upande_coffee.upande_coffee.doctype.harvest_pickup.harvest_pickup.on_submit_create_stock_entry",
 		"on_cancel": "upande_coffee.upande_coffee.doctype.harvest_pickup.harvest_pickup.on_cancel_reverse_stock_entry",
 	},

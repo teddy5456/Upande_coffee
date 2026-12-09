@@ -18,6 +18,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, nowdate, nowtime
 
+from upande_coffee.post_harvest import trips
 from upande_coffee.stock import apply_coffee_defaults
 
 
@@ -38,6 +39,9 @@ class CoffeeIntake(Document):
 				"Customer", self.customer, "is_internal_customer"
 			) or 0
 
+		# a weighed trip (gross with bags) works out its own kg
+		trips.compute_rows(self)
+
 		# For internal, each row must carry a source warehouse.
 		if self.is_internal:
 			for row in self.items:
@@ -50,9 +54,13 @@ class CoffeeIntake(Document):
 
 	def on_submit(self):
 		self._post_stock_entry()
+		trips.post_gain_loss(self)
+		trips.refresh_order(self.sales_order)
 
 	def on_cancel(self):
+		trips.cancel_gain_loss(self)
 		self._cancel_stock_entry()
+		trips.refresh_order(self.sales_order)
 
 	# ── Stock Entry creation ────────────────────────────────────────────
 
@@ -86,7 +94,11 @@ class CoffeeIntake(Document):
 		se.company = self.company or frappe.db.get_value("Sales Order", self.sales_order, "company")
 		se.stock_entry_type = "Material Transfer" if self.is_internal else "Material Receipt"
 		se.posting_date = self.posting_date or nowdate()
-		se.posting_time = nowtime()
+		# kept on the intake's date (a backdated trip, e.g. from a weighbridge
+		# allocation, would otherwise move to today) and at the same time as
+		# its gain/loss entry
+		se.set_posting_time = 1
+		se.posting_time = trips.posting_time(self)
 		se.remarks = _(
 			"Coffee intake {0} (Sales Order {1}, outturn {2})."
 		).format(self.name, self.sales_order, self.outturn_number or "?")
@@ -137,6 +149,8 @@ class CoffeeIntake(Document):
 				se.append("items", item_row)
 
 		if not se.get("items"):
+			if trips.has_gain_loss(self):
+				return  # the bins gave nothing by the books; the gain posts it all
 			frappe.throw(_("No positive-qty rows on this Coffee Intake — nothing to post."))
 
 		apply_coffee_defaults(se)

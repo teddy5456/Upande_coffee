@@ -78,8 +78,56 @@
     "next_state": "Received",
     "allowed": "Coffee Receiver",
     "allow_self_approval": 1
+   },
+   {
+    "allow_self_approval": 1,
+    "state": "Draft",
+    "action": "Weigh by Ticket",
+    "next_state": "Weighed",
+    "allowed": "Coffee Harvest Manager",
+    "condition": "doc.weighbridge_ticket"
+   },
+   {
+    "allow_self_approval": 1,
+    "state": "Draft",
+    "action": "Weigh by Ticket",
+    "next_state": "Weighed",
+    "allowed": "Coffee Receiver",
+    "condition": "doc.weighbridge_ticket"
+   },
+   {
+    "allow_self_approval": 1,
+    "state": "Pending Weigh Approval",
+    "action": "Weigh by Ticket",
+    "next_state": "Weighed",
+    "allowed": "Coffee Harvest Manager",
+    "condition": "doc.weighbridge_ticket"
+   },
+   {
+    "allow_self_approval": 1,
+    "state": "Pending Weigh Approval",
+    "action": "Weigh by Ticket",
+    "next_state": "Weighed",
+    "allowed": "Coffee Receiver",
+    "condition": "doc.weighbridge_ticket"
+   },
+   {
+    "allow_self_approval": 1,
+    "state": "Weighed",
+    "action": "Unweigh",
+    "next_state": "Draft",
+    "allowed": "Coffee Harvest Manager",
+    "condition": "doc.weighbridge_ticket"
+   },
+   {
+    "allow_self_approval": 1,
+    "state": "Weighed",
+    "action": "Unweigh",
+    "next_state": "Draft",
+    "allowed": "Coffee Receiver",
+    "condition": "doc.weighbridge_ticket"
    }
   ],
-  "modified": "2026-07-16 12:00:00"
+  "modified": "2026-12-02 12:00:00"
  }
 ]

@@ -1,0 +1,331 @@
+# Copyright (c) 2026, Upande and contributors
+# For license information, please see license.txt
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from frappe.utils import now_datetime, today
+
+from upande_sensors.api import weighbridge as wb
+
+PREFIX = "TCW"
+BLOCK = "BLOCK BLK 1 - KL"
+CHERRY = "Cherry → wet mill"
+INTERNAL = "Bins → dry mill"
+DISPATCH = "Clean coffee out"
+P1 = "Coffee Parchment-P1"
+
+_seq = {"n": 0}
+
+
+def push_ticket(load_type, first, second, party_name=""):
+	_seq["n"] += 1
+	no = f"{PREFIX}-{frappe.generate_hash(length=4).upper()}{_seq['n']:02d}"
+	direction = "Incoming" if first > second else "Outgoing"
+	res = wb.push(PREFIX, [{"uid": f"{PREFIX}:ticket:{no}", "kind": "ticket", "data": {
+		"ticket_no": no, "load_type": load_type, "direction": direction,
+		"party_type": "Customer" if party_name else "", "party_name": party_name,
+		"vehicle": "KDA 123X", "driver": "D", "operator": "Jane",
+		"first_kg": first, "first_time": None, "first_frame": wb.make_frame_hex(first), "first_manual": 0,
+		"second_kg": second, "second_time": None, "second_frame": wb.make_frame_hex(second), "second_manual": 0,
+		"net_kg": abs(first - second), "created_at": now_datetime().strftime("%Y-%m-%dT%H:%M:%S"), "simulated": 0}}])
+	assert res["results"][0]["status"] == "created", res
+	return no
+
+
+def make_pickup(buckets):
+	if not frappe.db.exists("Harvester", "WB-TEST-PICKER"):
+		frappe.get_doc({"doctype": "Harvester", "harvester_id": "WB-TEST-PICKER",
+			"full_name": "WB Test Picker"}).insert(ignore_mandatory=True)
+	for _ in range(buckets):
+		frappe.get_doc({"doctype": "Harvest Log", "harvester_id": "WB-TEST-PICKER", "block": BLOCK,
+			"date": today()}).insert()
+	return frappe.get_doc({"doctype": "Harvest Pickup", "date": today(),
+		"block_pickups": [{"block": BLOCK, "bucket_count": buckets}]}).insert()
+
+
+def alloc(ticket, rows, **kw):
+	doc = frappe.get_doc({"doctype": "Coffee Weighbridge Allocation", "ticket": ticket, "rows": rows, **kw})
+	doc.insert()
+	return doc
+
+
+def ensure_customer(name, internal=0):
+	if not frappe.db.exists("Customer", name):
+		doc = {"doctype": "Customer", "customer_name": name, "customer_type": "Company"}
+		if internal:
+			doc.update(is_internal_customer=1, represents_company="Kaitet Ltd.", companies=[{"company": "Kaitet Ltd."}])
+		frappe.get_doc(doc).insert(ignore_mandatory=True)
+	return name
+
+
+class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
+	def setUp(self):
+		# Each test rolls back in tearDown, so fixtures are (re)made per test.
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		frappe.set_user("Administrator")
+		ensure_load_types()
+		settings = frappe.get_doc("Sensor Settings")
+		if not any(r.ticket_prefix == PREFIX for r in settings.scales):
+			settings.append("scales", {"ticket_prefix": PREFIX, "title": "Coffee Test Bridge", "crops": "Coffee",
+				"active": 1, "device_user": "Administrator"})
+			settings.save(ignore_permissions=True)
+
+	def tearDown(self):
+		frappe.db.rollback()
+		frappe.clear_cache(doctype="Harvest Pickup")  # a test may add Custom DocPerm rows, rolled back above
+		frappe.clear_document_cache("Sensor Settings", "Sensor Settings")
+
+	def cherry_pair(self):
+		a, b = make_pickup(10), make_pickup(30)
+		t = push_ticket(CHERRY, 6000, 5000)  # net 1000
+		return t, a, b
+
+	def cherry_rows(self, a, b, qa=250, qb=750):
+		return [{"harvest_pickup": a.name, "pickup_row": a.block_pickups[0].name, "qty_kg": qa},
+			{"harvest_pickup": b.name, "pickup_row": b.block_pickups[0].name, "qty_kg": qb}]
+
+	def test_split_proposal_by_bucket_share(self):
+		from upande_coffee.weighbridge.handlers import propose_cherry_split
+
+		t, a, b = self.cherry_pair()
+		rows = propose_cherry_split(t, [a.name, b.name])
+		self.assertEqual([r["qty_kg"] for r in rows], [250, 750])
+		self.assertEqual([r["buckets"] for r in rows], [10, 30])
+
+	def test_load_type_handler_comes_from_ticket(self):
+		t, a, b = self.cherry_pair()
+		d = alloc(t, self.cherry_rows(a, b))
+		self.assertEqual((d.handler, d.net_kg, d.allocated_kg, d.difference_kg), ("Coffee Cherry Intake", 1000, 1000, 0))
+
+	def test_cherry_submit_weighs_pickups(self):
+		t, a, b = self.cherry_pair()
+		d = alloc(t, self.cherry_rows(a, b))
+		d.submit()
+		a.reload()
+		b.reload()
+		self.assertEqual((a.workflow_state, a.total_weight_kg, a.weighbridge_ticket), ("Weighed", 250, t))
+		self.assertEqual((b.workflow_state, b.total_weight_kg), ("Weighed", 750))
+		tk = frappe.get_doc("Weighbridge Ticket", t)
+		self.assertEqual((tk.allocation_status, tk.allocated_kg, tk.allocation_name), ("Allocated", 1000, d.name))
+
+	def test_receive_uses_ticket_weight_without_bucket_scaling(self):
+		from upande_coffee.api.pickupapi import receive_pickup
+
+		t, a, b = self.cherry_pair()
+		alloc(t, self.cherry_rows(a, b)).submit()
+		res = receive_pickup(a.name, 8)  # 2 of 10 buckets "missing" — the bridge weighed what arrived
+		self.assertEqual(res["received_weight_kg"], 250)
+		self.assertEqual(frappe.db.get_value("Stock Entry Detail", {"parent": res["stock_entry"]}, "qty"), 250)
+
+	def test_cherry_cancel_returns_pickups_to_draft(self):
+		t, a, b = self.cherry_pair()
+		d = alloc(t, self.cherry_rows(a, b))
+		d.submit()
+		d.cancel()
+		a.reload()
+		self.assertEqual((a.workflow_state, a.total_weight_kg, a.weighbridge_ticket), ("Draft", 0, None))
+		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "To Allocate")
+
+	def test_tolerance_breach_refused(self):
+		t, a, b = self.cherry_pair()
+		with self.assertRaises(frappe.ValidationError):
+			alloc(t, self.cherry_rows(a, b, 250, 740))  # 990 of 1000, tolerance 5 kg
+
+	def test_second_allocation_for_ticket_refused(self):
+		t, a, b = self.cherry_pair()
+		alloc(t, self.cherry_rows(a, b))
+		c, e = make_pickup(10), make_pickup(30)
+		with self.assertRaises(frappe.ValidationError):
+			alloc(t, self.cherry_rows(c, e))
+
+	def test_internal_intake_creates_draft_coffee_intake(self):
+		cust = ensure_customer("WB Test Estate", internal=1)
+		so = frappe.get_doc({"doctype": "Sales Order", "customer": cust, "company": "Kaitet Ltd.",
+			"transaction_date": today(), "delivery_date": today(),
+			"items": [{"item_code": "Coffee Grade AA", "qty": 1, "rate": 1,
+				"warehouse": frappe.db.get_single_value("Coffee Settings", "milled_store_warehouse")}]})
+		so.flags.ignore_mandatory = True
+		so.custom_outturn_number = f"WBT{frappe.generate_hash(length=5)}"
+		so.insert()
+		t = push_ticket(INTERNAL, 9000, 4000)  # net 5000
+		d = alloc(t, [{"parchment_type": P1, "qty_kg": 5000, "warehouse": "BIN 1 - KL"}], sales_order=so.name)
+		d.submit()
+		intake = frappe.get_doc("Coffee Intake", d.coffee_intake)
+		self.assertEqual((intake.docstatus, intake.is_internal, intake.sales_order), (0, 1, so.name))
+		self.assertEqual((intake.items[0].parchment_type, intake.items[0].qty_kg, intake.items[0].source_warehouse),
+			(P1, 5000, "BIN 1 - KL"))
+		self.assertEqual(intake.weighbridge_ticket, t)
+		d.cancel()
+		self.assertFalse(frappe.db.exists("Coffee Intake", intake.name))
+
+	def test_dispatch_over_tolerance_needs_reason(self):
+		cust = ensure_customer("WB Test Buyer")
+		dn = frappe.get_doc({"doctype": "Delivery Note", "customer": cust, "company": "Kaitet Ltd.",
+			"posting_date": today(), "set_warehouse": frappe.db.get_single_value("Coffee Settings", "milled_store_warehouse"),
+			"items": [{"item_code": "Coffee Grade AA", "qty": 600, "rate": 1}]})
+		dn.flags.ignore_mandatory = True
+		dn.insert()
+		t = push_ticket(DISPATCH, 5000, 5640, party_name=cust)  # net 640 vs DN 600 = 6.7 %
+		with self.assertRaises(frappe.ValidationError):
+			alloc(t, [], delivery_note=dn.name)
+		d = alloc(t, [], delivery_note=dn.name, difference_reason="Pallets on the truck")
+		self.assertEqual((d.allocated_kg, d.difference_kg), (600, 40))
+		d.submit()
+		self.assertEqual(frappe.db.get_value("Delivery Note", dn.name, "weighbridge_ticket"), t)
+		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "Allocated")
+
+	def test_dashboard_queue_and_totals(self):
+		from upande_coffee.weighbridge.dashboard import get_dashboard
+
+		t = push_ticket(CHERRY, 6000, 5000)
+		data = get_dashboard()
+		self.assertIn(t, [q["ticket_no"] for q in data["queue"]])
+		cherry = next(r for r in data["by_load_type"] if r["load_type"] == CHERRY)
+		self.assertGreaterEqual(cherry["today_kg"], 1000)
+		self.assertIn("stages", data)
+		self.assertIn("bridges", data)
+
+	def test_receiver_without_pickup_write_can_allocate_cherry(self):
+		# The coffee office allocates with Coffee Receiver alone; that role has no
+		# Harvest Pickup write on Kaitet, so the pickup moves ride on the allocation.
+		user = "wb-test-receiver@upande.local"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc({"doctype": "User", "email": user, "first_name": "WB Receiver", "send_welcome_email": 0,
+				"roles": [{"role": "Coffee Receiver"}]}).insert(ignore_permissions=True)
+		self.assertFalse(frappe.has_permission("Harvest Pickup", "write", user=user))
+		from upande_coffee.weighbridge.setup import ensure_permissions
+
+		ensure_permissions()
+		self.assertFalse(frappe.has_permission("Harvest Pickup", "write", user=user))
+		t, a, b = self.cherry_pair()
+		frappe.set_user(user)
+		try:
+			d = alloc(t, self.cherry_rows(a, b))
+			d.submit()
+		finally:
+			frappe.set_user("Administrator")
+		a.reload()
+		self.assertEqual((a.workflow_state, a.total_weight_kg, a.weighbridge_ticket), ("Weighed", 250, t))
+		self.assertTrue(frappe.has_permission("Harvest Pickup", "read", user=user))
+
+	def test_drying_removal_refuses_type_not_on_tables(self):
+		# The DA refuses to submit a removal of a type that never went on its tables,
+		# so the allocation must refuse it up front rather than strand the DA.
+		batch = frappe.db.get_value("Batch", {"item": frappe.db.get_single_value("Coffee Settings", "cherry_item")})
+		table = frappe.get_all("Drying Table", pluck="name", limit=1)[0]
+		da = frappe.get_doc({"doctype": "Drying Assignment", "batch": batch, "start_date": today(),
+			"drying_status": "In Progress",
+			"table_assignments": [{"drying_table": table, "coffee_type": "P1", "debes_quantity": 1, "initial_weight_kg": 50}]})
+		da.flags.ignore_validate = True  # table capacity is not what this test is about
+		da.insert()
+		t = push_ticket("Tables → storage bins", 3200, 2500)  # net 700
+		with self.assertRaisesRegex(frappe.ValidationError, "no P2 was put"):
+			alloc(t, [{"coffee_type": "P1", "qty_kg": 560, "warehouse": "BIN 4 - KL"},
+				{"coffee_type": "P2", "qty_kg": 140, "warehouse": "BIN 5 - KL"}], drying_assignment=da.name)
+		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 4 - KL"}], drying_assignment=da.name)
+		self.assertEqual(d.allocated_kg, 700)
+
+	# --- final review fixes
+	def test_submit_locks_the_ticket_row(self):
+		# Two allocators submitting at once must serialise on the ticket row.
+		from unittest.mock import patch
+
+		t, a, b = self.cherry_pair()
+		d = alloc(t, self.cherry_rows(a, b))
+		real = frappe.db.get_value
+		calls = []
+
+		def spy(*args, **kw):
+			calls.append((args[0] if args else kw.get("doctype"), kw.get("for_update")))
+			return real(*args, **kw)
+
+		with patch.object(frappe.db, "get_value", side_effect=spy):
+			d.submit()
+		self.assertIn(("Weighbridge Ticket", True), calls)
+
+	def test_pickup_buttons_refused_outside_allocation(self):
+		from frappe.model.workflow import apply_workflow
+
+		t, a, b = self.cherry_pair()
+		alloc(t, self.cherry_rows(a, b)).submit()
+		with self.assertRaisesRegex(frappe.ValidationError, "allocation"):
+			apply_workflow(frappe.get_doc("Harvest Pickup", a.name), "Unweigh")
+		c = make_pickup(5)
+		frappe.db.set_value("Harvest Pickup", c.name, "weighbridge_ticket", t)
+		frappe.db.set_value("Harvest Pickup Detail", c.block_pickups[0].name, "weight_kg", 100)
+		with self.assertRaisesRegex(frappe.ValidationError, "allocation"):
+			apply_workflow(frappe.get_doc("Harvest Pickup", c.name), "Weigh by Ticket")
+
+	def test_ensure_permissions_does_not_freeze_harvest_pickup(self):
+		from upande_coffee.weighbridge.setup import ensure_permissions
+
+		frappe.db.delete("Custom DocPerm", {"parent": "Harvest Pickup"})
+		frappe.clear_cache(doctype="Harvest Pickup")
+		ensure_permissions()
+		self.assertFalse(frappe.db.exists("Custom DocPerm", {"parent": "Harvest Pickup"}))
+		perms = frappe.get_meta("Harvest Pickup").permissions
+		self.assertTrue(any(p.role == "Coffee Receiver" and p.read for p in perms))
+
+	def test_allocation_helpers_need_a_coffee_role(self):
+		from upande_coffee.weighbridge.handlers import candidate_pickups, propose_cherry_split
+
+		t = push_ticket(CHERRY, 6000, 5000)
+		user = "wb-test-nobody@upande.local"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc({"doctype": "User", "email": user, "first_name": "Nobody", "send_welcome_email": 0,
+				"roles": [{"role": "Weighbridge Device"}]}).insert(ignore_permissions=True)
+		frappe.set_user(user)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				candidate_pickups(t)
+			with self.assertRaises(frappe.PermissionError):
+				propose_cherry_split(t, [])
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_load_types_recoloured_in_upande_palette_unless_edited(self):
+		from upande_coffee.weighbridge.setup import COLOURS, LOAD_TYPES, ensure_load_types
+
+		def colour(name):
+			return next(r.color for r in frappe.get_doc("Sensor Settings").load_types if r.load_type == name)
+
+		settings = frappe.get_doc("Sensor Settings")
+		for r in settings.load_types:
+			if r.load_type == "Clean coffee out":
+				r.color = "#0B2545"  # old seed colour
+			if r.load_type == "Cherry → wet mill":
+				r.color = "#123456"  # edited by hand
+		settings.save(ignore_permissions=True)
+		ensure_load_types()
+		self.assertEqual(colour("Clean coffee out"), "#1c1b19")
+		self.assertEqual(colour("Cherry → wet mill"), "#123456")
+		self.assertEqual(dict(zip([lt[0] for lt in LOAD_TYPES], COLOURS))["Outgrower parchment in"], "#228883")
+
+	def test_coffee_crop_and_load_types_seeded_into_settings(self):
+		from upande_coffee.weighbridge.setup import LOAD_TYPES
+
+		settings = frappe.get_doc("Sensor Settings")
+		self.assertTrue(any(r.crop == "Coffee" for r in settings.crops))
+		coffee = {r.load_type: r for r in settings.load_types if r.crop == "Coffee"}
+		for name, _direction, _party, handler, *_ in LOAD_TYPES:
+			self.assertEqual(coffee[name].allocation_handler, handler)
+
+	def test_dashboard_lists_scales_from_settings(self):
+		from upande_coffee.weighbridge.dashboard import get_dashboard
+
+		self.assertIn(PREFIX, [b["name"] for b in get_dashboard()["bridges"]])
+
+	def test_renamed_coffee_crop_is_not_seeded_again(self):
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		settings = frappe.get_doc("Sensor Settings")
+		for table in ("crops", "load_types", "fields", "list_values"):
+			for r in settings.get(table):
+				if r.get("crop") == "Coffee":
+					r.crop = "Arabica"
+		for r in settings.scales:
+			r.crops = r.crops.replace("Coffee", "Arabica")
+		settings.save(ignore_permissions=True)
+		ensure_load_types()
+		self.assertFalse(any(r.crop == "Coffee" for r in frappe.get_doc("Sensor Settings").crops))

@@ -15,6 +15,9 @@ upande_coffee.selling = {
 	limits: {}, // row name -> remaining kg for the picked outturn grade
 
 	init() {
+		// app-wide script: users who cannot read Coffee Settings (most of the
+		// desk) would get a "No permission" pop-up on every page
+		if (!frappe.model.can_read("Coffee Settings")) return;
 		frappe.db.get_single_value("Coffee Settings", "bag_weight_kg").then((v) => {
 			if (v) this.bag_kg = v;
 		});

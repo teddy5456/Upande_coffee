@@ -1,0 +1,60 @@
+{
+ "actions": [],
+ "creation": "2026-12-08 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "warehouse",
+  "parchment_type",
+  "capacity_kg",
+  "active"
+ ],
+ "fields": [
+  {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Bin",
+   "options": "Warehouse",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "parchment_type",
+   "fieldtype": "Link",
+   "label": "Parchment Type",
+   "options": "Parchment Type",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "The one type this bin holds."
+  },
+  {
+   "fieldname": "capacity_kg",
+   "fieldtype": "Float",
+   "label": "Capacity (kg)",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "0 = no limit."
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "In Use",
+   "default": "1",
+   "in_list_view": 1,
+   "columns": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-08 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Coffee Bin Setting",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "editable_grid": 1,
+ "istable": 1
+}

@@ -1,0 +1,98 @@
+{
+ "actions": [],
+ "creation": "2026-12-02 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "harvest_pickup",
+  "pickup_row",
+  "block",
+  "buckets",
+  "coffee_type",
+  "parchment_type",
+  "qty_kg",
+  "bags",
+  "warehouse"
+ ],
+ "fields": [
+  {
+   "fieldname": "harvest_pickup",
+   "fieldtype": "Link",
+   "label": "Harvest Pickup",
+   "options": "Harvest Pickup",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "pickup_row",
+   "fieldtype": "Data",
+   "label": "Pickup Row",
+   "hidden": 1
+  },
+  {
+   "fieldname": "block",
+   "fieldtype": "Link",
+   "label": "Block",
+   "options": "Warehouse",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "buckets",
+   "fieldtype": "Int",
+   "label": "Buckets",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "coffee_type",
+   "fieldtype": "Select",
+   "label": "Coffee Type",
+   "options": "\nP1\nP2\nP3\nP4\nP-Lite\nHoney\nMbuni\nNaturals\nAnaerobic",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "parchment_type",
+   "fieldtype": "Link",
+   "label": "Parchment Item",
+   "options": "Item",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "qty_kg",
+   "fieldtype": "Float",
+   "label": "Qty (kg)",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "bags",
+   "fieldtype": "Int",
+   "label": "Bags",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Parchment to the dry mill: bags on this load; kg is then the gross with the bags."
+  },
+  {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Warehouse / Bin",
+   "options": "Warehouse",
+   "in_list_view": 1,
+   "description": "Drying removal: target bin. Estate intake: source bin."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-02 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Coffee Weighbridge Allocation Row",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

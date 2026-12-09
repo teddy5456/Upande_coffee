@@ -1,0 +1,95 @@
+// Copyright (c) 2026, Upande and contributors
+const WB_INTAKE = ["Coffee Internal Intake", "Coffee Outgrower Intake"];
+
+frappe.ui.form.on("Coffee Weighbridge Allocation", {
+	setup(frm) {
+		frm.set_query("ticket", () => ({ filters: { status: "Valid", allocation_status: "To Allocate" } }));
+		frm.set_query("sales_order", () => ({ filters: { docstatus: 1 } }));
+		frm.set_query("drying_assignment", () => ({ filters: { docstatus: 0 } }));
+		frm.set_query("delivery_note", () => ({ filters: { docstatus: ["<", 2] } }));
+		frm.set_query("harvest_pickup", "rows", () => ({
+			filters: { docstatus: 0, workflow_state: ["in", ["Draft", "Pending Weigh Approval"]] },
+		}));
+	},
+	onload(frm) {
+		const t = frappe.route_options && frappe.route_options.ticket;
+		if (frm.is_new() && t && !frm.doc.ticket) frm.set_value("ticket", t);
+	},
+	refresh(frm) {
+		toggle_rows(frm);
+		if (frm.doc.docstatus === 0 && frm.doc.ticket && frm.doc.handler === "Coffee Cherry Intake") {
+			frm.add_custom_button(__("Choose pickups"), () => choose_pickups(frm));
+		}
+		if (frm.doc.ticket) {
+			frm.add_custom_button(__("Ticket"), () => frappe.set_route("Form", "Weighbridge Ticket", frm.doc.ticket), __("Open"));
+		}
+	},
+	ticket(frm) {
+		if (!frm.doc.ticket) return;
+		frappe.db.get_doc("Weighbridge Ticket", frm.doc.ticket).then((t) => {
+			frappe.call("upande_sensors.api.weighing_config.get_load_type", { name: t.load_type }).then((r) => {
+				r.message = r.message || {};
+				frm.set_value({
+					load_type: t.load_type,
+					net_kg: t.net_kg,
+					vehicle: t.vehicle,
+					party: t.party || t.party_name || "",
+					handler: r.message.allocation_handler,
+				});
+				toggle_rows(frm);
+				frm.refresh();
+				if (r.message.allocation_handler === "Coffee Cherry Intake" && !(frm.doc.rows || []).length) choose_pickups(frm);
+				// dry mill / outgrower trips: one row with the weighed kg and the bags the weighbridge operator counted
+				if (WB_INTAKE.includes(r.message.allocation_handler) && !(frm.doc.rows || []).length) {
+					frm.add_child("rows", { qty_kg: t.net_kg, bags: t.bags || 0 });
+					frm.refresh_field("rows");
+				}
+			});
+		});
+	},
+});
+
+function toggle_rows(frm) {
+	const h = frm.doc.handler;
+	const grid = frm.fields_dict.rows.grid;
+	grid.update_docfield_property("harvest_pickup", "hidden", h !== "Coffee Cherry Intake");
+	grid.update_docfield_property("block", "hidden", h !== "Coffee Cherry Intake");
+	grid.update_docfield_property("buckets", "hidden", h !== "Coffee Cherry Intake");
+	grid.update_docfield_property("coffee_type", "hidden", h !== "Coffee Drying Removal");
+	grid.update_docfield_property("parchment_type", "hidden", !WB_INTAKE.includes(h));
+	grid.update_docfield_property("bags", "hidden", !WB_INTAKE.includes(h));
+	grid.update_docfield_property("warehouse", "hidden", !(h === "Coffee Drying Removal" || h === "Coffee Internal Intake"));
+	frm.refresh_field("rows");
+}
+
+function choose_pickups(frm) {
+	frappe.call("upande_coffee.weighbridge.handlers.candidate_pickups", { ticket: frm.doc.ticket }).then((r) => {
+		const pickups = r.message || [];
+		if (!pickups.length) {
+			frappe.msgprint(__("No open, unweighed Harvest Pickups for the day of this ticket (or the day before)."));
+			return;
+		}
+		const d = new frappe.ui.Dialog({
+			title: __("Which pickups were on this truck? ({0} kg net)", [format_number(frm.doc.net_kg, null, 0)]),
+			fields: pickups.map((p) => ({
+				fieldname: p.name,
+				fieldtype: "Check",
+				label: `${p.name} · ${p.date} · ${p.total_buckets || 0} buckets${p.tractor ? " · " + p.tractor : ""} · ${p.workflow_state}`,
+			})),
+			primary_action_label: __("Split by buckets"),
+			primary_action(values) {
+				const chosen = Object.keys(values).filter((k) => values[k]);
+				if (!chosen.length) return;
+				frappe
+					.call("upande_coffee.weighbridge.handlers.propose_cherry_split", { ticket: frm.doc.ticket, pickups: chosen })
+					.then((s) => {
+						frm.clear_table("rows");
+						(s.message || []).forEach((row) => Object.assign(frm.add_child("rows"), row));
+						frm.refresh_field("rows");
+						d.hide();
+					});
+			},
+		});
+		d.show();
+	});
+}

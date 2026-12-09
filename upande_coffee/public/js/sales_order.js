@@ -212,10 +212,40 @@ upande_coffee.endebess.roll_up_parchment_totals = function (frm) {
 	// refill runs off the weight-change handler above.
 };
 
+// Outturn number = season week of the Harvest Date + EM + the season's lot.
+// Estate orders start with the oldest harvest day not yet booked.
+upande_coffee.endebess.outturn_preview = function (frm) {
+	if (frm.doc.docstatus !== 0 || frm.doc.custom_outturn_number) return;
+	const bu = String(frm.doc.business_unit || frm.doc.custom_business_unit || "").toLowerCase();
+	if (!bu.includes("endebess") || !frm.fields_dict.custom_harvest_date) return;
+	frappe.call({
+		method: "upande_coffee.post_harvest.outturn.preview",
+		args: { harvest_date: frm.doc.custom_harvest_date || null, transaction_date: frm.doc.transaction_date, customer: frm.doc.customer },
+	}).then((r) => {
+		const p = r.message || {};
+		if (!frm.doc.custom_harvest_date && p.harvest_date) {
+			frm.set_value("custom_harvest_date", p.harvest_date);
+			return;
+		}
+		frm.set_intro(p.number
+			? __("Harvest week {0}: the outturn number will be about {1}.", [p.week, `<b>${p.number}</b>`])
+			: __("Enter the Harvest Date on the Coffee tab: it gives the outturn number its week."), "blue");
+	});
+};
+
 frappe.ui.form.on("Sales Order", {
 	refresh(frm) {
 		// FIRST — enforce isolation. Non-Endebess SOs see the tab hidden.
 		upande_coffee.endebess.toggle_tab_visibility(frm);
+		upande_coffee.endebess.outturn_preview(frm);
+	},
+
+	custom_harvest_date(frm) {
+		upande_coffee.endebess.outturn_preview(frm);
+	},
+
+	customer(frm) {
+		upande_coffee.endebess.outturn_preview(frm);
 	},
 
 	business_unit(frm) {

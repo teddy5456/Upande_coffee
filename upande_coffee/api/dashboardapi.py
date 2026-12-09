@@ -763,15 +763,11 @@ def get_stock():
 	- clean coffee on hand, split by grade (in the milled store)."""
 	settings = frappe.get_cached_doc("Coffee Settings")
 
-	# parchment-type items → the stock items each type is stored as
-	ptypes = frappe.get_all("Parchment Type", fields=["name", "item"])
-	pt_item = {}
-	for p in ptypes:
-		item = p.item or (p.name if frappe.db.exists("Item", p.name) else None)
-		if item:
-			pt_item[item] = p.name
-	if settings.parchment_item:
-		pt_item.setdefault(settings.parchment_item, "Parchment")
+	# parchment-type items → the stock items each type is stored as (plus
+	# the old generic item, until its stock is reconciled away)
+	from upande_coffee import parchment
+
+	pt_item = parchment.type_items()
 
 	grade_of = _grade_items()
 
@@ -808,7 +804,24 @@ def get_stock():
 		by_grade[g] = by_grade.get(g, 0) + q
 		clean_by_wh[b.warehouse] = clean_by_wh.get(b.warehouse, 0) + q
 
+	# stage view: cherry not yet pulped, wet parchment on the tables, bins
+	tables = settings.get("drying_tables_warehouse")
+	bins = set(parchment.bin_warehouses())
+	stages = {"Cherry (wet mill)": flt(frappe.db.get_value(
+		"Bin", {"item_code": settings.cherry_item, "warehouse": settings.wet_mill_warehouse}, "actual_qty"))}
+	for label, match in (("On the tables (wet)", lambda w: w == tables), ("Bins", lambda w: w in bins),
+			("Dry mill", lambda w: w == settings.dry_mill_warehouse)):
+		stages[label] = sum(flt(b.actual_qty) for b in p_bal if match(b.warehouse))
+	stages["Clean store"] = clean_total
+
+	# the stocks sheet's table: one row per parchment type, tables / bins / dry mill
+	from upande_coffee.upande_coffee.report.coffee_stock_stages.coffee_stock_stages import execute as sheet
+
+	columns, rows, grades_html, _chart, _summary = sheet({})
+
 	return {
+		"stages": [{"stage": k, "kg": v} for k, v in stages.items()],
+		"sheet": {"columns": [{"label": c["label"], "fieldname": c["fieldname"]} for c in columns], "rows": rows},
 		"ownership": _stock_by_owner(settings, list(pt_item.keys()) + list(grade_of.keys()), pt_item, grade_of),
 		"parchment": {
 			"total_kg": parchment_total,

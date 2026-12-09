@@ -6,7 +6,7 @@
  "doctype": "Report",
  "filters": [],
  "is_standard": "Yes",
- "modified": "2026-04-10 00:00:00.000000",
+ "modified": "2026-12-01 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Stock Stages",
@@ -14,5 +14,21 @@
  "ref_doctype": "Stock Entry",
  "report_name": "Coffee Stock Stages",
  "report_type": "Script Report",
- "roles": []
+ "roles": [
+  {
+   "role": "Coffee Harvest Manager"
+  },
+  {
+   "role": "Coffee Harvest User"
+  },
+  {
+   "role": "Stock Manager"
+  },
+  {
+   "role": "Stock User"
+  },
+  {
+   "role": "System Manager"
+  }
+ ]
 }

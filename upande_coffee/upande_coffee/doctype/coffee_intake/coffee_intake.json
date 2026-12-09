@@ -20,10 +20,12 @@
   "items",
   "section_break_result",
   "intake_stock_entry",
+  "gain_loss_stock_entry",
   "column_break_result",
   "amended_from",
   "section_break_notes",
-  "remarks"
+  "remarks",
+  "weighbridge_ticket"
  ],
  "fields": [
   {
@@ -122,6 +124,13 @@
    "description": "Populated on submit — the Material Receipt (outgrower) or Material Transfer (internal) that moved parchment into the dry mill."
   },
   {
+   "fieldname": "gain_loss_stock_entry",
+   "fieldtype": "Data",
+   "label": "Gain / Loss Stock Entry",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "column_break_result",
    "fieldtype": "Column Break"
   },
@@ -144,14 +153,32 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
+  },
+  {
+   "fieldname": "weighbridge_ticket",
+   "fieldtype": "Link",
+   "label": "Weighbridge Ticket",
+   "options": "Weighbridge Ticket",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [
-  {"link_doctype": "Sales Order", "link_fieldname": "name", "parent_doctype": null, "label": "Sales Order"},
-  {"link_doctype": "Stock Entry", "link_fieldname": "name", "parent_doctype": null, "label": "Stock Entry"}
+  {
+   "link_doctype": "Sales Order",
+   "link_fieldname": "name",
+   "parent_doctype": null,
+   "label": "Sales Order"
+  },
+  {
+   "link_doctype": "Stock Entry",
+   "link_fieldname": "name",
+   "parent_doctype": null,
+   "label": "Stock Entry"
+  }
  ],
- "modified": "2026-07-17 00:00:00.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Intake",
