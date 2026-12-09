@@ -46,6 +46,9 @@
   "weighbridge_section",
   "weighbridge_tolerance_kg",
   "dispatch_tolerance_pct",
+  "estate_orders_section",
+  "estate_customer",
+  "estate_order_item",
   "scales_section",
   "scales",
   "crops_section",
@@ -278,6 +281,25 @@
    "label": "Dispatch Tolerance (%)",
    "default": "2",
    "description": "Clean coffee out: ticket net vs Delivery Note kg. Over this a reason is required."
+  },
+  {
+   "fieldname": "estate_orders_section",
+   "fieldtype": "Section Break",
+   "label": "Estate Bins to Dry Mill"
+  },
+  {
+   "fieldname": "estate_customer",
+   "fieldtype": "Link",
+   "label": "Estate Customer",
+   "options": "Customer",
+   "description": "Internal customer of the weekly Sales Order created for bins to dry mill trips."
+  },
+  {
+   "fieldname": "estate_order_item",
+   "fieldtype": "Link",
+   "label": "Estate Order Item",
+   "options": "Item",
+   "description": "Item on that weekly Sales Order."
   },
   {
    "fieldname": "post_harvest_section",

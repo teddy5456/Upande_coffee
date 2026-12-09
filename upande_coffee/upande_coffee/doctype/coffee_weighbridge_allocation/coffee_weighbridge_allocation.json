@@ -22,6 +22,9 @@
   "column_4",
   "coffee_intake",
   "difference_reason",
+  "to_warehouse",
+  "stock_entry",
+  "auto_allocated",
   "section_5",
   "rows",
   "amended_from"
@@ -144,6 +147,29 @@
    "fieldtype": "Small Text",
    "label": "Difference Reason",
    "description": "Needed when the difference is over the tolerance in Coffee Settings."
+  },
+  {
+   "fieldname": "to_warehouse",
+   "fieldtype": "Link",
+   "label": "To Warehouse",
+   "options": "Warehouse",
+   "depends_on": "eval:doc.handler=='Coffee Bin Transfer'",
+   "description": "Bin → bin: the bin the parchment moves into."
+  },
+  {
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "label": "Stock Entry",
+   "options": "Stock Entry",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "auto_allocated",
+   "fieldtype": "Check",
+   "label": "Auto-allocated",
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "section_5",

@@ -329,3 +329,56 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		settings.save(ignore_permissions=True)
 		ensure_load_types()
 		self.assertFalse(any(r.crop == "Coffee" for r in frappe.get_doc("Sensor Settings").crops))
+
+	def test_link_kinds_seeded(self):
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		ensure_load_types()
+		rows = {r.load_type: r for r in frappe.get_doc("Sensor Settings").load_types}
+		want = {"Cherry → wet mill": ("pickup", "Pickup"), "Cherry → drying tables": ("pickup", "Pickup"),
+			"Tables → storage bins": ("bin", "Bin"), "Bins → dry mill": ("bin", "Bin"),
+			"Outgrower parchment in": ("booking", "Outgrower booking"),
+			"Clean coffee out": ("", "")}
+		for name, (kind, label) in want.items():
+			self.assertIn(name, rows)
+			self.assertEqual((rows[name].link_kind or ""), kind, name)
+			self.assertEqual((rows[name].link_label or ""), label, name)
+
+	def test_site_link_kind_kept(self):
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		settings = frappe.get_doc("Sensor Settings")
+		for r in settings.load_types:
+			if r.load_type == INTERNAL:
+				r.link_kind = "pickup"
+		settings.save(ignore_permissions=True)
+		ensure_load_types()
+		rows = {r.load_type: r for r in frappe.get_doc("Sensor Settings").load_types}
+		self.assertEqual(rows[INTERNAL].link_kind, "pickup")
+
+	def test_new_switches_round_trip_through_coffee_settings(self):
+		from upande_coffee.weighbridge import settings_door
+
+		logo = "/files/test-bridge-logo.png"
+		coffee = frappe.get_doc("Coffee Settings")
+		settings_door.load(coffee)
+		coffee.weighbridge_loaded = 1
+		for r in coffee.load_types:
+			if r.load_type == INTERNAL:
+				r.link_kind, r.link_label = "bin", "Bin"
+		for r in coffee.scales:
+			if r.ticket_prefix == PREFIX:
+				r.trip_links, r.print_logo = 1, logo
+		settings_door.save(coffee)
+		sensor = frappe.get_doc("Sensor Settings")
+		lt = next(r for r in sensor.load_types if r.load_type == INTERNAL)
+		sc = next(r for r in sensor.scales if r.ticket_prefix == PREFIX)
+		self.assertEqual((lt.link_kind, lt.link_label), ("bin", "Bin"))
+		self.assertEqual((sc.trip_links, sc.print_logo), (1, logo))
+		# and the other way: set on Sensor Settings, shown after load()
+		lt.link_kind, lt.link_label, sc.trip_links, sc.print_logo = "pickup", "Pickup", 0, ""
+		sensor.save(ignore_permissions=True)
+		coffee2 = frappe.get_doc("Coffee Settings")
+		settings_door.load(coffee2)
+		self.assertEqual(next(r for r in coffee2.load_types if r.load_type == INTERNAL).link_kind, "pickup")
+		self.assertEqual(next(r for r in coffee2.scales if r.ticket_prefix == PREFIX).trip_links, 0)

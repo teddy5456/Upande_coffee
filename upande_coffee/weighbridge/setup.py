@@ -7,15 +7,16 @@ field, and read access to tickets for the coffee roles that allocate them."""
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
-# (load type, direction, party type, allocation handler, ask_bags, ask_batch)
+# (load type, direction, party type, allocation handler, ask_bags, ask_batch, link kind)
 LOAD_TYPES = (
-	("Cherry → wet mill", "Incoming", "", "Coffee Cherry Intake", 0, 0),
-	("Cherry → drying tables", "Incoming", "", "Coffee Cherry Intake", 0, 0),
-	("Tables → storage bins", "Incoming", "", "Coffee Drying Removal", 1, 0),
-	("Bins → dry mill", "Incoming", "", "Coffee Internal Intake", 1, 1),
-	("Outgrower parchment in", "Incoming", "Customer", "Coffee Outgrower Intake", 1, 1),
-	("Clean coffee out", "Outgoing", "Customer", "Coffee Dispatch", 1, 1),
+	("Cherry → wet mill", "Incoming", "", "Coffee Cherry Intake", 0, 0, "pickup"),
+	("Cherry → drying tables", "Incoming", "", "Coffee Cherry Intake", 0, 0, "pickup"),
+	("Tables → storage bins", "Incoming", "", "Coffee Drying Removal", 1, 0, "bin"),
+	("Bins → dry mill", "Incoming", "", "Coffee Internal Intake", 1, 1, "bin"),
+	("Outgrower parchment in", "Incoming", "Customer", "Coffee Outgrower Intake", 1, 1, "booking"),
+	("Clean coffee out", "Outgoing", "Customer", "Coffee Dispatch", 1, 1, ""),
 )
+LINK_LABELS = {"pickup": "Pickup", "bin": "Bin", "bin_pair": "From / to bin", "booking": "Outgrower booking"}
 # Upande palette, one per stage: cherry red, tables amber, coffee browns, outgrower teal, dispatch ink.
 COLOURS = ("#b91c1c", "#d9962e", "#8a6437", "#53381c", "#228883", "#1c1b19")
 # The first seed's colours; a load type still carrying one is recoloured, a hand-picked colour is kept.
@@ -50,26 +51,43 @@ def ensure_load_types():
 		return
 	settings = frappe.get_doc(SETTINGS)
 	changed = False
+	def add_row(name, direction, party_type, handler, bags, batch, kind, colour):
+		settings.append("load_types", {
+			"crop": CROP, "load_type": name, "direction": direction, "active": 1, "party_type": party_type,
+			"allocation_handler": handler, "ask_bags": bags, "ask_batch": batch, "ask_remarks": 1, "color": colour,
+			"link_kind": kind, "link_label": LINK_LABELS.get(kind, ""),
+		})
+
 	if any((r.allocation_handler or "").startswith("Coffee ") for r in settings.load_types):
 		# Seeded before: a renamed or removed Coffee crop is the site's choice, not re-added.
-		for (name, *_rest), colour in zip(LOAD_TYPES, COLOURS):
-			for r in settings.load_types:
-				if r.load_type == name and (r.color or "").upper() in OLD_COLOURS:
+		have = {(r.load_type or "").casefold() for r in settings.load_types}
+		crop_kept = any((r.crop or "").casefold() == CROP.casefold() for r in settings.crops)
+		for (name, direction, party_type, handler, bags, batch, kind), colour in zip(LOAD_TYPES, COLOURS):
+			rows = [r for r in settings.load_types if r.load_type == name]
+			for r in rows:
+				if (r.color or "").upper() in OLD_COLOURS:
 					r.color = colour
 					changed = True
+				# A link kind or label already chosen (or deliberately blank on a row we did not seed) stays.
+				if kind and not r.link_kind and r.allocation_handler == handler:
+					r.link_kind = kind
+					changed = True
+				if (r.link_kind or "") and not r.link_label:
+					r.link_label = LINK_LABELS.get(r.link_kind, "")
+					changed = True
+			if not rows and crop_kept and name.casefold() not in have:
+				add_row(name, direction, party_type, handler, bags, batch, kind, colour)
+				changed = True
 	else:
 		if not any((r.crop or "").casefold() == CROP.casefold() for r in settings.crops):
 			settings.append("crops", {"crop": CROP, "active": 1, "units": "\n".join(CROP_UNITS)})
 			for field, label in CROP_FIELDS:
 				settings.append("fields", {"crop": CROP, "field": field, "label": label, "show": "auto"})
 		have = {(r.load_type or "").casefold() for r in settings.load_types}
-		for (name, direction, party_type, handler, bags, batch), colour in zip(LOAD_TYPES, COLOURS):
+		for (name, direction, party_type, handler, bags, batch, kind), colour in zip(LOAD_TYPES, COLOURS):
 			if name.casefold() in have:
 				continue
-			settings.append("load_types", {
-				"crop": CROP, "load_type": name, "direction": direction, "active": 1, "party_type": party_type,
-				"allocation_handler": handler, "ask_bags": bags, "ask_batch": batch, "ask_remarks": 1, "color": colour,
-			})
+			add_row(name, direction, party_type, handler, bags, batch, kind, colour)
 			changed = True
 	if changed:
 		settings.flags.ignore_permissions = True
@@ -92,7 +110,18 @@ def ensure_custom_fields():
 					"no_copy": 1,
 					"module": "Upande Coffee",
 				}
-			]
+			],
+			"Sales Order": [
+				{
+					"fieldname": "custom_estate_week",
+					"fieldtype": "Data",
+					"label": "Estate Week",
+					"insert_after": "po_no",
+					"read_only": 1,
+					"no_copy": 1,
+					"module": "Upande Coffee",
+				}
+			],
 		},
 		update=True,
 	)
