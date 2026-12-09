@@ -9,29 +9,37 @@ from frappe import _
 from frappe.utils import getdate
 
 
+def week_key(posting_date):
+	"""ISO year and week of a date as "YYYY-Www"."""
+	iso = getdate(posting_date).isocalendar()
+	return f"{iso[0]}-W{iso[1]:02d}"
+
+
 def week_order(posting_date):
 	"""Name of the estate Sales Order for the ISO week of posting_date; made
 	and submitted when missing."""
-	s = frappe.get_cached_doc("Coffee Settings")
-	if not (s.get("estate_customer") and s.get("estate_order_item")):
+	get = frappe.db.get_single_value
+	customer, item = get("Coffee Settings", "estate_customer"), get("Coffee Settings", "estate_order_item")
+	if not (customer and item):
 		frappe.throw(_("Set Estate Customer and Estate Order Item in Coffee Settings → Weighbridge"))
 
 	d = getdate(posting_date)
-	iso = d.isocalendar()
-	key = f"{iso[0]}-W{iso[1]:02d}"
+	key = week_key(d)
 
-	# Serialise concurrent callers so two tickets in one push make one order.
-	frappe.db.sql("select name from tabCustomer where name=%s for update", s.estate_customer)
-	name = frappe.db.get_value("Sales Order", {"custom_estate_week": key, "docstatus": ["<", 2]})
+	# The customer lock serialises concurrent callers; the lookup must also be a
+	# locking read, because a plain read under REPEATABLE READ uses a snapshot
+	# that may predate the order the lock-holder just committed.
+	frappe.db.sql("select name from tabCustomer where name=%s for update", customer)
+	name = frappe.db.get_value("Sales Order", {"custom_estate_week": key, "docstatus": ["<", 2]}, for_update=True)
 	if name:
 		return name
 
-	company = frappe.db.get_value("Customer", s.estate_customer, "represents_company")
+	company = frappe.db.get_value("Customer", customer, "represents_company")
 	so = frappe.get_doc({
-		"doctype": "Sales Order", "customer": s.estate_customer, "company": company,
+		"doctype": "Sales Order", "customer": customer, "company": company,
 		"transaction_date": d, "delivery_date": d, "custom_estate_week": key,
-		"items": [{"item_code": s.estate_order_item, "qty": 1, "rate": 0,
-			"warehouse": s.milled_store_warehouse}],
+		"items": [{"item_code": item, "qty": 1, "rate": 0,
+			"warehouse": get("Coffee Settings", "milled_store_warehouse")}],
 	})
 	so.flags.ignore_mandatory = True
 	# The Sales Order hook only stamps Endebess business-unit orders (a field not

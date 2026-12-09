@@ -154,3 +154,10 @@ class IntegrationTestEstateOrder(IntegrationTestCase):
 		frappe.db.set_single_value("Coffee Settings", "estate_customer", "")
 		with self.assertRaises(frappe.ValidationError):
 			week_order("2026-12-09")
+
+	def test_week_key_year_end(self):
+		from upande_coffee.weighbridge.estate_order import week_key
+
+		self.assertEqual(week_key("2026-12-31"), "2026-W53")
+		self.assertEqual(week_key("2027-01-01"), "2026-W53")
+		self.assertEqual(week_key("2027-01-04"), "2027-W01")
