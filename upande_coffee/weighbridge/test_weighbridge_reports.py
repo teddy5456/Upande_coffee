@@ -69,7 +69,8 @@ class IntegrationTestWeighbridgeReports(IntegrationTestCase):
 		receive_into_bin(P1, BIN, 1000)
 		da = make_da(["P1"])
 		t = push_one(TABLES, 3500, 3000, {"location": BIN})  # net 500
-		alloc(t, [{"coffee_type": "P1", "qty_kg": 500, "warehouse": BIN}], drying_assignment=da.name).submit()
+		alloc(t, [{"coffee_type": "P1", "qty_kg": 500, "warehouse": BIN}], drying_assignment=da.name,
+			last_load=1).submit()
 		push_one(INTERNAL, 9000, 8800, {"location": BIN})  # net 200, auto
 		row = day_row()
 		self.assertEqual(flt(row["in_tables_kg"]), 500)
@@ -182,3 +183,49 @@ class IntegrationTestWeighbridgeReports(IntegrationTestCase):
 		da.submit()
 		row = day_row()
 		self.assertEqual((flt(row["in_tables_kg"]), flt(row["other_kg"])), (0, 300))
+
+	# --- final fix wave
+	def test_bagged_dry_mill_trip_not_flagged(self):
+		# I2: the intake books the net of the bags; the trip is compared on what was weighed.
+		from upande_coffee.post_harvest.trips import bag_tare
+
+		receive_into_bin(P1, BIN, 500)
+		t = push_one(INTERNAL, 9000, 8800, {"location": BIN}, bags=10)  # 200 kg weighed in 10 bags
+		row = next(r for r in run_bins("Dry mill trips") if r["ticket"] == t)
+		book = flt(200 - 10 * bag_tare(), 3)
+		self.assertEqual((row["intake_status"], flt(row["posted_kg"]), row["flag"]), ("posted", 200, ""))
+		self.assertEqual((flt(row["book_kg"]), flt(row["gain_loss_kg"])), (book, 0))
+
+	def test_kg_per_debe_single_block_is_per_trip(self):
+		# I3: two one-block pickups of different blocks on one truck are not a single-block trip.
+		other = "BLOCK BLK 2 - KL"
+		a = make_pickup(10)  # BLOCK BLK 1
+		for _ in range(10):
+			frappe.get_doc({"doctype": "Harvest Log", "harvester_id": "WB-TEST-PICKER", "block": other,
+				"date": today()}).insert()
+		b = frappe.get_doc({"doctype": "Harvest Pickup", "date": today(),
+			"block_pickups": [{"block": other, "bucket_count": 10}]}).insert()
+		push_one(CHERRY, 6000, 4000, {"records": [a.name, b.name]})  # one truck, 2000 kg
+		c, d = make_pickup(5), make_pickup(5)
+		push_one(CHERRY, 6000, 5000, {"records": [c.name, d.name]})  # one truck, two pickups, one block
+		rows = kg_per_debe_by_block.execute({"from_date": today(), "to_date": today()})[1]
+		r1 = next(r for r in rows if r["block"] == "BLOCK BLK 1 - KL")
+		self.assertEqual((r1["trips"], r1["single_block_trips"]), (2, 1))
+		self.assertEqual(flt(r1["single_block_kg_per_debe"]), 100)  # 1000 kg over 10 debes, the clean trip only
+		r2 = next(r for r in rows if r["block"] == other)
+		self.assertEqual((r2["trips"], r2["single_block_trips"]), (1, 0))
+
+	def test_renamed_load_types_still_reported(self):
+		# I8: Bin Movements finds its load types by next step, not by name.
+		settings = frappe.get_doc("Sensor Settings")
+		for r in settings.load_types:
+			if r.load_type == INTERNAL:
+				r.load_type = "Parchment to dry mill"
+			if r.load_type == TABLES:
+				r.load_type = "Off the tables"
+		settings.save(ignore_permissions=True)
+		frappe.clear_document_cache("Sensor Settings", "Sensor Settings")
+		t = push_one("Parchment to dry mill", 9000, 8800, {"location": "BIN 9 - KL"})  # no stock: waits
+		self.assertIn(t, [r["ticket"] for r in run_bins("Dry mill trips")])
+		push_one("Off the tables", 3500, 3000, {"location": BIN})
+		self.assertEqual(day_row()["awaiting_office"], 1)

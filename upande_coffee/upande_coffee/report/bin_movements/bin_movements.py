@@ -20,8 +20,10 @@ from frappe.utils import add_days, flt, get_datetime, getdate, now_datetime, tod
 from upande_coffee import parchment
 from upande_coffee.post_harvest.bins import bin_rows
 
-TABLES = "Tables → storage bins"
-DRY_MILL = "Bins → dry mill"
+# Load types are found by their next step (Sensor Settings → Weights & Scales), so a
+# renamed load type still reports: tables → bins, bins → dry mill.
+TABLES = "Coffee Drying Removal"
+DRY_MILL = "Coffee Internal Intake"
 VIEWS = ("Daily balance", "Dry mill trips", "Unweighed moves")
 KG_TOLERANCE = 1  # kg between the ticket and the posted intake before it is flagged
 
@@ -104,11 +106,20 @@ def _voucher_sets(vouchers):
 	return tables, pair, intake
 
 
-def _tickets(load_type, from_date, to_date, extra=""):
+def _load_types(handler):
+	from upande_sensors.api import weighing_config as wc
+
+	return [lt.name for lt in wc.load_types(active_only=False) if lt.allocation_handler == handler]
+
+
+def _tickets(handler, from_date, to_date, extra=""):
+	names = _load_types(handler)
+	if not names:
+		return []
 	return frappe.db.sql(f"""SELECT name, created_at, posting_date, net_kg, links, allocation_status
 		FROM `tabWeighbridge Ticket`
-		WHERE status = 'Valid' AND load_type = %(lt)s AND posting_date BETWEEN %(f)s AND %(t)s {extra}
-		ORDER BY created_at""", {"lt": load_type, "f": from_date, "t": to_date}, as_dict=True)
+		WHERE status = 'Valid' AND load_type IN %(lt)s AND posting_date BETWEEN %(f)s AND %(t)s {extra}
+		ORDER BY created_at""", {"lt": names, "f": from_date, "t": to_date}, as_dict=True)
 
 
 def _daily(bins, from_date, to_date, only=None):
@@ -166,13 +177,19 @@ def _trips(bins, from_date, to_date, only=None):
 		_col("ticket", "Ticket", "Link", 150, "Weighbridge Ticket"), _col("created_at", "Weighed", "Datetime", 150),
 		_col("bin", "Bin", "Link", 130, "Warehouse"), _col("net_kg", "Net kg", "Float"),
 		_col("coffee_intake", "Coffee Intake", "Link", 150, "Coffee Intake"), _col("intake_status", "Intake", "Data", 80),
-		_col("posted_kg", "Posted kg", "Float"), _col("flag", "Flag", "Data", 140),
+		_col("posted_kg", "Weighed kg on intake", "Float", 130), _col("book_kg", "Book kg", "Float"),
+		_col("gain_loss_kg", "Gain / loss kg", "Float"), _col("flag", "Flag", "Data", 140),
 	]
 	tickets = _tickets(DRY_MILL, from_date, to_date)
 	intakes = {}
 	if tickets:
+		# The intake books the net of the bags (gross - bags x tare), capped at what the
+		# books hold; the weighbridge weighed the gross. Compare like with like.
 		for i in frappe.db.sql("""SELECT i.name, i.docstatus, i.weighbridge_ticket,
-				(SELECT SUM(qty_kg) FROM `tabCoffee Intake Item` WHERE parent = i.name) AS kg
+				(SELECT SUM(IF(IFNULL(gross_kg, 0) > 0, gross_kg, qty_kg)) FROM `tabCoffee Intake Item`
+					WHERE parent = i.name) AS kg,
+				(SELECT SUM(qty_kg) FROM `tabCoffee Intake Item` WHERE parent = i.name) AS book_kg,
+				(SELECT SUM(gain_loss_kg) FROM `tabCoffee Intake Item` WHERE parent = i.name) AS gain_loss_kg
 			FROM `tabCoffee Intake` i WHERE i.docstatus < 2 AND i.weighbridge_ticket IN %s ORDER BY i.docstatus""",
 				[[t.name for t in tickets]], as_dict=True):
 			intakes.setdefault(i.weighbridge_ticket, i)
@@ -187,6 +204,8 @@ def _trips(bins, from_date, to_date, only=None):
 		i = intakes.get(t.name)
 		status = "none" if not i else ("posted" if i.docstatus == 1 else "draft")
 		posted = flt(i.kg, 3) if i and i.docstatus == 1 else 0
+		book = flt(i.book_kg, 3) if i and i.docstatus == 1 else 0
+		gain_loss = flt(i.gain_loss_kg, 3) if i and i.docstatus == 1 else 0
 		flag = ""
 		if not i:
 			flag = "no intake"
@@ -195,7 +214,8 @@ def _trips(bins, from_date, to_date, only=None):
 		elif i.docstatus == 1 and abs(posted - flt(t.net_kg)) > KG_TOLERANCE:
 			flag = "kg differs"
 		data.append({"ticket": t.name, "created_at": t.created_at, "bin": loc, "net_kg": flt(t.net_kg, 3),
-			"coffee_intake": i.name if i else "", "intake_status": status, "posted_kg": posted, "flag": flag})
+			"coffee_intake": i.name if i else "", "intake_status": status, "posted_kg": posted, "book_kg": book,
+			"gain_loss_kg": gain_loss, "flag": flag})
 	return columns, data
 
 
