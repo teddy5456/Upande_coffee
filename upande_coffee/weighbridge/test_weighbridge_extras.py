@@ -161,3 +161,7 @@ class IntegrationTestEstateOrder(IntegrationTestCase):
 		self.assertEqual(week_key("2026-12-31"), "2026-W53")
 		self.assertEqual(week_key("2027-01-01"), "2026-W53")
 		self.assertEqual(week_key("2027-01-04"), "2027-W01")
+
+	def test_estate_week_field_is_indexed(self):
+		# The locking lookup in week_order must not scan the whole Sales Order table.
+		self.assertEqual(frappe.db.get_value("Custom Field", "Sales Order-custom_estate_week", "search_index"), 1)

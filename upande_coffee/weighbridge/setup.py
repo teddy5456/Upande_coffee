@@ -115,6 +115,7 @@ def ensure_custom_fields():
 					"insert_after": "po_no",
 					"read_only": 1,
 					"no_copy": 1,
+					"search_index": 1,
 					"module": "Upande Coffee",
 				}
 			],
