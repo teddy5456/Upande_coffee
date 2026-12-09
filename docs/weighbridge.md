@@ -64,6 +64,54 @@ The PC app pulls it and cannot change it while it is connected to the ERP.
   on the truck. The split by buckets is proposed and can be edited.
 - Watch the sync chip. "N waiting on PC" that doesn't go down means the PC is offline.
 
+## Movements, pickups and auto-allocation: go-live (Endebess)
+All of this is OFF until **Trip links** is switched on for the scale. Until then the PC and the ERP work as before.
+
+### For the farm office (plain words)
+- **What changes at the bridge.** For a linked trip the operator now picks what the truck carries before it is
+  weighed: the pickups for cherry, the bin for parchment going to or from the dry mill, both bins for a
+  bin-to-bin move, the booking for an outgrower. If the load is not on the list, the operator picks
+  "Not in the list" and the ticket waits for you in the usual way.
+- **What the system now does by itself.** Cherry: the pickups are marked Weighed and share the ticket kg by
+  debes. Bins to dry mill: the intake is posted on that week's estate order and the kg leave the bin. Bin to
+  bin: the move is posted. Outgrower: the intake is posted on the booked order. You do not allocate these.
+- **What stays with you.** Tables to bins is never automatic. Allocate it on the Drying Assignment (one bin per
+  trip). The Drying Assignment closes itself once every coffee type loaded on the tables has been taken off.
+- **"To check".** If something does not fit (a pickup already weighed, a bin that does not hold that much), the
+  ticket stays under *To allocate* with a "To check:" note and nothing is posted. Fix the cause and allocate it
+  by hand.
+- **Full bin.** The operator is warned that a bin is full but is never stopped from weighing.
+- **Amending a cancelled Drying Assignment.** Delete the old type-removal rows first. They are copied across
+  on amend and would be counted twice if the ticket is allocated again.
+- **Undoing a Drying Assignment that closed itself.** Cancel the Drying Assignment first, then its weighbridge
+  allocation.
+- **Checking the store.** The supervisor opens *Bin Movements* (Daily balance, Dry mill trips, Unweighed
+  moves) and *Kg per Debe by Block*. For the first week keep counting the bins by hand and compare.
+
+### Deployment steps
+1. Deploy upande_sensors and upande_coffee, then `bench --site <site> migrate`.
+2. Coffee Settings → Weighbridge: set **Estate Customer** and **Estate Order Item BEFORE Trip links is switched
+   on**. Without them every Bins → dry mill trip is flagged "To check".
+3. Check the link kinds on the load types. Live has only the Cherry type: add the coffee crop and its load
+   types (Tables → storage bins, Bins → dry mill, Outgrower parchment in, Bin → bin) so each has its link kind.
+4. Disable the live Drying Assignment Server Script "Drying Assignment - fix Completed capacity recheck".
+5. Give Coffee Receiver submit on Harvest Pickup (the existing trap: Receive submits the pickup).
+6. Upload PC **1.2.0** (it has the trip pickers) in Sensor Settings → PC App Updates; the version typed must equal
+   the exe VERSION. Install it on the ECE PC **BEFORE** Trip links is switched on for ECE: a PC without the
+   pickers cannot complete a linked trip.
+7. Switch **Trip links** on for scale **ECE only** (Weights & Scales → Scales, or Coffee Settings → Weighbridge).
+8. Phone app: the tractor is required, which needs the OTA update. Release the OTA before, or together with,
+   the go-live.
+9. One week of parallel running, then compare Bin Movements with a physical count of the bins.
+
+### Checking it on the bench
+`bench --site webstore.localhost execute upande_coffee.dev.e2e_weighbridge_movements.run`
+pushes one trip of each kind through `wb.push` as the scale's device user (scale KWB), runs the queued
+auto-allocation inline after commit, lets `wb-receiver@upande.local` allocate the Tables trip, runs the three
+Bin Movements views and Kg per Debe as `wb.supervisor.test@example.com`, prints `OK <kind>` per step and cleans
+up after itself (pass `--kwargs "{'keep': 1}"` to keep the documents). Trip links and the two Coffee Settings
+fields are set for the run only and restored.
+
 ## Bench test kit (webstore.localhost)
 - Scale `KWB` (simulator allowed); device user `weighbridge-kaitet@upande.local`; allocator
   `wb-receiver@upande.local` (Coffee Receiver). Both passwords are `admin`.
