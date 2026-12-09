@@ -129,12 +129,16 @@ class CherryIntake:
 
 @frappe.whitelist()
 def propose_cherry_split(ticket, pickups):
-	"""Split the ticket net over the pickups' block rows by bucket share.
-	Whole kg; the last row takes the rounding remainder."""
+	"""Split the ticket net over the pickups' block rows by bucket share."""
 	_check_allocator()
 	if isinstance(pickups, str):
 		pickups = json.loads(pickups)
-	net = flt(frappe.db.get_value("Weighbridge Ticket", ticket, "net_kg"))
+	return _split_rows(flt(frappe.db.get_value("Weighbridge Ticket", ticket, "net_kg")), pickups)
+
+
+def _split_rows(net, pickups):
+	"""Allocation rows for `net` kg over the pickups' block rows by bucket share.
+	Whole kg; the last row takes the rounding remainder."""
 	rows = []
 	for name in pickups or []:
 		hp = frappe.get_doc("Harvest Pickup", name)
