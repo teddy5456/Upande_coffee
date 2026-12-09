@@ -350,6 +350,27 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 			self.assertEqual((rows[name].link_kind or ""), kind, name)
 			self.assertEqual((rows[name].link_label or ""), label, name)
 
+	def test_link_flow_seeded_and_kept(self):
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		settings = frappe.get_doc("Sensor Settings")
+		for r in settings.load_types:
+			if r.load_type == "Bins → dry mill":
+				r.link_flow = ""
+		settings.save(ignore_permissions=True)
+		ensure_load_types()
+		rows = {r.load_type: r for r in frappe.get_doc("Sensor Settings").load_types}
+		self.assertEqual(rows["Bins → dry mill"].link_flow, "Out")
+		self.assertFalse(rows["Tables → storage bins"].link_flow)
+		settings = frappe.get_doc("Sensor Settings")
+		for r in settings.load_types:
+			if r.load_type == "Bins → dry mill":
+				r.link_flow = "In"
+		settings.save(ignore_permissions=True)
+		ensure_load_types()
+		rows = {r.load_type: r for r in frappe.get_doc("Sensor Settings").load_types}
+		self.assertEqual(rows["Bins → dry mill"].link_flow, "In")
+
 	def test_site_link_kind_kept(self):
 		from upande_coffee.weighbridge.setup import ensure_load_types
 

@@ -20,6 +20,8 @@ LOAD_TYPES = (
 # Added after the first seed: a site seeded before gets it once (Coffee Settings
 # bin_to_bin_seeded marks that), and a site that deletes it does not get it back.
 BIN_TO_BIN = LOAD_TYPES[-1]
+# Load types whose trip takes stock out of the picked location (blank = in).
+LINK_FLOWS = {"Bins → dry mill": "Out"}
 LINK_LABELS = {"pickup": "Pickup", "bin": "Bin", "bin_pair": "From / to bin", "booking": "Outgrower booking"}
 # Upande palette, one per stage: cherry red, tables amber, coffee browns, outgrower teal, dispatch ink, bin brown.
 COLOURS = ("#b91c1c", "#d9962e", "#8a6437", "#53381c", "#228883", "#1c1b19", "#8a6437")
@@ -60,6 +62,7 @@ def ensure_load_types():
 			"crop": crop, "load_type": name, "direction": direction, "active": 1, "party_type": party_type,
 			"allocation_handler": handler, "ask_bags": bags, "ask_batch": batch, "ask_remarks": 1, "color": colour,
 			"link_kind": kind, "link_label": LINK_LABELS.get(kind, ""),
+			"link_flow": LINK_FLOWS.get(name, ""),
 		})
 
 	bin_to_bin_seeded = frappe.db.get_single_value("Coffee Settings", "bin_to_bin_seeded", cache=False)
@@ -86,6 +89,9 @@ def ensure_load_types():
 					changed = True
 				if (r.link_kind or "") and not r.link_label:
 					r.link_label = LINK_LABELS.get(r.link_kind, "")
+					changed = True
+				if LINK_FLOWS.get(name) and not r.link_flow and r.allocation_handler == handler:
+					r.link_flow = LINK_FLOWS[name]
 					changed = True
 	else:
 		if not any((r.crop or "").casefold() == CROP.casefold() for r in settings.crops):
