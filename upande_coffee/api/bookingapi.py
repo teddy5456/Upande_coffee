@@ -27,10 +27,15 @@ from frappe.utils import cint, flt, nowdate
 @frappe.whitelist()
 def get_defaults():
 	"""Growers, parchment types, bins, today's date. Unchanged shape."""
+	from upande_coffee import parchment
+
+	# only types with their own stock item: a booking row links to the Item,
+	# and a type without one would silently book as ungraded parchment
+	legacy = frappe.get_cached_doc("Coffee Settings").parchment_item
+	types = [t for t in frappe.get_all("Parchment Type", pluck="name", order_by="name")
+		if parchment.item_for_type(t) != legacy]
 	return {
-		"parchment_types": frappe.get_all(
-			"Parchment Type", pluck="name", order_by="name",
-		),
+		"parchment_types": types,
 		"growers": frappe.get_all(
 			"Customer", filters={"disabled": 0},
 			fields=["name", "customer_name"],
@@ -92,8 +97,8 @@ def _so_outturn_map(so_names):
 	return {r.custom_source_sales_order: r.name for r in rows}
 
 
-def _so_first_parchment_type(so_names):
-	"""First parchment type per SO (legacy showed one type per booking)."""
+def _so_parchment_types(so_names):
+	"""Every parchment type per SO, in row order -- a booking can carry several."""
 	if not so_names:
 		return {}
 	rows = frappe.get_all(
@@ -104,7 +109,8 @@ def _so_first_parchment_type(so_names):
 	)
 	out = {}
 	for r in rows:
-		out.setdefault(r.parent, r.parchment_type)
+		if r.parchment_type and r.parchment_type not in out.setdefault(r.parent, []):
+			out[r.parent].append(r.parchment_type)
 	return out
 
 
@@ -118,7 +124,8 @@ def _map_so_to_booking_row(so, intake_map, outturn_map, parchment_map):
 		"outturn_number":  so.get("custom_outturn_number") or so.name,
 		"grower":          so.get("customer"),
 		"grower_code":     so.get("custom_grower_code") or "",
-		"parchment_type":  parchment_map.get(so.name) or "",
+		"parchment_type":  ", ".join(parchment_map.get(so.name) or []),
+		"parchment_types": parchment_map.get(so.name) or [],
 		"no_of_bags":      int(so.get("custom_expected_bags") or 0),
 		"bag_weight":      0.06,  # legacy showed empty-bag tare; no equivalent on SO
 		"net_weight":      flt(so.get("custom_expected_parchment_weight_kg")),
@@ -154,7 +161,7 @@ def list_bookings(limit=50):
 	names = [s.name for s in sos]
 	intake_map = _so_intake_map(names)
 	outturn_map = _so_outturn_map(names)
-	parchment_map = _so_first_parchment_type(names)
+	parchment_map = _so_parchment_types(names)
 	return [
 		_map_so_to_booking_row(so, intake_map, outturn_map, parchment_map)
 		for so in sos
@@ -166,26 +173,49 @@ def list_bookings(limit=50):
 # ─────────────────────────────────────────────────────────────────────────
 
 @frappe.whitelist(methods=["POST"])
-def create_booking(parchment_type, no_of_bags, gross_weight,
+def create_booking(parchment_type=None, no_of_bags=0, gross_weight=0,
 					grower=None, bag_weight=0.6, booking_date=None,
-					source_bin=None, outturn_number=None, include_transport=0):
+					source_bin=None, outturn_number=None, include_transport=0, types=None,
+					harvest_date=None):
 	"""Create a Draft Sales Order for a coffee booking -- the same order the
 	desk form builds, so a booking from the dashboard can be submitted,
 	received, milled and billed like any other: coffee order type, the grower's
 	own currency, the Coffee Settings charges price list and, if asked for,
 	transport. net_weight = gross - bags x empty-bag tare; the charge lines and
-	the outturn number come from the Sales Order's before_validate hook."""
-	no_of_bags = int(no_of_bags or 0)
-	gross_weight = flt(gross_weight)
+	the outturn number come from the Sales Order's before_validate hook.
+
+	A grower often brings several parchment types at once (P1, P2, Mbuni...):
+	`types` is a list (or JSON) of {parchment_type, no_of_bags, gross_weight,
+	source_bin}, one Endebess Parchment Type row each, all under one booking
+	and outturn number. The single parchment_type/no_of_bags/gross_weight
+	arguments still work for one type."""
 	bag_weight = flt(bag_weight)
-	net_weight = max(0.0, gross_weight - (no_of_bags * bag_weight))
+	if types:
+		types = frappe.parse_json(types) if isinstance(types, str) else types
+	else:
+		types = [{"parchment_type": parchment_type, "no_of_bags": no_of_bags,
+			"gross_weight": gross_weight, "source_bin": source_bin}]
 
 	if not grower:
 		frappe.throw(_("Grower (Customer) is required."))
-	if not parchment_type:
-		frappe.throw(_("Parchment Type is required."))
-	if net_weight <= 0:
-		frappe.throw(_("Net weight must be above zero - check the gross weight and bag count."))
+	lines = []
+	for i, t in enumerate(types, 1):
+		t = frappe._dict(t)
+		bags = cint(t.no_of_bags)
+		net = max(0.0, flt(t.gross_weight) - bags * bag_weight)
+		if not t.parchment_type:
+			frappe.throw(_("Row {0}: Parchment Type is required.").format(i))
+		if net <= 0:
+			frappe.throw(_("Row {0} ({1}): net weight must be above zero - check the gross weight and bag count.").format(i, t.parchment_type))
+		from upande_coffee import parchment
+
+		# the row links to the stock Item: "P1" -> "Coffee Parchment-P1"
+		lines.append(frappe._dict(parchment_type=parchment.item_for(t.parchment_type), bags=bags, net=net,
+			source_bin=t.source_bin or source_bin or None))
+	if not lines:
+		frappe.throw(_("Add at least one parchment type."))
+	no_of_bags = sum(l.bags for l in lines)
+	net_weight = sum(l.net for l in lines)
 
 	settings = frappe.get_cached_doc("Coffee Settings")
 	so = frappe.new_doc("Sales Order")
@@ -220,13 +250,18 @@ def create_booking(parchment_type, no_of_bags, gross_weight,
 	so.custom_transport_expenses = cint(include_transport)
 	if outturn_number:
 		so.custom_outturn_number = outturn_number  # explicit override
+	if harvest_date:
+		# its week goes into the outturn number; required for outgrowers,
+		# filled with the oldest unbooked harvest day for the estate
+		so.custom_harvest_date = harvest_date
 
-	so.append("custom_parchment_types", {
-		"parchment_type":     parchment_type,
-		"expected_bags":      no_of_bags,
-		"expected_weight_kg": net_weight,
-		"source_warehouse":   source_bin or None,
-	})
+	for l in lines:
+		so.append("custom_parchment_types", {
+			"parchment_type":     l.parchment_type,
+			"expected_bags":      l.bags,
+			"expected_weight_kg": l.net,
+			"source_warehouse":   l.source_bin,
+		})
 
 	# The milling / handling / transport lines are added by the Sales Order's own
 	# before_validate hook (selling_hooks.sync_endebess_service_items) from the
@@ -280,7 +315,7 @@ def pending_transfers():
 		return []
 	names = [s.name for s in sos]
 	intake_map = _so_intake_map(names)
-	parchment_map = _so_first_parchment_type(names)
+	parchment_map = _so_parchment_types(names)
 
 	# First parchment row's source_warehouse per SO (for the UI's bin display).
 	source_rows = frappe.get_all(
@@ -301,7 +336,7 @@ def pending_transfers():
 		pending.append({
 			"name":               so.name,
 			"grower":             so.grower,
-			"parchment_type":     parchment_map.get(so.name) or "",
+			"parchment_type":     ", ".join(parchment_map.get(so.name) or []),
 			"no_of_bags":         int(so.no_of_bags or 0),
 			"net_weight":         flt(so.net_weight),
 			"source_bin":         source_map.get(so.name) or "",
