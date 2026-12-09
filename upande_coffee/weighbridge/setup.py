@@ -37,7 +37,7 @@ CUSTOMISED_ONLY = ("Harvest Pickup",)
 
 
 def after_migrate():
-	for step in (ensure_load_types, ensure_custom_fields, ensure_permissions):
+	for step in AFTER_MIGRATE_STEPS:
 		try:
 			step()
 		except Exception:
@@ -160,3 +160,36 @@ def ensure_permissions():
 			if frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": role}):
 				continue
 			add_permission(doctype, role, 0)
+
+
+# ── ticket print defaults ─────────────────────────────────────────────────────
+DEFAULT_LOGO = "endebess_coffee_logo.png"
+DEFAULT_COMPANY = "Endebess Coffee"
+
+
+def ensure_print_defaults():
+	"""The Endebess Coffee logo and name as the global ticket print defaults, set only
+	where Sensor Settings has none: a value already set is never overwritten, and other
+	farms override them per scale. The logo is a public File attached to Sensor Settings,
+	made once from the app image (reused, not copied, on later runs)."""
+	if not frappe.db.exists("DocType", SETTINGS):
+		return
+	meta = frappe.get_meta(SETTINGS)
+	if meta.has_field("print_logo") and not frappe.db.get_single_value(SETTINGS, "print_logo", cache=False):
+		url = frappe.db.get_value("File", {"attached_to_doctype": SETTINGS, "attached_to_name": SETTINGS,
+			"file_name": DEFAULT_LOGO, "is_private": 0}, "file_url")
+		if not url:
+			path = frappe.get_app_path("upande_coffee", "public", "images", DEFAULT_LOGO)
+			with open(path, "rb") as fh:
+				content = fh.read()
+			f = frappe.get_doc({"doctype": "File", "file_name": DEFAULT_LOGO, "content": content, "is_private": 0,
+				"attached_to_doctype": SETTINGS, "attached_to_name": SETTINGS})
+			f.insert(ignore_permissions=True)
+			url = f.file_url
+		frappe.db.set_single_value(SETTINGS, "print_logo", url)
+	if meta.has_field("print_company_name") and not frappe.db.get_single_value(SETTINGS, "print_company_name", cache=False):
+		frappe.db.set_single_value(SETTINGS, "print_company_name", DEFAULT_COMPANY)
+	frappe.clear_document_cache(SETTINGS, SETTINGS)
+
+
+AFTER_MIGRATE_STEPS = (ensure_load_types, ensure_custom_fields, ensure_permissions, ensure_print_defaults)

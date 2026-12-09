@@ -571,6 +571,51 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		ensure_load_types()
 		self.assertNotIn(BIN_TO_BIN, [r.load_type for r in frappe.get_doc("Sensor Settings").load_types])
 
+	def test_print_defaults_seed_logo_once(self):
+		from upande_coffee.weighbridge import setup
+
+		def logo_files():
+			return frappe.get_all("File", filters={"attached_to_doctype": "Sensor Settings",
+				"file_name": ("like", "endebess\\_coffee\\_logo%")}, pluck="name")
+
+		before = set(logo_files())
+		app_bytes = open(frappe.get_app_path("upande_coffee", "public", "images", "endebess_coffee_logo.png"), "rb").read()
+		frappe.db.set_single_value("Sensor Settings", {"print_logo": "", "print_company_name": ""})
+		frappe.clear_document_cache("Sensor Settings", "Sensor Settings")
+		try:
+			self.assertIn(setup.ensure_print_defaults, setup.AFTER_MIGRATE_STEPS)
+			setup.ensure_print_defaults()
+			url = frappe.db.get_single_value("Sensor Settings", "print_logo", cache=False)
+			self.assertTrue(url)
+			f = frappe.get_doc("File", {"file_url": url})
+			self.assertEqual((f.is_private, f.attached_to_doctype, f.attached_to_name),
+				(0, "Sensor Settings", "Sensor Settings"))
+			self.assertEqual(f.get_content(), app_bytes)
+			self.assertEqual(frappe.db.get_single_value("Sensor Settings", "print_company_name", cache=False),
+				"Endebess Coffee")
+			files = set(logo_files())
+			# re-run: nothing new, nothing changed
+			setup.ensure_print_defaults()
+			self.assertEqual(set(logo_files()), files)
+			self.assertEqual(frappe.db.get_single_value("Sensor Settings", "print_logo", cache=False), url)
+			# blanked again while the seeded File is still there: it is reused, not copied
+			frappe.db.set_single_value("Sensor Settings", "print_logo", "")
+			setup.ensure_print_defaults()
+			self.assertEqual(set(logo_files()), files)
+			self.assertEqual(frappe.db.get_single_value("Sensor Settings", "print_logo", cache=False), url)
+			# a farm's own values are never overwritten
+			frappe.db.set_single_value("Sensor Settings", {"print_logo": "/files/other_farm.png",
+				"print_company_name": "Other Farm"})
+			setup.ensure_print_defaults()
+			self.assertEqual(frappe.db.get_single_value("Sensor Settings", "print_logo", cache=False),
+				"/files/other_farm.png")
+			self.assertEqual(frappe.db.get_single_value("Sensor Settings", "print_company_name", cache=False),
+				"Other Farm")
+			self.assertEqual(set(logo_files()), files)
+		finally:
+			for name in set(logo_files()) - before:  # removes the copy written to disk
+				frappe.delete_doc("File", name, ignore_permissions=True, force=True)
+
 
 BIN_TO_BIN = "Bin → bin"
 
