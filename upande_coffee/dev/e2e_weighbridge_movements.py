@@ -16,7 +16,7 @@ Tables trip against a Drying Assignment; the supervisor then runs Bin Movements
 Everything is committed for real (so the commit-then-enqueue path is the one
 tested), then cleaned up in reverse order: allocations/Drying Assignment
 cancelled, documents deleted, Coffee Settings and the scale's Trip links put
-back. Pass keep=1 to leave the documents for inspection (the settings are still
+back. Pass fail=1 to force a failure half-way and watch the restore and cleanup. Pass keep=1 to leave the documents for inspection (the settings are still
 restored). Own tickets all start with KWB-E2E.
 """
 
@@ -37,7 +37,7 @@ OUTGROWER, BIN_TO_BIN = "Outgrower parchment in", "Bin → bin"
 P1 = "Coffee Parchment-P1"
 SRC_BIN, DST_BIN = "BIN 6 - KL", "BIN 1 - KL"  # BIN 6 holds the seeded P1; BIN 1 takes tables and transfers
 
-state = {"tickets": [], "jobs": [], "made": [], "n": 0, "start": None}
+state = {"tickets": [], "jobs": [], "made": [], "n": 0, "start": None, "week_orders": set(), "existing_week_orders": set()}
 
 
 def check(label, got, want):
@@ -106,6 +106,9 @@ def allocation_for(t):
 def assert_auto(t):
 	d = allocation_for(t)
 	assert d, f"{t} was not allocated: {ticket(t)}"
+	if d.sales_order and frappe.db.get_value("Sales Order", d.sales_order, "custom_estate_week") \
+			and d.sales_order not in state["existing_week_orders"]:
+		state["week_orders"].add(d.sales_order)  # made by this run: cleaned up even if an assert below fails
 	check("auto allocation", (d.docstatus, d.auto_allocated, d.owner), (1, 1, "Administrator"))
 	check("ticket status", ticket(t).allocation_status, "Allocated")
 	return d
@@ -141,13 +144,15 @@ def ensure_users():
 	assert frappe.db.exists("User", SUPERVISOR), f"{SUPERVISOR} is missing (created in Task 7)"
 
 
+def scale_row():
+	return frappe.db.get_value("Weighing Scale", {"parent": "Sensor Settings", "ticket_prefix": SCALE}, "name")
+
+
 def set_trip_links(value):
-	s = frappe.get_doc("Sensor Settings")
-	for r in s.scales:
-		if r.ticket_prefix == SCALE:
-			r.trip_links = value
-	s.save(ignore_permissions=True)
+	"""Only the one field on the scale's child row, not a save of the whole Sensor Settings."""
+	frappe.db.set_value("Weighing Scale", scale_row(), "trip_links", value, update_modified=False)
 	frappe.clear_document_cache("Sensor Settings", "Sensor Settings")
+	frappe.db.commit()
 
 
 def receive_into_bin(item, warehouse, kg):
@@ -225,45 +230,54 @@ def _wipe_ledgers(doctype, name):
 
 
 def cleanup():
+	"""Removes only what this run made: named documents, never a time window."""
 	frappe.set_user("Administrator")
 	frappe.db.rollback()
 	tickets = state["tickets"]
-	# everything this run posted is found by creation time too: a cancel clears the links on the documents
-	ses = set(frappe.get_all("Stock Entry", filters={"creation": [">=", state["start"]]}, pluck="name"))
-	intakes = set(frappe.get_all("Coffee Intake", filters={"creation": [">=", state["start"]]}, pluck="name"))
 	allocs = frappe.get_all("Coffee Weighbridge Allocation", filters={"ticket": ["in", tickets or [""]]},
-		fields=["name", "docstatus", "drying_assignment", "coffee_intake", "stock_entry"])
-	# 1. a Drying Assignment that closed itself is cancelled first, then its allocation
-	for d in allocs:
-		if d.drying_assignment and frappe.db.get_value("Drying Assignment", d.drying_assignment, "docstatus") == 1:
-			frappe.get_doc("Drying Assignment", d.drying_assignment).cancel()
-	for d in allocs:
-		if frappe.db.get_value("Coffee Weighbridge Allocation", d.name, "docstatus") == 1:
-			frappe.get_doc("Coffee Weighbridge Allocation", d.name).cancel()
-	# 2. then delete what they made, newest first
+		fields=["name", "drying_assignment", "coffee_intake", "stock_entry"])
+	# own names, read before any cancel clears the links
+	ses = {m[1] for m in state["made"] if m[0] == "Stock Entry"}
+	intakes = set()
+	das = [m[1] for m in state["made"] if m[0] == "Drying Assignment"]
 	for d in allocs:
 		if d.stock_entry:
 			ses.add(d.stock_entry)
+		if d.coffee_intake:
+			intakes.add(d.coffee_intake)
+			se = frappe.db.get_value("Coffee Intake", d.coffee_intake, "intake_stock_entry")
+			if se:
+				ses.add(se)
+		if d.drying_assignment and d.drying_assignment not in das:
+			das.append(d.drying_assignment)
+	for name in das:
+		if frappe.db.exists("Drying Assignment", name):
+			for f in ("linked_repack_entry", "load_stock_entry"):
+				v = frappe.db.get_value("Drying Assignment", name, f)
+				if v:
+					ses.add(v)
+	# a Drying Assignment that closed itself is cancelled first, then its allocation
+	for name in das:
+		if frappe.db.get_value("Drying Assignment", name, "docstatus") == 1:
+			frappe.get_doc("Drying Assignment", name).cancel()
+	for d in allocs:
+		if frappe.db.get_value("Coffee Weighbridge Allocation", d.name, "docstatus") == 1:
+			frappe.get_doc("Coffee Weighbridge Allocation", d.name).cancel()
 	for d in allocs:
 		_delete("Coffee Weighbridge Allocation", d.name)
 	for name in intakes:
 		_delete("Coffee Intake", name)
-	for dt, name in reversed(state["made"]):
-		if dt == "Drying Assignment" and frappe.db.exists(dt, name):
-			doc = frappe.get_doc(dt, name)
-			for f in ("linked_repack_entry", "load_stock_entry"):
-				if doc.get(f):
-					ses.add(doc.get(f))
-			if doc.docstatus == 1:
-				doc.cancel()
-			_delete(dt, name)
+	for name in das:
+		_delete("Drying Assignment", name)
 	for name in ses:
 		if frappe.db.get_value("Stock Entry", name, "docstatus") == 1:
 			frappe.get_doc("Stock Entry", name).cancel()
 	for name in ses:
-		_wipe_ledgers("Stock Entry", name)
+		_wipe_ledgers("Stock Entry", name)  # scoped to voucher_no = this run's own entry
 		_delete("Stock Entry", name)
-	# week order(s) the auto intake created for this run, and the outgrower booking
+	# the week order(s) the auto intake created, the outgrower booking, pickups, logs, customer, picker, user
+	for name in state["week_orders"]:
+		state["made"].append(("Sales Order", name))
 	for dt, name in reversed(state["made"]):
 		if dt in ("Sales Order", "Harvest Pickup", "Harvest Log", "Customer", "Harvester", "User"):
 			if dt == "Sales Order" and frappe.db.get_value(dt, name, "docstatus") == 1:
@@ -271,12 +285,6 @@ def cleanup():
 			if dt == "Harvest Pickup" and frappe.db.exists(dt, name):
 				frappe.db.set_value(dt, name, "docstatus", 0)
 			_delete(dt, name)
-	for name in frappe.get_all("Sales Order", filters={"custom_estate_week": ["is", "set"], "docstatus": ["<", 2]},
-			pluck="name"):
-		if name in state.get("created_week_orders", ()):
-			if frappe.db.get_value("Sales Order", name, "docstatus") == 1:
-				frappe.get_doc("Sales Order", name).cancel()
-			_delete("Sales Order", name)
 	for t in tickets:  # tickets refuse delete_doc (the PC owns them), so the test rows go straight out
 		frappe.db.delete("Weighbridge Event", {"ticket": t})
 		frappe.db.delete("Weighbridge Ticket", {"name": t})
@@ -284,18 +292,20 @@ def cleanup():
 
 
 # ---------------------------------------------------------------- the run
-def run(keep=0):
+def run(keep=0, fail=0):
 	from upande_coffee.weighbridge.estate_order import week_key, week_order  # noqa: F401
 	from upande_coffee.weighbridge.setup import ensure_load_types
 
+	if not (frappe.conf.developer_mode and str(frappe.local.site).endswith(".localhost")):
+		raise RuntimeError("This script posts and deletes real documents: it runs only on a developer-mode "
+			f"*.localhost site (this is {frappe.local.site}, developer_mode={frappe.conf.developer_mode}).")
 	frappe.set_user("Administrator")
-	state["start"] = now_datetime()
 	ensure_load_types()
-	row = next(r for r in frappe.get_doc("Sensor Settings").scales if r.ticket_prefix == SCALE)
-	device_user, old_links = row.device_user, row.trip_links
+	assert scale_row(), f"scale {SCALE} not found in Sensor Settings"
+	device_user, old_links = frappe.db.get_value("Weighing Scale", scale_row(), ["device_user", "trip_links"])
 	old = frappe._dict({k: frappe.db.get_single_value("Coffee Settings", k, cache=False)
 		for k in ("estate_customer", "estate_order_item")})
-	existing_week_orders = set(frappe.get_all("Sales Order", filters={"custom_estate_week": ["is", "set"]}, pluck="name"))
+	state["existing_week_orders"] = set(frappe.get_all("Sales Order", filters={"custom_estate_week": ["is", "set"]}, pluck="name"))
 	print(f"device user {device_user}; auto-allocation jobs are run inline after commit (workers are not relied on)")
 	try:
 		ensure_users()
@@ -307,7 +317,7 @@ def run(keep=0):
 		frappe.db.commit()
 		base = {b: day_row(b) for b in (SRC_BIN, DST_BIN)}
 		base_block = block_row()
-		receive_into_bin(P1, SRC_BIN, 3000)
+		seed = receive_into_bin(P1, SRC_BIN, 3000)
 		da = make_da()
 		pk1, pk2 = make_pickup(10), make_pickup(30)
 		frappe.db.commit()
@@ -349,8 +359,6 @@ def run(keep=0):
 		d = assert_auto(t_dm)
 		check("week order", d.sales_order, week_order(today()))
 		check("order is the estate week order", bool(frappe.db.get_value("Sales Order", d.sales_order, "custom_estate_week")), True)
-		if d.sales_order not in existing_week_orders:
-			state.setdefault("created_week_orders", set()).add(d.sales_order)
 		intake = frappe.get_doc("Coffee Intake", d.coffee_intake)
 		check("intake", (intake.docstatus, intake.items[0].parchment_type, intake.items[0].source_warehouse),
 			(1, P1, DST_BIN))
@@ -365,6 +373,9 @@ def run(keep=0):
 		check("bins moved", (bin_qty(P1, SRC_BIN), bin_qty(P1, DST_BIN)), (src - 800, dst + 800))
 		ok("Bin -> bin", f"{SRC_BIN} -{800} / {DST_BIN} +{800}")
 
+		if fail:  # proves the restore and cleanup after a mid-run failure (the outgrower booking is not made yet)
+			raise RuntimeError("forced failure (fail=1)")
+
 		# --- Outgrower booking: auto intake on the booked order
 		cust = ensure_customer("WB E2E Outgrower")
 		so = make_booking(cust)
@@ -376,7 +387,10 @@ def run(keep=0):
 		ok("Outgrower booking", f"intake {intake.name} on {so.name}")
 
 		# --- Not in the list: no links -> stays To Allocate, no flag, no allocation
+		stock_before = (bin_qty(P1, SRC_BIN), bin_qty(P1, DST_BIN), frappe.db.count("Coffee Intake"))
 		t_nl = push(device_user, INTERNAL, 9000, 8700, {})
+		check("not in the list: no stock moved", (bin_qty(P1, SRC_BIN), bin_qty(P1, DST_BIN),
+			frappe.db.count("Coffee Intake")), stock_before)
 		check("not in the list", (allocation_for(t_nl), ticket(t_nl).allocation_status, ticket(t_nl).allocation_flag),
 			(None, "To Allocate", None))
 		ok("Not in the list", "stays To Allocate, nothing posted")
@@ -400,11 +414,22 @@ def run(keep=0):
 			("posted", 400, ""))
 		check("no-links dry mill trip flagged", (trips[t_nl]["intake_status"], trips[t_nl]["flag"]), ("none", "no intake"))
 		ok("Bin Movements: Dry mill trips")
+		from upande_coffee.stock import apply_coffee_defaults
+
+		manual = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Transfer", "company": "Kaitet Ltd.",
+			"items": [{"item_code": P1, "qty": 50, "s_warehouse": SRC_BIN, "t_warehouse": DST_BIN, "uom": "Kilogram",
+				"allow_zero_valuation_rate": 1, "basic_rate": 0}]})  # a move with no ticket behind it
+		apply_coffee_defaults(manual)
+		manual.insert(ignore_permissions=True)
+		manual.submit()
+		made("Stock Entry", manual.name)
+		frappe.db.commit()
 		unweighed = {r["voucher_no"] for r in run_report("Bin Movements", view="Unweighed moves")}
 		own = {frappe.db.get_value("Coffee Weighbridge Allocation", n, "stock_entry") for n in
 			(allocation_for(t_bb).name,)}
 		own.add(frappe.db.get_value("Coffee Intake", allocation_for(t_dm).coffee_intake, "intake_stock_entry"))
 		check("weighed moves not listed as unweighed", unweighed & own, set())
+		check("ticketless transfer listed as unweighed", manual.name in unweighed, True)
 		ok("Bin Movements: Unweighed moves")
 		blk = block_row()
 		check("kg per debe kg", flt(blk["kg"]) - flt(base_block.get("kg")), 4000)

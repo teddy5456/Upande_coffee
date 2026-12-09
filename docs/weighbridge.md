@@ -90,7 +90,8 @@ All of this is OFF until **Trip links** is switched on for the scale. Until then
 
 ### Deployment steps
 1. Deploy upande_sensors and upande_coffee, then `bench --site <site> migrate`.
-2. Coffee Settings → Weighbridge: set **Estate Customer** and **Estate Order Item BEFORE Trip links is switched
+2. Coffee Settings → Weighbridge: set **Estate Customer** (the estate's own internal customer) and **Estate Order Item**
+   (the item put on the weekly estate order that the dry-mill intakes post against) BEFORE Trip links is switched
    on**. Without them every Bins → dry mill trip is flagged "To check".
 3. Check the link kinds on the load types. Live has only the Cherry type: add the coffee crop and its load
    types (Tables → storage bins, Bins → dry mill, Outgrower parchment in, Bin → bin) so each has its link kind.
@@ -99,7 +100,8 @@ All of this is OFF until **Trip links** is switched on for the scale. Until then
 6. Upload PC **1.2.0** (it has the trip pickers) in Sensor Settings → PC App Updates; the version typed must equal
    the exe VERSION. Install it on the ECE PC **BEFORE** Trip links is switched on for ECE: a PC without the
    pickers cannot complete a linked trip.
-7. Switch **Trip links** on for scale **ECE only** (Weights & Scales → Scales, or Coffee Settings → Weighbridge).
+7. Switch **Trip links** on for scale **ECE only**. It is a tick on the scale's row in Coffee Settings → Weighbridge →
+   Scales (the settings door mirrors it to Sensor Settings → Weights & Scales; either place works).
 8. Phone app: the tractor is required, which needs the OTA update. Release the OTA before, or together with,
    the go-live.
 9. One week of parallel running, then compare Bin Movements with a physical count of the bins.
@@ -109,8 +111,9 @@ All of this is OFF until **Trip links** is switched on for the scale. Until then
 pushes one trip of each kind through `wb.push` as the scale's device user (scale KWB), runs the queued
 auto-allocation inline after commit, lets `wb-receiver@upande.local` allocate the Tables trip, runs the three
 Bin Movements views and Kg per Debe as `wb.supervisor.test@example.com`, prints `OK <kind>` per step and cleans
-up after itself (pass `--kwargs "{'keep': 1}"` to keep the documents). Trip links and the two Coffee Settings
-fields are set for the run only and restored.
+up after itself, touching only the documents it made (pass `--kwargs "{'keep': 1}"` to keep them, `{'fail': 1}`
+to force a mid-run failure). It refuses to run unless the site is developer-mode and ends in `.localhost`. Trip
+links and the two Coffee Settings fields are set for the run only and restored.
 
 ## Bench test kit (webstore.localhost)
 - Scale `KWB` (simulator allowed); device user `weighbridge-kaitet@upande.local`; allocator
