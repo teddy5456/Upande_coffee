@@ -36,6 +36,23 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 - Extras pull interval on the PC: 120 s. Normal pull stays 900 s.
 - PC app version after this work: `1.2.0`.
 
+### Portability (user, 2026-12-09)
+
+Weights & Scales runs on every farm's weighbridge, for every crop. Every new behaviour is a setting and is OFF until switched on:
+- **Per scale** (Weighing Scale row): `trip_links` Check, default 0. Off → the pull sends no `extras`, the PC shows no pickers, tickets carry no `links`, nothing auto-allocates for that scale. ECE (Endebess) is switched on at go-live, not by code.
+- **Per load type**: `link_kind` (`""` = none) and `link_label` (Data; what the operator is asked for, e.g. "Pickup", "Bin", "Booking"). Blank label → generic default by kind: `pickup`→"Record", `bin`→"Location", `bin_pair`→"From / to location", `booking`→"Booking".
+- The PC app and upande_sensors never use coffee words (pickup, bin, debe, outturn). Extras use generic shapes; the coffee hook fills them (Task 3). On screen, the count unit comes from the record (`count_label`, e.g. "debes").
+- Print layout: global defaults (Sensor Settings) with per-scale overrides `print_logo`, `print_company_name`, `print_company_details` on the Weighing Scale row (blank = global).
+
+### Must not break (user, 2026-12-09)
+
+- A PC on 1.2.0 against an ERP without these fields (no `extras`, no `link_kind`) weighs and syncs exactly as 1.1.x.
+- A PC on 1.1.x against the new ERP works unchanged (`links` optional; unknown pull keys ignored).
+- Extras that fail to load, are empty or stale never block a weighing: every picker has **Not in the list** → `links = {}` → the ticket goes to the office as today.
+- Unknown `link_kind` values are treated as none (PC and ERP).
+- In the ERP, an exception in a `weighbridge_pull_extras` hook is logged and that hook's keys are left out; `pull` still answers. An exception in `weighbridge_auto_allocate` never fails `push` (job runs after commit, its own error handling, Task 6).
+- Each of these has a test in the owning task.
+
 ## Review Focus
 
 1. **Ticket arrives twice** (outbox retry after a timeout): `_same_ticket_or_clash` returns `exists`; auto-allocate must not run a second time or create a second allocation → test in Task 6.
@@ -49,7 +66,8 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 ### Task 1: Sensors — `link_kind`, ticket `links`, extras hook, auto-allocate hook
 
 **Files:**
-- Modify: `upande_sensors/upande_sensors/doctype/weighing_load_type/weighing_load_type.json` (new Select `link_kind`, options `\npickup\nbin\nbin_pair\nbooking`, after `allocation_handler`)
+- Modify: `upande_sensors/upande_sensors/doctype/weighing_load_type/weighing_load_type.json` (new Select `link_kind`, options `\npickup\nbin\nbin_pair\nbooking`, and Data `link_label`, after `allocation_handler`)
+- Modify: Weighing Scale child doctype json (`trip_links` Check default 0; `print_logo` Attach Image; `print_company_name` Data; `print_company_details` Small Text — in a "Trip links & print" section)
 - Modify: Weighbridge Ticket doctype json (new JSON field `links`, read-only, after `extra`)
 - Modify: `upande_sensors/upande_sensors/api/weighbridge.py` (`pull`, `_apply_ticket`, new `pull_extras`, new `_after_ticket_insert`)
 - Modify: `upande_sensors/upande_sensors/hooks.py` (declare empty `weighbridge_pull_extras = []`, `weighbridge_auto_allocate = []`)
@@ -59,12 +77,17 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 - Produces: hook `weighbridge_pull_extras` = list of dotted paths, each `fn(bridge: frappe._dict) -> dict`; results merged into `pull()["extras"]` (later keys win).
 - Produces: `@frappe.whitelist() pull_extras(weighbridge: str) -> {"extras": dict, "server_time": str}` (device-user check via `_device_bridge`).
 - Produces: hook `weighbridge_auto_allocate` = list of dotted paths, each `fn(ticket_name: str) -> None`; called after a NEW ticket insert when `allocation_status == "To Allocate"` and `links` is non-empty, via `frappe.enqueue(path, ticket_name=..., enqueue_after_commit=True, now=frappe.flags.in_test)`. Not called on `exists`.
-- Produces: `pull()["load_types"][i]["link_kind"]` (str, `""` when unset); ticket field `links` (dict or None).
+- Produces: `pull()["load_types"][i]["link_kind"]` and `["link_label"]` (str; label defaulted by kind); `pull()["weighbridge"]["trip_links"]` (0/1); `pull()["extras"]` only when `trip_links` = 1 (else `{}`); `pull_extras` returns `{"extras": {}}` when off; ticket field `links` (dict or None), ignored (stored as None) when the scale's `trip_links` = 0.
+- Produces: `wc.print_layout(bridge=None)` — scale overrides win over globals for logo/company name/details; `pull()["print_layout"] = wc.print_layout(bridge)`.
 
 - [ ] **Step 1: Write failing tests** in `test_weighbridge.py`:
   - `test_pull_carries_link_kind_and_extras`: set a load type's `link_kind="bin"`; patch `frappe.get_hooks` for `weighbridge_pull_extras` to a test function returning `{"bins": [1]}`; assert `pull(...)["load_types"][..]["link_kind"] == "bin"` and `pull(...)["extras"] == {"bins": [1]}`.
   - `test_ticket_links_stored_and_capped`: push a ticket with `links={"bin": "BIN 1 - KL"}` → stored dict equal; push one whose `json.dumps(links)` > 2000 chars → result status `error`, message contains `links`.
   - `test_auto_allocate_hook_called_once`: hook records calls; push the same ticket twice → recorded `[ticket_no]` exactly once; a ticket without `links` → not called.
+  - `test_trip_links_off_by_default`: a new scale row has `trip_links == 0`; its pull has `extras == {}`; a ticket pushed with links stores `links` None and the hook is not called.
+  - `test_failing_extras_hook_does_not_break_pull`: hook raises → `pull` returns, other hooks' keys present, an Error Log row is written.
+  - `test_unknown_link_kind_sent_as_blank` (set `link_kind` via db to `"zzz"` → pull sends `""`).
+  - `test_print_layout_scale_override`: global logo A, scale logo B → `print_layout(bridge)["logo"]` is B's data URI; blank scale value → global.
 - [ ] **Step 2: Run** `bench --site webstore.localhost run-tests --module upande_sensors.api.test_weighbridge` — expect the 3 new tests to FAIL.
 - [ ] **Step 3: Implement.** `_apply_ticket`: accept `d.get("links")` only if a dict with str keys, max 2000 chars JSON, else raise `ValueError("links must be a small JSON object")`; store on the ticket; after `ticket.insert` call `_after_ticket_insert(ticket)`. `pull` adds `"link_kind"` to the load-type keys and `"extras": _extras(bridge)`. Add `link_kind` to `wc.load_type` output if `weighing_config` filters columns.
 - [ ] **Step 4: Run** the module — all tests PASS (old ones too).
@@ -83,7 +106,7 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 
 **Interfaces:**
 - Produces: link kinds per seeded load type — `Cherry → wet mill`/`Cherry → drying tables` → `pickup`; `Tables → storage bins` → `bin`; `Bins → dry mill` → `bin`; `Bin → bin` → `bin_pair`; `Outgrower parchment in` → `booking`; `Clean coffee out` → `""`.
-- Produces: `link_kind` is set on existing seeded rows only when blank (a site's own choice is kept).
+- Produces: `link_kind` and `link_label` ("Pickup", "Bin", "From / to bin", "Outgrower booking") are set on seeded rows only when blank (a site's own choice is kept). `trip_links` on scales is never set by code.
 
 - [ ] **Step 1: Failing tests** `test_link_kinds_seeded_and_bin_to_bin_added` (after `ensure_load_types()`, every seeded row in `Sensor Settings.load_types` has the link kind above and `Bin → bin` exists with handler `Coffee Bin Transfer`) and `test_site_link_kind_kept` (set `Bins → dry mill` to `"pickup"`, re-run `ensure_load_types()`, still `"pickup"`).
 - [ ] **Step 2: Run** module `upande_coffee.weighbridge.test_weighbridge_allocation` — FAIL.
@@ -101,12 +124,13 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 
 **Interfaces:**
 - Consumes: `handlers.OPEN_PICKUP_STATES`, `post_harvest.bins.bin_rows/held_kg`, `parchment.type_items`.
-- Produces: `pull_extras(bridge) -> {"open_pickups": list, "bins": list, "bookings": list, "as_of": str}` where
-  - open pickup = `{"name", "date", "tractor", "tractor_plate" (Asset.asset_name, stripped, upper), "plate_key" (plate without spaces), "total_buckets", "blocks": [{"block", "buckets"}], "owner"}` — pickups with `docstatus 0`, state in `OPEN_PICKUP_STATES`, no `weighbridge_ticket`, `date >= today − 1`;
-  - bin = `{"warehouse", "parchment_type", "capacity_kg", "held_kg", "active"}` from `bin_rows(active_only=False)`;
-  - booking = `{"sales_order", "customer", "outturn", "date"}` — submitted Sales Orders whose customer is not internal, `custom_outturn_number` set, `transaction_date >= today − 30`, and no Coffee Intake with `docstatus < 2` on them.
+- Produces: `pull_extras(bridge) -> {"records": list, "locations": list, "bookings": list, "as_of": str}` — generic shapes the PC understands (no coffee words in keys):
+  - record (an open Harvest Pickup) = `{"name", "date", "vehicle" (tractor Asset.asset_name, stripped, upper, "" when none), "vehicle_key" (vehicle without spaces), "count" (total_buckets), "count_label": "debes", "lines": ["Blocks 4, 7"], "parts": [{"label": block, "count": buckets}]}` — pickups with `docstatus 0`, state in `OPEN_PICKUP_STATES`, no `weighbridge_ticket`, `date >= today − 1`;
+  - location (a bin) = `{"name": warehouse, "label": warehouse, "kind": parchment_type, "capacity_kg", "held_kg", "active"}` from `bin_rows(active_only=False)`;
+  - booking = `{"name": sales_order, "party": customer, "label": outturn, "date"}` — submitted Sales Orders whose customer is not internal, `custom_outturn_number` set, `transaction_date >= today − 30`, and no Coffee Intake with `docstatus < 2` on them.
+- Returns `{}` for scales whose crops don't include the coffee crop (`setup.CROP`), so other farms' scales get nothing from coffee.
 
-- [ ] **Step 1: Failing tests:** `test_open_pickup_listed_with_plate_key` (pickup with tractor Asset named `" KTCB 485H"` → `plate_key == "KTCB485H"`, blocks listed); `test_weighed_pickup_not_listed`; `test_bins_report_held_kg`; `test_booking_listed_until_intake_exists`.
+- [ ] **Step 1: Failing tests:** `test_open_pickup_listed_with_vehicle_key` (pickup with tractor Asset named `" KTCB 485H"` → `vehicle_key == "KTCB485H"`, `count_label == "debes"`, parts listed); `test_non_coffee_scale_gets_nothing`; `test_weighed_pickup_not_listed`; `test_bins_report_held_kg`; `test_booking_listed_until_intake_exists`.
 - [ ] **Step 2: Run** `--module upande_coffee.weighbridge.test_weighbridge_extras` — FAIL.
 - [ ] **Step 3: Implement** with one `frappe.get_all` per list (no per-row queries except `held_kg` per bin; bins ≤ ~10).
 - [ ] **Step 4: Run** — PASS.
@@ -165,13 +189,14 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 **Interfaces:**
 - Consumes: Task 1 hook signature, Task 3 shapes (PC sends `links` built from them), Task 4 `week_order`, Task 5 handlers, `handlers.propose_cherry_split` logic (call the split body without `_check_allocator`: extract `_split_rows(net, pickups) -> list[dict]` and have `propose_cherry_split` use it).
 - Produces: `auto_allocate(ticket_name: str) -> None`. `links` contract per handler:
-  - Cherry: `{"harvest_pickups": [str, ...]}` → rows from `_split_rows`.
-  - Internal intake: `{"bin": str}` → one row `{parchment_type: bin's type item, qty_kg: net, bags: ticket.bags, warehouse: bin}`, `sales_order = week_order(ticket.posting_date)`.
-  - Outgrower: `{"sales_order": str}` → one row `{parchment_type: ticket.item or Coffee Settings parchment_item, qty_kg: net, bags: ticket.bags}`.
-  - Bin → bin: `{"bin": from, "to_bin": to}`.
-  - Drying removal: returns without doing anything (office step); the bin from `links["bin"]` is used only by the office form pre-fill (Step 3 below).
+  The PC sends generic keys: `{"records": [names]}`, `{"location": name}`, `{"location": from, "to_location": to}`, `{"booking": name}`.
+  - Cherry: `{"records": [pickup names]}` → rows from `_split_rows`.
+  - Internal intake: `{"location": bin}` → one row `{parchment_type: bin's type item, qty_kg: net, bags: ticket.bags, warehouse: bin}`, `sales_order = week_order(ticket.posting_date)`.
+  - Outgrower: `{"booking": sales_order}` → one row `{parchment_type: ticket.item or Coffee Settings parchment_item, qty_kg: net, bags: ticket.bags}`.
+  - Bin → bin: `{"location": from, "to_location": to}`.
+  - Drying removal: returns without doing anything (office step); `links["location"]` is used only by the office form pre-fill (Step 3 below).
 - Behaviour: runs under `frappe.set_user("Administrator")` (restore the previous user in `finally`); inside a savepoint; on any exception rolls back to the savepoint and sets the ticket `allocation_flag = "To check: " + message[:120]` via `frappe.db.set_value` (status stays `To Allocate`) and adds an `_erp_event`-style "AUTO_FAILED" event; skips when the ticket is not `Valid` / `To Allocate` or an allocation already exists.
-- Produces: office pre-fill — `coffee_weighbridge_allocation.js` `ticket` change: when the ticket has `links.bin` and handler `Coffee Drying Removal`, add one row with `warehouse = links.bin`, `qty_kg = net_kg`.
+- Produces: office pre-fill — `coffee_weighbridge_allocation.js` `ticket` change: when the ticket has `links.location` and handler `Coffee Drying Removal`, add one row with `warehouse = links.location`, `qty_kg = net_kg`.
 
 - [ ] **Step 1: Failing tests** (push tickets with `links` through `wb.push`, hook runs now in tests):
   - `test_cherry_ticket_auto_allocated_to_pickups` (pickup → Weighed, allocation `auto_allocated == 1`, owner Administrator).
@@ -200,7 +225,7 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 
 **Interfaces:**
 - `bin_movements.execute(filters)` filters: `from_date`, `to_date` (default this week), `warehouse` (optional bin), `view` ∈ `Daily balance | Dry mill trips | Unweighed moves`.
-  - Daily balance columns: date, bin, opening_kg, in_tables_kg, in_bin_kg, out_dry_mill_kg, out_bin_kg, closing_kg, awaiting_office (count of Valid `Tables → storage bins` tickets with `links.bin` = bin and `allocation_status = "To Allocate"`). Opening/closing from Stock Ledger Entry `qty_after_transaction` summed over parchment items; ins/outs from SLE grouped by `voucher_type` → ticket via the allocation (`Coffee Intake.weighbridge_ticket`, DA `type_removals.weighbridge_ticket`, allocation `stock_entry`).
+  - Daily balance columns: date, bin, opening_kg, in_tables_kg, in_bin_kg, out_dry_mill_kg, out_bin_kg, closing_kg, awaiting_office (count of Valid `Tables → storage bins` tickets with `links.location` = bin and `allocation_status = "To Allocate"`). Opening/closing from Stock Ledger Entry `qty_after_transaction` summed over parchment items; ins/outs from SLE grouped by `voucher_type` → ticket via the allocation (`Coffee Intake.weighbridge_ticket`, DA `type_removals.weighbridge_ticket`, allocation `stock_entry`).
   - Dry mill trips: ticket, created_at, bin, net_kg, coffee_intake, intake_status (none/draft/posted), posted_kg, flag (`no intake`, `draft over 1 day`, `kg differs`).
   - Unweighed moves: SLEs out of a bin warehouse (`actual_qty < 0`) whose voucher has no weighbridge ticket link.
 - `kg_per_debe_by_block.execute(filters)` filters `from_date`, `to_date`; columns: week (ISO), block, kg, debes, kg_per_debe, trips, single_block_trips, single_block_kg_per_debe; source = Harvest Pickup Detail of pickups with `weighbridge_ticket` set. Report summary: share of pickups in range with a tractor.
@@ -222,12 +247,12 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 - Test: `tests/test_sync.py`, `tests/test_store.py`, `tests/test_api.py`
 
 **Interfaces:**
-- Produces: `Store.cache_get("extras")` → `{"open_pickups", "bins", "bookings", "as_of"}`; `Syncer.pull_extras_now()`.
-- Produces: `_record` rules — `pickup`: either `links.harvest_pickups` = non-empty list of names all present in the cached open pickups, or `links = {}` when the operator taps **Not in the list** (the ticket then goes to the office as today; the auto hook skips empty links); `bin`: `links.bin` in cached bins and active; `bin_pair`: `bin` ≠ `to_bin`, both cached; `booking`: `links.sales_order` in cached bookings for `party_name`; blank kind: `links = {}`. Errors raise `ApiError` with operator wording, e.g. `"Choose the bin"`, `"Choose the pickup on this tractor"`.
-- Produces: `AppApi.bin_view(load_type: str) -> list[{"warehouse","parchment_type","held_kg","capacity_kg","pending_kg","usable","reason"}]` — `pending_kg` = net of this PC's tickets saved since `extras.as_of` that touched the bin (+ in, − out by link kind); `usable=False` with reason when inactive or (for `bin` into-bin kinds) full.
-- Produces: `AppApi.pickups_for(vehicle: str) -> {"match": [..], "others": [..]}` by `plate_key`; `AppApi.bookings_for(party: str) -> list`.
+- Produces: `Store.cache_get("extras")` → `{"records", "locations", "bookings", "as_of"}` (missing keys = empty); `Syncer.pull_extras_now()`; the 120 s extras pull runs only when the cached config has `trip_links` = 1, and a failed extras pull is logged and never marks sync as failed.
+- Produces: `_record` rules — when `trip_links` is off or the load type's kind is blank/unknown: `links = {}` whatever the form sent. Otherwise `pickup`: `links.records` = non-empty list of names all in cached records; `bin`: `links.location` in cached locations and active; `bin_pair`: `location` ≠ `to_location`, both cached; `booking`: `links.booking` in cached bookings for `party_name`. In every kind the operator may choose **Not in the list** → `links = {}` (ticket goes to the office). Errors raise `ApiError` using the load type's `link_label`: `"Choose the {label}"` (lower-cased label).
+- Produces: `AppApi.location_view(load_type: str) -> list[{"name","label","kind","held_kg","capacity_kg","pending_kg","usable","reason"}]` — `pending_kg` = net of this PC's tickets saved since `extras.as_of` that touched the bin (+ in, − out by link kind); `usable=False` with reason when inactive or (for `bin` into-bin kinds) full.
+- Produces: `AppApi.records_for(vehicle: str) -> {"match": [..], "others": [..]}` by `vehicle_key`; `AppApi.bookings_for(party: str) -> list`.
 
-- [ ] **Step 1: Failing tests:** `test_pull_caches_extras`; `test_extras_pulled_every_120s` (fake clock); `test_links_saved_and_synced`; `test_bin_trip_requires_bin`; `test_pickup_matched_by_plate_ignoring_spaces` (`"kTCB 485 h"` → match); `test_bin_view_counts_unsynced_tickets`; `test_bin_pair_same_bin_refused`.
+- [ ] **Step 1: Failing tests:** `test_pull_caches_extras`; `test_extras_pulled_every_120s_only_when_trip_links_on` (fake clock); `test_extras_failure_does_not_fail_sync`; `test_links_saved_and_synced`; `test_location_trip_requires_location`; `test_not_in_list_sends_empty_links`; `test_trip_links_off_drops_links`; `test_unknown_kind_drops_links`; `test_old_erp_pull_without_extras_weighs_as_before` (pull payload with no `extras`/`link_kind` → complete() works, ticket synced without `links`); `test_record_matched_by_vehicle_ignoring_spaces` (`"kTCB 485 h"` → match); `test_location_view_counts_unsynced_tickets`; `test_location_pair_same_refused`; `test_error_uses_link_label`.
 - [ ] **Step 2: Run** `python -m pytest -q` — new tests FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** — all PASS.
@@ -243,13 +268,15 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 - Test: `tests/test_api.py` (API shapes the UI calls); manual run `python -m wscales --simulate --browser 8765`
 
 **Interfaces:**
-- Consumes: Task 8 `bin_view`, `pickups_for`, `bookings_for`, `state()["extras_as_of"]` (add to `state`).
+- Consumes: Task 8 `location_view`, `records_for`, `bookings_for`, `state()["extras_as_of"]` (add to `state`).
 - UI behaviour (from the spec, exact copy):
   - Net row: big net, under it `loaded {first} − empty {second}` (order by direction).
-  - Pickup kind: on vehicle entry, one match → banner `"{name} · {debes} debes · Blocks {blocks}"` with **Confirm**; none/several → picker list (date, tractor, blocks, debes); multi-select allowed. After the second weight: `Net {net} kg · {debes} debes · {net/debes:.1f} kg/debe`.
-  - Bin kinds: bin cards with type, held, capacity, fill bar; unusable cards greyed with reason. After the second weight: `{bin} ({type}): {before} → {after} kg`; over capacity = warning text, not a block.
-  - Booking kind: after choosing the party, list its bookings (outturn, date); auto-select when exactly one.
-  - Header note when extras are older than 5 min: `Bins/pickups as of HH:MM`.
+  - All picker titles use the load type's `link_label`; every picker ends with **Not in the list**.
+  - `pickup` kind: on vehicle entry, one match → banner `"{name} · {count} {count_label} · {lines joined ' · '}"` with **Confirm**; none/several → picker list (date, vehicle, lines, count); multi-select allowed. After the second weight, when the chosen records' counts sum > 0: `Net {net} kg · {count} {count_label} · {net/count:.1f} kg per {count_label without trailing s}`.
+  - `bin` / `bin_pair` kinds: location cards with kind, held, capacity, fill bar; unusable cards greyed with reason. After the second weight: `{label} ({kind}): {before} → {after} kg`; over capacity = warning text, not a block.
+  - `booking` kind: after choosing the party, list its bookings (label, date); auto-select when exactly one.
+  - Header note when extras are older than 5 min: `Lists as of HH:MM`.
+  - Nothing new shows when `trip_links` is off — the screen is identical to 1.1.1 apart from the net breakdown.
 - [ ] **Step 1:** Add `test_state_reports_extras_age` and `test_net_breakdown_in_state` (if the breakdown is computed server-side) — FAIL.
 - [ ] **Step 2:** Implement UI + version bump.
 - [ ] **Step 3:** Run pytest — PASS. Run the app with `--simulate --browser 8765` against bench KWB and walk one trip of each kind; screenshot each after-weigh panel.
@@ -271,6 +298,27 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 
 ---
 
+### Task 12: Proper ticket print with the Endebess Coffee logo by default
+
+**Files:**
+- Create: `upande_coffee/public/images/endebess_coffee_logo.png` (copy of live `/files/endebess_Coffee_Logo.png`, 1765×632 PNG, 111,852 bytes — already downloaded to `/tmp/claude-1000/logo/endebess_coffee_logo.png`)
+- Modify: `upande_coffee/weighbridge/setup.py` (new `ensure_print_defaults()` in `after_migrate`)
+- Modify: `upande_sensors/upande_sensors/print_format/weighbridge_ticket_a5/weighbridge_ticket_a5.json` (render from `print_layout(scale)`: logo, title, company name/details, fields per `fields` switches, signatures, footer — the same layout the PC prints)
+- Modify: `wscales/ticket.py` only if the PC's HTML needs the same blocks (logo height/align already supported)
+- Test: `upande_coffee/weighbridge/test_weighbridge_allocation.py`, `upande_sensors/.../test_weighbridge.py`
+
+**Interfaces:**
+- `ensure_print_defaults()`: only when Sensor Settings `print_logo` is blank — create a public File `endebess_coffee_logo.png` (attached to Sensor Settings) from the app image and set `print_logo` to its `file_url`; when `print_company_name` is blank set it to `"Endebess Coffee"`; never overwrite a set value. Other farms override per scale (Task 1 fields).
+- ERP print format: Jinja calls `upande_sensors.api.weighing_config.print_layout` for the ticket's scale (expose via `jenv` method in sensors hooks if not already allowed); A5, `page-size` set in a `.print-format{}` rule (wkhtmltopdf ignores `@page`); logo with explicit `max-height` in mm and `width:auto` so browser and PDF match.
+
+- [ ] **Step 1: Failing tests:** `test_print_defaults_seed_logo_once` (blank → File created + `print_logo` set + company name "Endebess Coffee"; set value kept on re-run); `test_ticket_print_format_shows_layout_logo` (render `frappe.get_print("Weighbridge Ticket", t, "Weighbridge Ticket A5")` → contains `data:image/png;base64`, the title and both signature labels).
+- [ ] **Step 2: Run** — FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** — PASS. Then check by eye: print view in the browser AND the PDF (server on :8003 for webstore.localhost PDFs), plus a PC-printed ticket from the simulator; logo the same size in all three.
+- [ ] **Step 5: Commit** (coffee and sensors separately) `feat(weighbridge): Endebess Coffee logo as the default ticket logo; ERP ticket print uses the shared layout`.
+
+---
+
 ### Task 11: End-to-end on the bench and go-live notes
 
 **Files:**
@@ -278,5 +326,5 @@ Commit locally only; ask the user before pushing any repo. Test site: `webstore.
 - Modify: `upande_coffee/docs/weighbridge.md` (go-live section)
 
 - [ ] **Step 1:** Script, run as the real users (device user pushes, `wb-receiver@upande.local` office, a Coffee Harvest Manager supervisor): one trip of each kind through `wb.push` with links → assert allocations, posted stock, report rows. Run: `bench --site webstore.localhost execute upande_coffee.dev.e2e_weighbridge_movements.run` → prints `OK` per kind.
-- [ ] **Step 2:** Go-live notes in `docs/weighbridge.md`: deploy sensors + coffee, migrate; set Coffee Settings Estate Customer + Estate Order Item; check link kinds on live load types (live has only the Cherry type — add the coffee crop types); disable the live DA Server Script "Drying Assignment - fix Completed capacity recheck"; give Coffee Receiver Harvest Pickup submit (existing trap); upload PC 1.2.0 in PC App Updates (version typed = exe VERSION); one-week parallel run then compare Bin Movements with a physical count.
+- [ ] **Step 2:** Go-live notes in `docs/weighbridge.md`: deploy sensors + coffee, migrate; switch **Trip links** on for scale ECE only; set Coffee Settings Estate Customer + Estate Order Item; check link kinds on live load types (live has only the Cherry type — add the coffee crop types); disable the live DA Server Script "Drying Assignment - fix Completed capacity recheck"; give Coffee Receiver Harvest Pickup submit (existing trap); upload PC 1.2.0 in PC App Updates (version typed = exe VERSION); one-week parallel run then compare Bin Movements with a physical count.
 - [ ] **Step 3: Commit** `docs(weighbridge): e2e script and go-live steps for movements and auto-allocation`.
