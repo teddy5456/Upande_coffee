@@ -15,10 +15,14 @@ LOAD_TYPES = (
 	("Bins → dry mill", "Incoming", "", "Coffee Internal Intake", 1, 1, "bin"),
 	("Outgrower parchment in", "Incoming", "Customer", "Coffee Outgrower Intake", 1, 1, "booking"),
 	("Clean coffee out", "Outgoing", "Customer", "Coffee Dispatch", 1, 1, ""),
+	("Bin → bin", "Incoming", "", "Coffee Bin Transfer", 0, 0, "bin_pair"),
 )
+# Added after the first seed: a site seeded before gets it once (Coffee Settings
+# bin_to_bin_seeded marks that), and a site that deletes it does not get it back.
+BIN_TO_BIN = LOAD_TYPES[-1]
 LINK_LABELS = {"pickup": "Pickup", "bin": "Bin", "bin_pair": "From / to bin", "booking": "Outgrower booking"}
-# Upande palette, one per stage: cherry red, tables amber, coffee browns, outgrower teal, dispatch ink.
-COLOURS = ("#b91c1c", "#d9962e", "#8a6437", "#53381c", "#228883", "#1c1b19")
+# Upande palette, one per stage: cherry red, tables amber, coffee browns, outgrower teal, dispatch ink, bin brown.
+COLOURS = ("#b91c1c", "#d9962e", "#8a6437", "#53381c", "#228883", "#1c1b19", "#8a6437")
 # The first seed's colours; a load type still carrying one is recoloured, a hand-picked colour is kept.
 OLD_COLOURS = {"#C0392B", "#E67E22", "#8E6E53", "#6D4C41", "#13A89E", "#0B2545"}
 
@@ -51,15 +55,24 @@ def ensure_load_types():
 		return
 	settings = frappe.get_doc(SETTINGS)
 	changed = False
-	def add_row(name, direction, party_type, handler, bags, batch, kind, colour):
+	def add_row(name, direction, party_type, handler, bags, batch, kind, colour, crop=CROP):
 		settings.append("load_types", {
-			"crop": CROP, "load_type": name, "direction": direction, "active": 1, "party_type": party_type,
+			"crop": crop, "load_type": name, "direction": direction, "active": 1, "party_type": party_type,
 			"allocation_handler": handler, "ask_bags": bags, "ask_batch": batch, "ask_remarks": 1, "color": colour,
 			"link_kind": kind, "link_label": LINK_LABELS.get(kind, ""),
 		})
 
-	if any((r.allocation_handler or "").startswith("Coffee ") for r in settings.load_types):
+	bin_to_bin_seeded = frappe.db.get_single_value("Coffee Settings", "bin_to_bin_seeded", cache=False)
+	coffee_rows = [r for r in settings.load_types if (r.allocation_handler or "").startswith("Coffee ")]
+	if coffee_rows:
 		# Seeded before: a renamed or removed Coffee crop is the site's choice, not re-added.
+		if not bin_to_bin_seeded:
+			name, direction, party_type, handler, bags, batch, kind = BIN_TO_BIN
+			if not any((r.load_type or "").casefold() == name.casefold() or r.allocation_handler == handler
+					for r in settings.load_types):
+				# under the crop the site's coffee load types carry now (it may have renamed Coffee)
+				add_row(name, direction, party_type, handler, bags, batch, kind, COLOURS[-1], crop=coffee_rows[0].crop)
+				changed = True
 		for (name, *_rest, kind), colour in zip(LOAD_TYPES, COLOURS):
 			handler = _rest[2]
 			rows = [r for r in settings.load_types if r.load_type == name]
@@ -89,6 +102,8 @@ def ensure_load_types():
 		settings.flags.ignore_permissions = True
 		settings.flags.ignore_mandatory = True
 		settings.save()
+	if not bin_to_bin_seeded:
+		frappe.db.set_single_value("Coffee Settings", "bin_to_bin_seeded", 1)
 
 
 def ensure_custom_fields():

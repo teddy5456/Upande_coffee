@@ -69,6 +69,7 @@ weighbridge_allocation_handlers = {
 	"Coffee Internal Intake": "upande_coffee.weighbridge.handlers",
 	"Coffee Outgrower Intake": "upande_coffee.weighbridge.handlers",
 	"Coffee Dispatch": "upande_coffee.weighbridge.handlers",
+	"Coffee Bin Transfer": "upande_coffee.weighbridge.handlers",
 }
 
 # Lists the weighbridge PC caches for trip links (open pickups, bins, bookings).
