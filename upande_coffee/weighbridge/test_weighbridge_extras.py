@@ -8,7 +8,7 @@ from frappe.utils import add_days, today
 from upande_sensors.api import weighbridge as wb
 
 from upande_coffee.weighbridge import extras
-from upande_coffee.weighbridge.test_weighbridge_allocation import BLOCK, PREFIX, make_pickup
+from upande_coffee.weighbridge.test_weighbridge_allocation import BLOCK, PREFIX, internal_customer, make_pickup
 
 
 def _bridge(crops="Coffee"):
@@ -123,3 +123,34 @@ class IntegrationTestWeighbridgeExtras(IntegrationTestCase):
 			self.assertIn(key, extra)
 		_set_trip_links(0)
 		self.assertEqual(wb.pull(PREFIX)["extras"], {})
+
+
+class IntegrationTestEstateOrder(IntegrationTestCase):
+	def setUp(self):
+		frappe.set_user("Administrator")
+		frappe.db.set_single_value("Coffee Settings", {
+			"estate_customer": internal_customer(), "estate_order_item": "Coffee Grade AA"})
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def test_week_order_created_once_per_week(self):
+		from upande_coffee.weighbridge.estate_order import week_order
+
+		a = week_order("2026-12-09")
+		self.assertEqual(week_order("2026-12-13"), a)  # same ISO week, Sunday
+		b = week_order("2026-12-14")
+		self.assertNotEqual(a, b)
+		self.assertEqual(frappe.db.get_value("Sales Order", a, "custom_estate_week"), "2026-W50")
+		self.assertEqual(frappe.db.get_value("Sales Order", b, "custom_estate_week"), "2026-W51")
+		for n in (a, b):
+			so = frappe.get_doc("Sales Order", n)
+			self.assertEqual(so.docstatus, 1)
+			self.assertTrue(so.custom_outturn_number)
+
+	def test_week_order_needs_settings(self):
+		from upande_coffee.weighbridge.estate_order import week_order
+
+		frappe.db.set_single_value("Coffee Settings", "estate_customer", "")
+		with self.assertRaises(frappe.ValidationError):
+			week_order("2026-12-09")

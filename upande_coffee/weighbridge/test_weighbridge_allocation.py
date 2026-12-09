@@ -58,6 +58,12 @@ def ensure_customer(name, internal=0):
 	return name
 
 
+def internal_customer():
+	"""The site's internal customer for Kaitet Ltd. (one per company), else a new one."""
+	name = frappe.db.get_value("Customer", {"is_internal_customer": 1, "represents_company": "Kaitet Ltd."})
+	return name or ensure_customer("WB Test Estate", internal=1)
+
+
 class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 	def setUp(self):
 		# Each test rolls back in tearDown, so fixtures are (re)made per test.
@@ -140,7 +146,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 			alloc(t, self.cherry_rows(c, e))
 
 	def test_internal_intake_creates_draft_coffee_intake(self):
-		cust = ensure_customer("WB Test Estate", internal=1)
+		cust = internal_customer()
 		so = frappe.get_doc({"doctype": "Sales Order", "customer": cust, "company": "Kaitet Ltd.",
 			"transaction_date": today(), "delivery_date": today(),
 			"items": [{"item_code": "Coffee Grade AA", "qty": 1, "rate": 1,
