@@ -60,9 +60,8 @@ def ensure_load_types():
 
 	if any((r.allocation_handler or "").startswith("Coffee ") for r in settings.load_types):
 		# Seeded before: a renamed or removed Coffee crop is the site's choice, not re-added.
-		have = {(r.load_type or "").casefold() for r in settings.load_types}
-		crop_kept = any((r.crop or "").casefold() == CROP.casefold() for r in settings.crops)
-		for (name, direction, party_type, handler, bags, batch, kind), colour in zip(LOAD_TYPES, COLOURS):
+		for (name, *_rest, kind), colour in zip(LOAD_TYPES, COLOURS):
+			handler = _rest[2]
 			rows = [r for r in settings.load_types if r.load_type == name]
 			for r in rows:
 				if (r.color or "").upper() in OLD_COLOURS:
@@ -75,9 +74,6 @@ def ensure_load_types():
 				if (r.link_kind or "") and not r.link_label:
 					r.link_label = LINK_LABELS.get(r.link_kind, "")
 					changed = True
-			if not rows and crop_kept and name.casefold() not in have:
-				add_row(name, direction, party_type, handler, bags, batch, kind, colour)
-				changed = True
 	else:
 		if not any((r.crop or "").casefold() == CROP.casefold() for r in settings.crops):
 			settings.append("crops", {"crop": CROP, "active": 1, "units": "\n".join(CROP_UNITS)})

@@ -382,3 +382,12 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		settings_door.load(coffee2)
 		self.assertEqual(next(r for r in coffee2.load_types if r.load_type == INTERNAL).link_kind, "pickup")
 		self.assertEqual(next(r for r in coffee2.scales if r.ticket_prefix == PREFIX).trip_links, 0)
+
+	def test_deleted_load_type_not_re_added(self):
+		from upande_coffee.weighbridge.setup import ensure_load_types
+
+		settings = frappe.get_doc("Sensor Settings")
+		settings.load_types = [r for r in settings.load_types if r.load_type != INTERNAL]
+		settings.save(ignore_permissions=True)
+		ensure_load_types()
+		self.assertNotIn(INTERNAL, [r.load_type for r in frappe.get_doc("Sensor Settings").load_types])
