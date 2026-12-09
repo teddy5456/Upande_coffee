@@ -85,15 +85,22 @@ def _opening(bins, from_date):
 	return {r.warehouse: flt(r.qty, 3) for r in rows}
 
 
-def _voucher_sets():
-	"""Stock Entries (and so SLE vouchers) that a weighbridge ticket stands behind."""
-	tables = {r[0] for r in frappe.db.sql("""SELECT DISTINCT da.linked_repack_entry FROM `tabDrying Assignment` da
-		JOIN `tabDrying Type Removal` r ON r.parent = da.name
-		WHERE da.docstatus = 1 AND IFNULL(da.linked_repack_entry, '') != '' AND IFNULL(r.weighbridge_ticket, '') != ''""")}
+def _voucher_sets(vouchers):
+	"""Of the given SLE vouchers: the ticket-backed kg per (repack entry, bin) off the
+	tables, and the Stock Entries of bin-to-bin allocations and ticketed intakes."""
+	vouchers = list(vouchers)
+	if not vouchers:
+		return {}, set(), set()
+	tables = {}
+	for r in frappe.db.sql("""SELECT da.linked_repack_entry AS se, IFNULL(r.target_bin, '') AS bin, SUM(r.final_weight_kg) AS kg
+		FROM `tabDrying Assignment` da JOIN `tabDrying Type Removal` r ON r.parent = da.name
+		WHERE da.docstatus = 1 AND da.linked_repack_entry IN %s AND IFNULL(r.weighbridge_ticket, '') != ''
+		GROUP BY da.linked_repack_entry, r.target_bin""", [vouchers], as_dict=True):
+		tables[(r.se, r.bin)] = flt(r.kg, 3)
 	pair = {r[0] for r in frappe.db.sql("""SELECT stock_entry FROM `tabCoffee Weighbridge Allocation`
-		WHERE docstatus = 1 AND IFNULL(stock_entry, '') != ''""")}
+		WHERE docstatus = 1 AND stock_entry IN %s""", [vouchers])}
 	intake = {r[0] for r in frappe.db.sql("""SELECT intake_stock_entry FROM `tabCoffee Intake`
-		WHERE docstatus = 1 AND IFNULL(weighbridge_ticket, '') != '' AND IFNULL(intake_stock_entry, '') != ''""")}
+		WHERE docstatus = 1 AND IFNULL(weighbridge_ticket, '') != '' AND intake_stock_entry IN %s""", [vouchers])}
 	return tables, pair, intake
 
 
@@ -112,14 +119,23 @@ def _daily(bins, from_date, to_date, only=None):
 		_col("out_bin_kg", "Out to bin kg", "Float"), _col("other_kg", "Other (net) kg", "Float"),
 		_col("closing_kg", "Closing kg", "Float"), _col("awaiting_office", "Tickets awaiting office", "Int", 120),
 	]
-	tables, pair, intake = _voucher_sets()
+	sles = _sles(bins, from_date, to_date)
+	tables, pair, intake = _voucher_sets({s.voucher_no for s in sles})
+	# A repack entry carries debes for several tickets or none: only the kg that removal
+	# rows with a ticket account for (per bin) counts as "in from tables"; the rest of
+	# its inflow is "other". A removal row with no target bin backs any bin of the entry.
+	budget = dict(tables)
 	days = {}  # (date, bin) -> figures
 	blank = lambda: dict.fromkeys(("in_tables_kg", "in_bin_kg", "out_dry_mill_kg", "out_bin_kg", "other_kg"), 0.0)  # noqa: E731
-	for s in _sles(bins, from_date, to_date):
+	for s in sles:
 		d = days.setdefault((s.posting_date, s.warehouse), blank())
 		qty, no = flt(s.actual_qty), s.voucher_no
-		if no in tables and qty > 0:
-			d["in_tables_kg"] += qty
+		key = (no, s.warehouse) if (no, s.warehouse) in budget else (no, "")
+		if qty > 0 and budget.get(key, 0) > 0:
+			take = min(qty, budget[key])
+			budget[key] -= take
+			d["in_tables_kg"] += take
+			d["other_kg"] += qty - take
 		elif no in pair:
 			d["in_bin_kg" if qty > 0 else "out_bin_kg"] += abs(qty)
 		elif no in intake and qty < 0:
@@ -190,9 +206,10 @@ def _unweighed(bins, from_date, to_date, only=None):
 		_col("voucher_no", "Voucher", "Dynamic Link", 160, "voucher_type"),
 		_col("item_code", "Item", "Link", 160, "Item"), _col("kg", "Kg out", "Float"),
 	]
-	_tables, pair, intake = _voucher_sets()
+	sles = _sles(bins, from_date, to_date, outflow_only=True)
+	_tables, pair, intake = _voucher_sets({s.voucher_no for s in sles})
 	data = [{"date": s.posting_date, "bin": s.warehouse, "voucher_type": s.voucher_type, "voucher_no": s.voucher_no,
 			"item_code": s.item_code, "kg": flt(abs(s.actual_qty), 3)}
-		for s in _sles(bins, from_date, to_date, outflow_only=True)
+		for s in sles
 		if s.voucher_no not in pair and s.voucher_no not in intake]
 	return columns, data

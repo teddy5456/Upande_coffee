@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import flt, today
+from frappe.utils import add_days, flt, now_datetime, today
 
 from upande_coffee.upande_coffee.report.bin_movements import bin_movements
 from upande_coffee.upande_coffee.report.kg_per_debe_by_block import kg_per_debe_by_block
@@ -134,3 +134,51 @@ class IntegrationTestWeighbridgeReports(IntegrationTestCase):
 		self.assertEqual((r2["trips"], r2["single_block_trips"]), (1, 0))
 		self.assertFalse(r2["single_block_kg_per_debe"])
 		self.assertTrue(summary)
+
+	def test_opening_kg_is_stock_before_from_date(self):
+		from upande_coffee.stock import apply_coffee_defaults
+
+		se = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Receipt", "company": "Kaitet Ltd.",
+			"set_posting_time": 1, "posting_date": add_days(today(), -3),
+			"items": [{"item_code": P1, "qty": 700, "t_warehouse": BIN, "uom": "Kilogram",
+				"allow_zero_valuation_rate": 1, "basic_rate": 0}]})
+		apply_coffee_defaults(se)
+		se.insert(ignore_permissions=True)
+		se.submit()
+		base = {"from_date": add_days(today(), -3), "to_date": today(), "view": "Daily balance", "warehouse": BIN}
+		first = bin_movements.execute(base)[1]
+		later = bin_movements.execute({**base, "from_date": add_days(today(), -2)})[1]
+		on_day = next(r for r in first if str(r["date"]) == str(add_days(today(), -3)))
+		self.assertEqual(flt(on_day["closing_kg"] - on_day["opening_kg"]), 700)
+		self.assertTrue(later)
+		self.assertEqual(flt(later[0]["opening_kg"]), flt(on_day["closing_kg"]))
+
+	def _draft_intake_trip(self):
+		receive_into_bin(P1, BIN, 500)
+		t = push_one(INTERNAL, 9000, 8800, {"location": BIN})  # auto-posted intake
+		intake = frappe.db.get_value("Coffee Weighbridge Allocation", {"ticket": t}, "coffee_intake")
+		return t, intake
+
+	def test_kg_differs_flag(self):
+		t, intake = self._draft_intake_trip()
+		frappe.db.set_value("Coffee Intake Item", {"parent": intake}, "qty_kg", 150)
+		row = next(r for r in run_bins("Dry mill trips") if r["ticket"] == t)
+		self.assertEqual((flt(row["posted_kg"]), row["flag"]), (150, "kg differs"))
+
+	def test_draft_over_one_day_flag(self):
+		t, intake = self._draft_intake_trip()
+		frappe.db.set_value("Coffee Intake", intake, "docstatus", 0)
+		self.assertEqual(next(r for r in run_bins("Dry mill trips") if r["ticket"] == t)["flag"], "")
+		frappe.db.set_value("Weighbridge Ticket", t, "created_at", add_days(now_datetime(), -2))
+		row = next(r for r in run_bins("Dry mill trips") if r["ticket"] == t)
+		self.assertEqual((row["intake_status"], row["flag"]), ("draft", "draft over 1 day"))
+
+	def test_unticketed_removal_kg_goes_to_other(self):
+		da = make_da(["P1"])
+		da.append("type_removals", {"coffee_type": "P1", "final_weight_kg": 300, "target_bin": BIN})  # no ticket
+		da.drying_status = "Completed"
+		da.completed_drying = 1
+		da.save()
+		da.submit()
+		row = day_row()
+		self.assertEqual((flt(row["in_tables_kg"]), flt(row["other_kg"])), (0, 300))
