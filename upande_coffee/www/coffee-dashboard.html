@@ -590,26 +590,6 @@ body.sb-collapsed{--sbw:64px}
       <div class="card__head"><h3>Daily Harvest</h3><div class="meta" id="ov-linemeta">buckets (debes) picked per day · hover a bar for kg</div></div>
       <div id="ov-line"></div>
     </div>
-    <div class="row-2-eq">
-      <div class="card card--padded">
-        <div class="card__head"><h3>Actual vs Estimate</h3><div class="meta" id="ov-vsmeta">harvest plans in this range</div></div>
-        <div class="tblwrap"><table class="tbl"><thead><tr><th></th><th class="num">Estimate</th><th class="num">Actual</th><th class="num">Variance</th></tr></thead><tbody id="ov-vs"></tbody></table></div>
-      </div>
-      <div class="card card--padded">
-        <div class="card__head"><h3>Daily Harvest &amp; Expected Clean</h3><div class="meta" id="ov-dailymeta"></div></div>
-        <div class="tblwrap"><table class="tbl"><thead><tr><th>Day</th><th class="num">Buckets</th><th class="num">Cherry kg</th><th class="num">Expected clean kg</th></tr></thead><tbody id="ov-daily"></tbody></table></div>
-      </div>
-    </div>
-    <div class="row-2-eq">
-      <div class="card card--padded">
-        <div class="card__head"><h3>Types in Drying</h3><div class="meta">debes on tables</div></div>
-        <div id="ov-donut"></div>
-      </div>
-      <div class="card card--padded">
-        <div class="card__head"><h3>Moisture Readiness</h3><div class="meta">latest reading per table</div></div>
-        <div id="ov-ready" class="list"></div>
-      </div>
-    </div>
   </div>
 
   <!-- PRODUCTION -->
@@ -1308,24 +1288,6 @@ function barChart(el, labels, values, height) {
     ticks + bars + xl + "</svg>";
 }
 
-/* donut — stroke-dasharray rings + legend chips, ramp colored */
-function donutChart(el, items, centerLabel) {
-  var total = items.reduce(function (s, r) { return s + r.value; }, 0);
-  if (!total) { el.innerHTML = '<div class="emptybox">Nothing on the tables.</div>'; return; }
-  var C = 502.65, off = 0, rings = "", legend = "";
-  items.forEach(function (r, i) {
-    var col = RAMP[Math.min(1 + i, RAMP.length - 1)];
-    var frac = r.value / total, dash = (frac * C).toFixed(1);
-    rings += '<circle r="80" fill="none" stroke="' + col + '" stroke-width="50" stroke-dasharray="' + dash + " " + C +
-      '" stroke-dashoffset="' + (-off).toFixed(1) + '" transform="rotate(-90)"/>';
-    off += frac * C;
-    legend += '<span><i style="background:' + col + '"></i>' + esc(r.label) + " · " + Math.round(frac * 100) + "%</span>";
-  });
-  el.innerHTML = '<div class="piewrap"><svg class="chart-sm" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid meet" style="height:260px" role="img">' +
-    '<g transform="translate(150 150)">' + rings + "</g></svg>" +
-    '<div class="piewrap__center"><b>' + n(total) + "</b><small>" + centerLabel + '</small></div></div><div class="clegend">' + legend + "</div>";
-}
-
 /* ranking list — Top Blocks style */
 function rankList(el, rows) {
   if (!rows.length) { el.innerHTML = '<div class="emptybox">No records.</div>'; return; }
@@ -1373,35 +1335,6 @@ function loadOverview() {
         "KES " + n(d.invoices.total_billed) + " <small>invoiced</small>",
         d.invoices.outstanding > 0 ? "flat" : "up");
     dayBarChart($("ov-line"), h.daily_buckets || []);
-    var vs = d.vs_estimate || {};
-    function variance(est, act) {
-      if (!est) return "—";
-      var pct = (act - est) / est * 100;
-      return '<span style="color:' + (pct >= 0 ? "#3f7d3a" : "#b4532a") + '">' + (pct >= 0 ? "+" : "") + n(pct, 1) + "%</span>";
-    }
-    $("ov-vsmeta").textContent = vs.plans ? vs.plans + " harvest plan" + (vs.plans === 1 ? "" : "s") + " · " + n(vs.kg_per_debe, 1) + " kg per debe" : "no submitted harvest plan in this range";
-    $("ov-vs").innerHTML =
-      "<tr><td>Debes</td><td class=\"num\">" + n(vs.estimate_debes) + '</td><td class="num">' + n(vs.actual_debes) +
-        '</td><td class="num">' + variance(vs.estimate_debes, vs.actual_debes) + "</td></tr>" +
-      "<tr><td>Cherry kg</td><td class=\"num\">" + n(vs.estimate_kg) + '</td><td class="num">' + n(vs.actual_kg) +
-        '</td><td class="num">' + variance(vs.estimate_kg, vs.actual_kg) + "</td></tr>" +
-      "<tr><td>Clean kg (÷ " + n(ratio, 1).replace(/\.0$/, "") + ")</td><td class=\"num\">" + n((vs.estimate_kg || 0) / ratio) +
-        '</td><td class="num">' + n((vs.actual_kg || 0) / ratio) + '</td><td class="num">' +
-        variance(vs.estimate_kg, vs.actual_kg) + "</td></tr>";
-    var days = (h.daily_buckets || []).slice().reverse();
-    $("ov-dailymeta").textContent = "cherry kg ÷ " + n(ratio, 1).replace(/\.0$/, "");
-    $("ov-daily").innerHTML = days.map(function (r) {
-      return "<tr><td>" + fd(r.date) + '</td><td class="num">' + n(r.count) + '</td><td class="num">' + n(r.kg) +
-        '</td><td class="num">' + n(r.clean_kg) + "</td></tr>";
-    }).join("") || '<tr><td colspan="4"><div class="emptybox">No harvest in this range.</div></td></tr>';
-    donutChart($("ov-donut"), (dr.by_type || []).map(function (r) { return { label: r.type, value: r.debes }; }), "debes");
-    var R = dr.readiness;
-    rankList($("ov-ready"), [
-      { name: "Ready · ≤14%", meta: "move to milling", qty: R.ready || 0 },
-      { name: "Low · 15–24%", meta: "drying well", qty: R.low || 0 },
-      { name: "Medium · 25–29%", meta: "keep turning", qty: R.medium || 0 },
-      { name: "High · ≥30%", meta: "needs attention", qty: R.high || 0 },
-    ]);
   }).catch(function (e) { $("ov-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
