@@ -836,7 +836,7 @@ def get_stock():
 	# stage view: cherry not yet pulped, wet parchment on the tables, bins
 	tables = settings.get("drying_tables_warehouse")
 	bins = set(parchment.bin_warehouses())
-	stages = {"Cherry (wet mill)": flt(frappe.db.get_value(
+	stages = {"Cherry (wet mill) - washed": flt(frappe.db.get_value(
 		"Bin", {"item_code": settings.cherry_item, "warehouse": settings.wet_mill_warehouse}, "actual_qty"))}
 	for label, match in (("On the tables (wet)", lambda w: w == tables), ("Bins", lambda w: w in bins),
 			("Dry mill", lambda w: w == settings.dry_mill_warehouse)):

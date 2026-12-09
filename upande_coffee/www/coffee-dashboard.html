@@ -85,7 +85,8 @@ a{color:inherit}
    family (no hover lift there); .kpi__unit plays the role of avocado's .kpi__hint.
    .kpi__trend/.kpi__spark have no avocado equivalent — coffee's own addition on top. */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:24px}
-#ov-kpis{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+#ov-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1000px){ #ov-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #ov-kpis .kpi__spark{display:none}
 .kpi{background:var(--surface-2);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-card);position:relative;overflow:hidden}
 .kpi--alert .kpi__value{color:var(--neg)}
@@ -113,7 +114,6 @@ a{color:inherit}
 /* grid children may shrink below their content, so a wide table scrolls inside its card instead of pushing the card wider */
 .row-2>*,.row-2-eq>*,.kpi-grid>*{min-width:0}
 .chart-sm{width:100%;height:auto;display:block}
-.dbar{cursor:default}.dbar:hover rect:first-child{fill:rgba(83,56,28,0.06)}.dbar:hover .dbar__b{fill:#3d2814}
 .hbars{display:flex;flex-direction:column;gap:7px;max-height:460px;overflow-y:auto;padding-right:6px}
 .hbar{display:grid;grid-template-columns:minmax(56px,90px) 1fr auto;gap:12px;align-items:center;font:500 12px var(--sans);color:var(--ink-3)}
 .hbar__lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -586,10 +586,6 @@ body.sb-collapsed{--sbw:64px}
     <div class="kpi-grid" id="ov-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
     <div class="card__head" style="margin-top:4px"><h3>Stock Now</h3><div class="meta">where the coffee is today · <a href="#" id="ov-stocklink">see the stock table</a></div></div>
     <div class="kpi-grid" id="ov-stock"></div>
-    <div class="card card--padded" style="margin-bottom:16px">
-      <div class="card__head"><h3>Daily Harvest</h3><div class="meta" id="ov-linemeta">buckets (debes) picked per day · hover a bar for kg</div></div>
-      <div id="ov-line"></div>
-    </div>
   </div>
 
   <!-- PRODUCTION -->
@@ -1172,82 +1168,6 @@ function chartWidth(el, fallback) {
   return Math.max(260, Math.round(w));
 }
 
-/* daily harvest — one bar per calendar day (no-harvest days show as empty
-   slots), real x and y axes with titles, round-number y ticks, a dashed
-   daily-average line, and a hover box per day with buckets, cherry and clean kg. */
-function niceStep(mx, count) {
-  var raw = mx / count, p = Math.pow(10, Math.floor(Math.log10(raw || 1))), f = raw / p;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
-}
-function dayBarChart(el, rows) {
-  remember(el, dayBarChart, [el, rows]);
-  if (!rows.length) { el.innerHTML = '<div class="emptybox">No harvest in this range.</div>'; return; }
-  // fill every calendar day between the first and last harvest day
-  var byDay = {};
-  rows.forEach(function (r) { byDay[String(r.date).slice(0, 10)] = r; });
-  var days = [], d = new Date(String(rows[0].date).slice(0, 10) + "T00:00:00"),
-    end = new Date(String(rows[rows.length - 1].date).slice(0, 10) + "T00:00:00");
-  for (var guard = 0; d <= end && guard < 800; guard++) {
-    var key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-    days.push(byDay[key] || { date: key, count: 0, kg: 0, clean_kg: 0 });
-    d.setDate(d.getDate() + 1);
-  }
-  var vals = days.map(function (r) { return flt0(r.count); });
-  var harvestDays = vals.filter(function (v) { return v > 0; });
-  var avg = harvestDays.length ? harvestDays.reduce(function (a, b) { return a + b; }, 0) / harvestDays.length : 0;
-
-  var W = chartWidth(el, 800), H = 320, L = 64, R = 18, T = 18, B = H - 58;
-  var step = niceStep(Math.max.apply(null, vals.concat(1)), 5);
-  var top = Math.ceil(Math.max.apply(null, vals.concat(1)) / step) * step;
-  if (top <= Math.max.apply(null, vals)) top += step;
-  var y = function (v) { return B - (v / top) * (B - T); };
-  var gap = (W - L - R) / days.length, bw = Math.max(1.5, Math.min(34, gap * 0.72));
-  var gid = "db" + (++uid);
-  var font = 'font-family="Poppins" font-size="10.5" fill="#7a7a72"';
-
-  var grid = "";
-  for (var v = 0; v <= top + 1e-9; v += step) {
-    grid += '<line x1="' + L + '" y1="' + y(v).toFixed(1) + '" x2="' + (W - R) + '" y2="' + y(v).toFixed(1) +
-      '" stroke="rgba(10,10,10,' + (v ? "0.07" : "0") + ')"/>' +
-      '<line x1="' + (L - 5) + '" y1="' + y(v).toFixed(1) + '" x2="' + L + '" y2="' + y(v).toFixed(1) + '" stroke="#9a9a92"/>' +
-      '<text x="' + (L - 9) + '" y="' + (y(v) + 3.5).toFixed(1) + '" text-anchor="end" ' + font + ">" + n(v) + "</text>";
-  }
-  var labelEvery = Math.max(1, Math.ceil(days.length / Math.max(2, Math.floor((W - L - R) / 58))));
-  var showVals = gap >= 30;
-  var bars = "", xl = "";
-  days.forEach(function (r, i) {
-    var cx = L + i * gap + gap / 2, h = B - y(vals[i]);
-    var tip = fd(r.date) + ": " + n(vals[i]) + " buckets · " + n(r.kg) + " kg cherry · " + n(r.clean_kg) + " kg clean";
-    // full-height hover strip so even zero / thin bars are easy to point at
-    bars += '<g class="dbar"><rect x="' + (L + i * gap).toFixed(1) + '" y="' + T + '" width="' + gap.toFixed(1) + '" height="' + (B - T) +
-      '" fill="transparent"/>' + (vals[i] ? '<rect class="dbar__b" x="' + (cx - bw / 2).toFixed(1) + '" y="' + y(vals[i]).toFixed(1) +
-      '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + Math.min(4, bw / 3).toFixed(1) + '" fill="url(#' + gid + ')"/>' : "") +
-      "<title>" + esc(tip) + "</title></g>";
-    if (showVals && vals[i]) bars += '<text x="' + cx.toFixed(1) + '" y="' + (y(vals[i]) - 6).toFixed(1) +
-      '" text-anchor="middle" font-family="Poppins" font-size="10" font-weight="600" fill="#3a3a34" pointer-events="none">' + n(vals[i]) + "</text>";
-    // every Nth day, plus the last day when it is not crowding the one before
-    var last = i === days.length - 1, tail = (days.length - 1) % labelEvery;
-    if (i % labelEvery === 0 || (last && tail * gap >= 58)) {
-      xl += '<line x1="' + cx.toFixed(1) + '" y1="' + B + '" x2="' + cx.toFixed(1) + '" y2="' + (B + 5) + '" stroke="#9a9a92"/>' +
-        '<text x="' + cx.toFixed(1) + '" y="' + (B + 18) + '" text-anchor="middle" ' + font + ">" + fd(r.date) + "</text>";
-    }
-  });
-  var avgLine = avg ? '<line x1="' + L + '" y1="' + y(avg).toFixed(1) + '" x2="' + (W - R) + '" y2="' + y(avg).toFixed(1) +
-    '" stroke="#b4532a" stroke-width="1.2" stroke-dasharray="5 4" pointer-events="none"/>' : "";
-  var axes = '<line x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + B + '" stroke="#9a9a92"/>' +
-    '<line x1="' + L + '" y1="' + B + '" x2="' + (W - R) + '" y2="' + B + '" stroke="#9a9a92"/>' +
-    '<text transform="translate(14,' + ((T + B) / 2).toFixed(1) + ') rotate(-90)" text-anchor="middle" font-family="Poppins" font-size="11" font-weight="500" fill="#5a5a52">Buckets (debes)</text>' +
-    '<text x="' + ((L + W - R) / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-family="Poppins" font-size="11" font-weight="500" fill="#5a5a52">Date</text>';
-  var legend = '<div class="legend" style="margin:0 0 6px ' + L + 'px">' +
-    '<span><i style="background:linear-gradient(180deg,#a8824d,#53381c)"></i>Buckets (debes) per day</span>' +
-    (avg ? '<span><i style="background:none;border-top:2px dashed #b4532a;height:0;border-radius:0"></i>Average ' + n(avg) +
-      " per harvest day · " + harvestDays.length + " of " + days.length + " days harvested</span>" : "") + "</div>";
-  el.innerHTML = legend + '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" style="max-width:100%">' +
-    '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a8824d"/><stop offset="100%" stop-color="#53381c"/></linearGradient></defs>' +
-    grid + bars + avgLine + axes + xl + "</svg>";
-}
-function flt0(v) { v = Number(v); return isNaN(v) ? 0 : v; }
-
 /* vertical rounded gradient bars — Weekly Packout style */
 // More than 8 categories (e.g. 71 blocks) cannot share one row of vertical bars:
 // they become a ranked horizontal list that scrolls, one row per category.
@@ -1305,6 +1225,19 @@ function stChip(state) {
   return chip("warn", state || "Draft");
 }
 
+/* Daily Harvest card: the latest day with picking in the range — buckets
+   (debes) that day, its cherry kg, and the average per harvest day. */
+function dailyCard(rows) {
+  var days = rows.filter(function (r) { return Number(r.count) > 0; });
+  if (!days.length) return kpiCard("Daily Harvest", "0", "buckets · no picking in this range", null);
+  var last = days[days.length - 1];
+  var avg = days.reduce(function (s, r) { return s + Number(r.count); }, 0) / days.length;
+  // green when the day beat the average, red when it fell short
+  var cls = days.length < 2 ? "flat" : (Number(last.count) >= avg ? "up" : "down");
+  return kpiCard("Daily Harvest", n(last.count), "buckets (debes) · " + fd(last.date) + " · " + n(last.kg) + " kg cherry",
+    "avg " + n(avg) + " <small>/ harvest day · " + days.length + " day" + (days.length === 1 ? "" : "s") + "</small>", cls);
+}
+
 /* ── tab loaders ─────────────────────────────────────────────────────────── */
 function loadOverview() {
   $("ov-err").innerHTML = "";
@@ -1325,6 +1258,7 @@ function loadOverview() {
         " kg clean (÷ " + n(ratio, 1).replace(/\.0$/, "") + ")" : ""),
         "↑ " + n(h.today_buckets) + " <small>buckets today</small>", "up",
         (h.daily_buckets || []).map(function (r) { return r.count || 0; })) +
+      dailyCard(h.daily_buckets || []) +
       kpiCard("Paid Out", n(pay.total_paid), "KES to pickers · " + n(pay.count) + " payment" + (pay.count === 1 ? "" : "s"),
         n(pay.debes) + " <small>debes paid</small>", "flat") +
       kpiCard("On Drying Tables", n(dr.total_debes), "debes across types",
@@ -1334,7 +1268,6 @@ function loadOverview() {
       kpiCard("Dispatched", n(d.dispatch.total_weight_kg), "kg · " + d.dispatch.shipments + " shipments",
         "KES " + n(d.invoices.total_billed) + " <small>invoiced</small>",
         d.invoices.outstanding > 0 ? "flat" : "up");
-    dayBarChart($("ov-line"), h.daily_buckets || []);
   }).catch(function (e) { $("ov-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
