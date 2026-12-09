@@ -85,6 +85,9 @@ a{color:inherit}
    family (no hover lift there); .kpi__unit plays the role of avocado's .kpi__hint.
    .kpi__trend/.kpi__spark have no avocado equivalent — coffee's own addition on top. */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:24px}
+#ov-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1000px){ #ov-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#ov-kpis .kpi__spark{display:none}
 .kpi{background:var(--surface-2);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-card);position:relative;overflow:hidden}
 .kpi--alert .kpi__value{color:var(--neg)}
 .kpi__label{font:500 10px var(--sans);text-transform:uppercase;letter-spacing:1.6px;color:var(--ink-mute)}
@@ -195,6 +198,15 @@ a{color:inherit}
 .tbl tr.short td{background:#fdf6ec}
 .tbl .num{text-align:right;font-family:var(--mono);font-size:12.5px}
 .tblwrap{overflow-x:auto}
+.tblwrap--scroll{max-height:max(420px,calc(100vh - 230px));overflow-y:auto}
+.tblwrap--scroll thead th{position:sticky;top:0;z-index:1;background:var(--surface-2);padding-top:6px}
+.bkrows{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.bkrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 28px;gap:8px;align-items:end;padding:10px;border-radius:10px;background:rgba(10,10,10,0.025)}
+.bkrow .field{margin:0}
+.bkrow__type,.bkrow__bin{grid-column:1/4}
+.bkrow__x{width:28px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--ink-mute);font-size:18px;cursor:pointer}
+.bkrow__x:hover{background:rgba(196,48,43,0.10);color:var(--neg)}
+.bktotal{display:flex;justify-content:space-between;font:500 12px var(--sans);color:var(--ink-3);margin:2px 2px 14px}
 .muted{color:var(--ink-mute)}
 
 /* ── Planner: season strip + block×week grid ───────────────────────────────
@@ -583,36 +595,6 @@ body.sb-collapsed{--sbw:64px}
     <div class="kpi-grid" id="ov-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
     <div class="card__head" style="margin-top:4px"><h3>Stock Now</h3><div class="meta">where the coffee is today · <a href="#" id="ov-stocklink">see the stock table</a></div></div>
     <div class="kpi-grid" id="ov-stock"></div>
-    <div class="row-2">
-      <div class="card card--padded">
-        <div class="card__head"><h3>Daily Harvest</h3><div class="legend"><span><i style="background:linear-gradient(90deg,#a8824d,#53381c)"></i>Buckets / day · last 30</span></div></div>
-        <div id="ov-line"></div>
-      </div>
-      <div class="card card--padded">
-        <div class="card__head"><h3>Season Flow</h3><div class="meta">cherry → drying → clean</div></div>
-        <div id="ov-funnel"></div>
-      </div>
-    </div>
-    <div class="row-2-eq">
-      <div class="card card--padded">
-        <div class="card__head"><h3>Actual vs Estimate</h3><div class="meta" id="ov-vsmeta">harvest plans in this range</div></div>
-        <div class="tblwrap"><table class="tbl"><thead><tr><th></th><th class="num">Estimate</th><th class="num">Actual</th><th class="num">Variance</th></tr></thead><tbody id="ov-vs"></tbody></table></div>
-      </div>
-      <div class="card card--padded">
-        <div class="card__head"><h3>Daily Harvest &amp; Expected Clean</h3><div class="meta" id="ov-dailymeta"></div></div>
-        <div class="tblwrap"><table class="tbl"><thead><tr><th>Day</th><th class="num">Buckets</th><th class="num">Cherry kg</th><th class="num">Expected clean kg</th></tr></thead><tbody id="ov-daily"></tbody></table></div>
-      </div>
-    </div>
-    <div class="row-2-eq">
-      <div class="card card--padded">
-        <div class="card__head"><h3>Types in Drying</h3><div class="meta">debes on tables</div></div>
-        <div id="ov-donut"></div>
-      </div>
-      <div class="card card--padded">
-        <div class="card__head"><h3>Moisture Readiness</h3><div class="meta">latest reading per table</div></div>
-        <div id="ov-ready" class="list"></div>
-      </div>
-    </div>
   </div>
 
   <!-- PRODUCTION -->
@@ -865,28 +847,24 @@ body.sb-collapsed{--sbw:64px}
 <div class="view" id="v-bookings">
   <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Milling</div>
   <h1 class="pagehead__title">Bookings</h1><p class="pagehead__sub">Book outgrower &amp; estate parchment for milling</p></div></div>
-  <div class="row-2">
+  <div class="row-2" style="align-items:start">
     <div class="card card--padded">
       <div class="card__head"><h3>Bookings</h3><div class="meta" id="bk-cnt"></div></div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Booking</th><th>Grower</th><th>Type</th><th class="num">Bags</th><th class="num">Net kg</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody id="bk-body"></tbody></table></div>
+      <div class="tblwrap tblwrap--scroll"><table class="tbl"><thead><tr><th>Booking</th><th>Grower</th><th>Type</th><th class="num">Bags</th><th class="num">Net kg</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody id="bk-body"></tbody></table></div>
     </div>
     <div class="card card--padded">
       <div class="card__head"><h3>New Booking</h3></div>
       <div class="field"><label>Outturn Number (blank = auto, e.g. 15EM0001)</label><input type="text" id="bk-outturn" placeholder="auto-generated from season week"></div>
       <div class="field"><label>Grower</label><select id="bk-grower"></select></div>
-      <div class="field"><label>Parchment Type</label><select id="bk-type"></select></div>
-      <div class="formgrid">
-        <div class="field"><label>No of Bags</label><input type="number" id="bk-bags" min="1" value="1"></div>
-        <div class="field"><label>Empty Bag Weight (kg)</label><input type="number" id="bk-bagwt" value="0.6" step="0.1"></div>
-      </div>
-      <div class="formgrid">
-        <div class="field"><label>Gross Weight (kg)</label><input type="number" id="bk-gross" min="0" step="0.1"></div>
-        <div class="field"><label>Net Weight (kg)</label><input type="number" id="bk-net" readonly style="background:rgba(10,10,10,0.04)"></div>
-      </div>
       <div class="formgrid">
         <div class="field"><label>Date</label><input type="date" id="bk-date"></div>
-        <div class="field"><label>Source Bin</label><select id="bk-bin"><option value=""></option></select></div>
+        <div class="field"><label>Harvest Date (outgrowers)</label><input type="date" id="bk-harvest" title="Its week goes into the outturn number. Leave blank for the estate: the oldest unbooked harvest day is used."></div>
       </div>
+      <div class="field"><label>Empty Bag Weight (kg)</label><input type="number" id="bk-bagwt" value="0.6" step="0.1"></div>
+      <div class="field" style="margin-bottom:6px"><label>Parchment Types</label></div>
+      <div class="bkrows" id="bk-rows"></div>
+      <button type="button" class="btn btn--ghost btn--sm" id="bk-addrow" style="margin-bottom:10px">+ Add parchment type</button>
+      <div class="bktotal"><span id="bk-total-bags">0 bags</span><span id="bk-total-net">0 kg net</span></div>
       <label style="display:flex;align-items:center;gap:8px;font:500 13px var(--sans);margin:4px 0 14px"><input type="checkbox" id="bk-transport"> Grower wants transport (charged per bag)</label>
       <button class="btn" id="bk-create">Create Booking</button>
     </div>
@@ -1172,7 +1150,7 @@ function smooth(p) {
   return d;
 }
 
-/* area/line chart — exact grid, labels, gradient fill of the design */
+/* charts — exact grid, labels, gradient fill of the design */
 // Charts are drawn at the card's real pixel width (viewBox = width), so text never
 // stretches; they redraw when the window is resized (see the resize hook below).
 var DRAWN = [];
@@ -1193,39 +1171,6 @@ window.addEventListener("resize", (function () {
 function chartWidth(el, fallback) {
   var w = el.clientWidth || (el.parentNode && el.parentNode.clientWidth) || fallback;
   return Math.max(260, Math.round(w));
-}
-
-function areaChart(el, labels, values) {
-  remember(el, areaChart, [el, labels, values]);
-  if (!values.length) { el.innerHTML = '<div class="emptybox">No data in this range.</div>'; return; }
-  var W = chartWidth(el, 600), H = 250, L = 46, R = 14, T = 16, B = H - 34;
-  var mx = Math.max.apply(null, values.concat(1)) * 1.15;
-  var span = (W - L - R) / Math.max(values.length - 1, 1);
-  var pts = values.map(function (v, i) { return [L + i * span, B - (v / mx) * (B - T)]; });
-  var line = smooth(pts);
-  var fid = "af" + (++uid), lid = "al" + (++uid);
-  var ticks = [1, 2, 3].map(function (k) {
-    var y = B - (k / 3) * (B - T), val = Math.round((mx * k) / 3);
-    return '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="rgba(10,10,10,0.06)"/>' +
-      '<text x="' + (L - 8) + '" y="' + (y + 4) + '" text-anchor="end" font-family="Poppins" font-size="10.5" fill="#9a9a92">' + n(val) + "</text>";
-  }).join("");
-  var xl = "", fit = Math.max(2, Math.floor((W - L - R) / 64)), step = Math.max(1, Math.ceil(labels.length / fit));
-  for (var i = 0; i < labels.length; i += step) {
-    var anchor = i === 0 ? "start" : (i >= labels.length - step ? "end" : "middle");
-    xl += '<text x="' + pts[i][0] + '" y="' + (H - 10) + '" text-anchor="' + anchor + '" font-family="Poppins" font-size="10.5" fill="#9a9a92">' + labels[i] + "</text>";
-  }
-  var dots = pts.map(function (p, i) {
-    return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + Math.max(3, Math.min(8, span / 2)).toFixed(1) +
-      '" fill="transparent"><title>' + labels[i] + ": " + n(values[i]) + "</title></circle>";
-  }).join("");
-  el.innerHTML = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" style="max-width:100%">' +
-    '<defs><linearGradient id="' + fid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8a6437" stop-opacity=".26"/><stop offset="100%" stop-color="#8a6437" stop-opacity="0"/></linearGradient>' +
-    '<linearGradient id="' + lid + '" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#a8824d"/><stop offset="100%" stop-color="#53381c"/></linearGradient></defs>' +
-    ticks +
-    '<path d="' + line + " L" + pts[pts.length - 1][0] + "," + B + " L" + L + "," + B + ' Z" fill="url(#' + fid + ')"/>' +
-    '<path d="' + line + '" fill="none" stroke="url(#' + lid + ')" stroke-width="2.5" stroke-linecap="round"/>' +
-    '<circle cx="' + pts[pts.length - 1][0] + '" cy="' + pts[pts.length - 1][1] + '" r="4.5" fill="#53381c" stroke="#fff" stroke-width="2"/>' +
-    xl + dots + "</svg>";
 }
 
 /* vertical rounded gradient bars — Weekly Packout style */
@@ -1268,24 +1213,6 @@ function barChart(el, labels, values, height) {
     ticks + bars + xl + "</svg>";
 }
 
-/* donut — stroke-dasharray rings + legend chips, ramp colored */
-function donutChart(el, items, centerLabel) {
-  var total = items.reduce(function (s, r) { return s + r.value; }, 0);
-  if (!total) { el.innerHTML = '<div class="emptybox">Nothing on the tables.</div>'; return; }
-  var C = 502.65, off = 0, rings = "", legend = "";
-  items.forEach(function (r, i) {
-    var col = RAMP[Math.min(1 + i, RAMP.length - 1)];
-    var frac = r.value / total, dash = (frac * C).toFixed(1);
-    rings += '<circle r="80" fill="none" stroke="' + col + '" stroke-width="50" stroke-dasharray="' + dash + " " + C +
-      '" stroke-dashoffset="' + (-off).toFixed(1) + '" transform="rotate(-90)"/>';
-    off += frac * C;
-    legend += '<span><i style="background:' + col + '"></i>' + esc(r.label) + " · " + Math.round(frac * 100) + "%</span>";
-  });
-  el.innerHTML = '<div class="piewrap"><svg class="chart-sm" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid meet" style="height:260px" role="img">' +
-    '<g transform="translate(150 150)">' + rings + "</g></svg>" +
-    '<div class="piewrap__center"><b>' + n(total) + "</b><small>" + centerLabel + '</small></div></div><div class="clegend">' + legend + "</div>";
-}
-
 /* ranking list — Top Blocks style */
 function rankList(el, rows) {
   if (!rows.length) { el.innerHTML = '<div class="emptybox">No records.</div>'; return; }
@@ -1296,14 +1223,12 @@ function rankList(el, rows) {
   }).join("");
 }
 
-/* funnel — Season Flow style */
-function funnel(el, stages) {
-  el.innerHTML = '<div class="funnel">' + stages.map(function (s, i) {
-    return '<div class="funnel__stage"><div class="funnel__bar s' + (i + 1) + '">' + s.label +
-      '</div><div class="funnel__meta"><b>' + s.value + "</b>" + s.sub + "</div></div>";
-  }).join("") + "</div>";
+/* a booking can carry several parchment types: one chip each, short names when several */
+function typeChips(r) {
+  var types = (r.parchment_types && r.parchment_types.length) ? r.parchment_types
+    : String(r.parchment_type || "—").split(", ");
+  return types.map(function (t) { return chip("", types.length > 1 ? t.replace(/^Coffee Parchment-/, "") : t); }).join(" ");
 }
-
 function chip(cls, text) { return '<span class="pill pill--' + (cls || "measured") + '">' + esc(text) + "</span>"; }
 function stChip(state) {
   if (["Received", "Weighed", "Completed", "Paid", "Ready", "Submitted"].indexOf(state) !== -1) return chip("", state);
@@ -1311,12 +1236,25 @@ function stChip(state) {
   return chip("warn", state || "Draft");
 }
 
+/* Daily Harvest card: the latest day with picking in the range — buckets
+   (debes) that day, its cherry kg, and the average per harvest day. */
+function dailyCard(rows) {
+  var days = rows.filter(function (r) { return Number(r.count) > 0; });
+  if (!days.length) return kpiCard("Daily Harvest", "0", "buckets · no picking in this range", null);
+  var last = days[days.length - 1];
+  var avg = days.reduce(function (s, r) { return s + Number(r.count); }, 0) / days.length;
+  // green when the day beat the average, red when it fell short
+  var cls = days.length < 2 ? "flat" : (Number(last.count) >= avg ? "up" : "down");
+  return kpiCard("Daily Harvest", n(last.count), "buckets (debes) · " + fd(last.date) + " · " + n(last.kg) + " kg cherry",
+    "avg " + n(avg) + " <small>/ harvest day · " + days.length + " day" + (days.length === 1 ? "" : "s") + "</small>", cls);
+}
+
 /* ── tab loaders ─────────────────────────────────────────────────────────── */
 function loadOverview() {
   $("ov-err").innerHTML = "";
   loadStockNow();
   api("get_overview", ranges()).then(function (d) {
-    var h = d.harvest, dr = d.drying, est = d.estimate;
+    var h = d.harvest, dr = d.drying, est = d.estimate, pay = d.payments || {};
     // clean coffee estimates are cherry ÷ Coffee Settings.cherry_to_clean_ratio (7)
     var ratio = h.clean_ratio || 7;
     var estCleanSuffix = d.clean.estimated_kg ? " <small>· est. " + n(d.clean.estimated_kg) + " kg clean</small>" : "";
@@ -1331,6 +1269,9 @@ function loadOverview() {
         " kg clean (÷ " + n(ratio, 1).replace(/\.0$/, "") + ")" : ""),
         "↑ " + n(h.today_buckets) + " <small>buckets today</small>", "up",
         (h.daily_buckets || []).map(function (r) { return r.count || 0; })) +
+      dailyCard(h.daily_buckets || []) +
+      kpiCard("Paid Out", n(pay.total_paid), "KES to pickers · " + n(pay.count) + " payment" + (pay.count === 1 ? "" : "s"),
+        n(pay.debes) + " <small>debes paid</small>", "flat") +
       kpiCard("On Drying Tables", n(dr.total_debes), "debes across types",
         (dr.readiness.ready || 0) + " tables ready", dr.readiness.ready ? "up" : "flat") +
       kpiCard("Clean Coffee", n(d.clean.output_kg), "kg milled output" +
@@ -1338,43 +1279,6 @@ function loadOverview() {
       kpiCard("Dispatched", n(d.dispatch.total_weight_kg), "kg · " + d.dispatch.shipments + " shipments",
         "KES " + n(d.invoices.total_billed) + " <small>invoiced</small>",
         d.invoices.outstanding > 0 ? "flat" : "up");
-    areaChart($("ov-line"), (h.daily_buckets || []).map(function (r) { return fd(r.date); }),
-      (h.daily_buckets || []).map(function (r) { return r.count || 0; }));
-    var vs = d.vs_estimate || {};
-    function variance(est, act) {
-      if (!est) return "—";
-      var pct = (act - est) / est * 100;
-      return '<span style="color:' + (pct >= 0 ? "#3f7d3a" : "#b4532a") + '">' + (pct >= 0 ? "+" : "") + n(pct, 1) + "%</span>";
-    }
-    $("ov-vsmeta").textContent = vs.plans ? vs.plans + " harvest plan" + (vs.plans === 1 ? "" : "s") + " · " + n(vs.kg_per_debe, 1) + " kg per debe" : "no submitted harvest plan in this range";
-    $("ov-vs").innerHTML =
-      "<tr><td>Debes</td><td class=\"num\">" + n(vs.estimate_debes) + '</td><td class="num">' + n(vs.actual_debes) +
-        '</td><td class="num">' + variance(vs.estimate_debes, vs.actual_debes) + "</td></tr>" +
-      "<tr><td>Cherry kg</td><td class=\"num\">" + n(vs.estimate_kg) + '</td><td class="num">' + n(vs.actual_kg) +
-        '</td><td class="num">' + variance(vs.estimate_kg, vs.actual_kg) + "</td></tr>" +
-      "<tr><td>Clean kg (÷ " + n(ratio, 1).replace(/\.0$/, "") + ")</td><td class=\"num\">" + n((vs.estimate_kg || 0) / ratio) +
-        '</td><td class="num">' + n((vs.actual_kg || 0) / ratio) + '</td><td class="num">' +
-        variance(vs.estimate_kg, vs.actual_kg) + "</td></tr>";
-    var days = (h.daily_buckets || []).slice().reverse();
-    $("ov-dailymeta").textContent = "cherry kg ÷ " + n(ratio, 1).replace(/\.0$/, "");
-    $("ov-daily").innerHTML = days.map(function (r) {
-      return "<tr><td>" + fd(r.date) + '</td><td class="num">' + n(r.count) + '</td><td class="num">' + n(r.kg) +
-        '</td><td class="num">' + n(r.clean_kg) + "</td></tr>";
-    }).join("") || '<tr><td colspan="4"><div class="emptybox">No harvest in this range.</div></td></tr>';
-    funnel($("ov-funnel"), [
-      { label: "Harvested", value: n(h.total_buckets) + " buckets", sub: "logged in the field" },
-      { label: "Received", value: n(h.received_buckets) + " buckets", sub: n(h.received_weight_kg) + " kg at the wet mill" },
-      { label: "Drying", value: n(dr.total_debes), sub: "debes on tables" },
-      { label: "Clean", value: n(d.clean.output_kg) + " kg", sub: "milled output" },
-    ]);
-    donutChart($("ov-donut"), (dr.by_type || []).map(function (r) { return { label: r.type, value: r.debes }; }), "debes");
-    var R = dr.readiness;
-    rankList($("ov-ready"), [
-      { name: "Ready · ≤14%", meta: "move to milling", qty: R.ready || 0 },
-      { name: "Low · 15–24%", meta: "drying well", qty: R.low || 0 },
-      { name: "Medium · 25–29%", meta: "keep turning", qty: R.medium || 0 },
-      { name: "High · ≥30%", meta: "needs attention", qty: R.high || 0 },
-    ]);
   }).catch(function (e) { $("ov-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
@@ -1469,7 +1373,7 @@ function loadMilled() {
     $("m-bookcnt").textContent = (d.bookings || []).length + " bookings";
     $("m-book").innerHTML = (d.bookings || []).map(function (r) {
       return "<tr><td>" + esc(r.outturn_number || r.name) + "</td><td>" + esc(r.grower || "Endebess Coffee Estate") + "</td><td>" +
-        chip("", r.parchment_type || "—") + '</td><td class="num">' + n(r.no_of_bags) + '</td><td class="num">' +
+        typeChips(r) + '</td><td class="num">' + n(r.no_of_bags) + '</td><td class="num">' +
         n(r.net_weight, 1) + "</td><td>" + fd(r.booking_date) + "</td><td>" + stChip(r.status) + "</td></tr>";
     }).join("") || '<tr><td colspan="7"><div class="emptybox">No bookings.</div></td></tr>';
     barChart($("m-types"), (d.by_type || []).map(function (r) { return r.type; }),
@@ -2526,13 +2430,19 @@ document.querySelectorAll(".snav[data-view]").forEach(function (b) {
 })();
 
 /* ── Bookings ────────────────────────────────────────────────────────────── */
+var BK = { types: [], bins: [] };
 function loadBookings() {
   api("bookingapi.get_defaults").then(function (d) {
     $("bk-grower").dataset.blank = "";
     opt($("bk-grower"), d.growers, "name", "customer_name");
-    opt($("bk-type"), d.parchment_types);
-    $("bk-bin").dataset.blank = "";
-    opt($("bk-bin"), d.bins, "name", "name");
+    BK.types = d.parchment_types || [];
+    BK.bins = d.bins || [];
+    var rows = $("bk-rows").querySelectorAll(".bkrow");
+    if (!rows.length) bkAddRow();
+    else rows.forEach(function (r) {   // refresh options, keep what was picked
+      opt(r.querySelector(".bk-type"), BK.types);
+      opt(r.querySelector(".bk-bin"), BK.bins, "name", "name");
+    });
     if (!$("bk-date").value) $("bk-date").value = d.today;
   });
   refreshBookings();
@@ -2544,7 +2454,7 @@ function refreshBookings() {
       var act = r.docstatus === 0
         ? '<button class="btn btn--ghost btn--sm" data-submit="' + r.name + '">Submit</button>' : "";
       return "<tr><td>" + esc(r.outturn_number || r.name) + "</td><td>" + esc(r.grower || "Endebess Coffee Estate") + "</td><td>" +
-        chip("", r.parchment_type || "—") + '</td><td class="num">' + n(r.no_of_bags) +
+        typeChips(r) + '</td><td class="num">' + n(r.no_of_bags) +
         '</td><td class="num">' + n(r.net_weight) + "</td><td>" + fd(r.booking_date) + "</td><td>" +
         stChip(r.status) + "</td><td>" + act + "</td></tr>";
     }).join("") || '<tr><td colspan="8"><div class="emptybox">No bookings yet.</div></td></tr>';
@@ -2557,27 +2467,64 @@ function refreshBookings() {
     });
   });
 }
+/* one row per parchment type the grower brought — all go on one booking */
+function bkAddRow() {
+  var row = document.createElement("div");
+  row.className = "bkrow";
+  row.innerHTML =
+    '<div class="field bkrow__type"><label>Parchment Type</label><select class="bk-type"></select></div>' +
+    '<button type="button" class="bkrow__x" title="Remove this type">×</button>' +
+    '<div class="field"><label>No of Bags</label><input type="number" class="bk-bags" min="1" value="1"></div>' +
+    '<div class="field"><label>Gross Weight (kg)</label><input type="number" class="bk-gross" min="0" step="0.1"></div>' +
+    '<div class="field"><label>Net Weight (kg)</label><input type="number" class="bk-net" readonly style="background:rgba(10,10,10,0.04)"></div>' +
+    '<div class="field bkrow__bin"><label>Source Bin</label><select class="bk-bin"></select></div>';
+  var used = Array.prototype.map.call($("bk-rows").querySelectorAll(".bk-type"), function (s) { return s.value; });
+  opt(row.querySelector(".bk-type"), BK.types);
+  // first row starts on P1 like the old form; each added row suggests a type not used yet
+  var next = !used.length && BK.types.indexOf("P1") !== -1 ? "P1"
+    : BK.types.filter(function (t) { return used.indexOf(t) === -1; })[0];
+  if (next) row.querySelector(".bk-type").value = next;   // suggest a type not used yet
+  row.querySelector(".bk-bin").dataset.blank = "";
+  opt(row.querySelector(".bk-bin"), BK.bins, "name", "name");
+  row.querySelector(".bkrow__x").addEventListener("click", function () {
+    if ($("bk-rows").children.length > 1) { row.remove(); _bkNet(); }
+  });
+  row.querySelectorAll(".bk-bags,.bk-gross").forEach(function (i) { i.addEventListener("input", _bkNet); });
+  $("bk-rows").appendChild(row);
+  _bkNet();
+}
+function _bkNet() {
+  var tw = parseFloat($("bk-bagwt").value) || 0, bags = 0, net = 0;
+  $("bk-rows").querySelectorAll(".bkrow").forEach(function (r) {
+    var b = parseFloat(r.querySelector(".bk-bags").value) || 0, g = parseFloat(r.querySelector(".bk-gross").value) || 0;
+    var nv = g ? Math.max(g - b * tw, 0) : 0;
+    r.querySelector(".bk-net").value = g ? nv.toFixed(1) : "";
+    bags += b; net += nv;
+  });
+  var rows = $("bk-rows").children.length;
+  $("bk-total-bags").textContent = n(bags) + " bags · " + rows + " type" + (rows === 1 ? "" : "s");
+  $("bk-total-net").textContent = n(net, 1) + " kg net";
+}
+$("bk-addrow").addEventListener("click", bkAddRow);
+$("bk-bagwt").addEventListener("input", _bkNet);
 $("bk-create").addEventListener("click", function () {
+  var types = Array.prototype.map.call($("bk-rows").querySelectorAll(".bkrow"), function (r) {
+    return { parchment_type: r.querySelector(".bk-type").value, no_of_bags: r.querySelector(".bk-bags").value,
+      gross_weight: r.querySelector(".bk-gross").value, source_bin: r.querySelector(".bk-bin").value };
+  });
   post("bookingapi.create_booking", {
     outturn_number: $("bk-outturn").value,
-    grower: $("bk-grower").value, parchment_type: $("bk-type").value,
-    no_of_bags: $("bk-bags").value, bag_weight: $("bk-bagwt").value,
-    gross_weight: $("bk-gross").value,
-    booking_date: $("bk-date").value, source_bin: $("bk-bin").value,
+    grower: $("bk-grower").value, bag_weight: $("bk-bagwt").value,
+    types: JSON.stringify(types),
+    booking_date: $("bk-date").value, harvest_date: $("bk-harvest").value,
     include_transport: $("bk-transport").checked ? 1 : 0,
   }).then(function (r) {
-    toast("Booking " + r.name + " created — net " + n(r.net_weight, 1) + " kg · charges " + (r.currency || "") + " " + n(r.grand_total, 2) + ".");
+    toast("Booking " + r.name + " created — " + types.length + " type" + (types.length === 1 ? "" : "s") + ", net " +
+      n(r.net_weight, 1) + " kg · charges " + (r.currency || "") + " " + n(r.grand_total, 2) + ".");
+    $("bk-rows").innerHTML = ""; bkAddRow(); $("bk-outturn").value = "";
     refreshBookings();
   })
     .catch(function (e) { toast(e.message); });
-});
-function _bkNet() {
-  var g = parseFloat($("bk-gross").value) || 0;
-  var tare = (parseFloat($("bk-bags").value) || 0) * (parseFloat($("bk-bagwt").value) || 0);
-  $("bk-net").value = g ? Math.max(g - tare, 0).toFixed(1) : "";
-}
-["bk-gross", "bk-bags", "bk-bagwt"].forEach(function (id) {
-  $(id).addEventListener("input", _bkNet);
 });
 
 /* ── Weighbridge ─────────────────────────────────────────────────────────── */
