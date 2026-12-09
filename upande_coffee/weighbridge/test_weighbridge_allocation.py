@@ -445,7 +445,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		self.assertTrue(da.linked_repack_entry)
 		self.assertEqual(frappe.db.get_value("Stock Entry", da.linked_repack_entry, "docstatus"), 1)
 
-	def test_closed_da_cancel_order_assignment_first_then_allocation(self):
+	def test_self_submitted_da_reverses_da_first_then_allocation(self):
 		da = make_da(["P1"])
 		before = bin_qty(P1, "BIN 1 - KL")
 		t = push_ticket("Tables → storage bins", 3200, 2500)
@@ -457,14 +457,14 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 			frappe.get_doc(d.doctype, d.name).cancel()
 		frappe.db.rollback(save_point="t5_da")  # as the failed request would
 		da.reload()
-		# Frappe refuses this cancel while the submitted allocation links the
-		# assignment (LinkExistsError) — reported, not decided here; skip that check.
-		da.flags.ignore_links = True
-		da.cancel()
+		repack = da.linked_repack_entry
+		da.cancel()  # the normal path: the submitted allocation does not block it
+		self.assertEqual(frappe.db.get_value("Stock Entry", repack, "docstatus"), 2)
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before)
 		d.reload()
 		d.cancel()  # the cancelled assignment is not edited; the ticket is free again
 		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "To Allocate")
+		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before)
 
 	def test_drying_removal_leaves_da_open_while_a_type_is_on_the_tables(self):
 		da = make_da(["P1", "P2"])

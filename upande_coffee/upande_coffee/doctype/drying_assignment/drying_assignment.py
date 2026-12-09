@@ -321,6 +321,10 @@ class DryingAssignment(Document):
         pass  # handled by doc_events hook
 
     def on_cancel(self):
+        # A weighbridge allocation that took coffee off these tables (and may
+        # have submitted this assignment) can only be cancelled once this one
+        # is: the office cancels the assignment first, then the allocation.
+        self.ignore_linked_doctypes = ("Coffee Weighbridge Allocation",)
         self._update_drying_table_status()
 
     def on_trash(self):
