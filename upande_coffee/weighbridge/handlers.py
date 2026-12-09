@@ -5,7 +5,8 @@
 Every load movement crosses the weighbridge, so a ticket's net is the
 quantity of record for that stage. Allocation fills the existing coffee
 document with the ticket's kg and moves its workflow; that document keeps
-posting the stock itself. Nothing here creates a Stock Entry.
+posting the stock itself. The one Stock Entry made here is Bin → bin, which
+has no coffee document of its own.
 
 Each handler: validate(alloc, ticket) -> sets alloc.allocated_kg, on_submit(alloc), on_cancel(alloc).
 """
@@ -128,12 +129,16 @@ class CherryIntake:
 
 @frappe.whitelist()
 def propose_cherry_split(ticket, pickups):
-	"""Split the ticket net over the pickups' block rows by bucket share.
-	Whole kg; the last row takes the rounding remainder."""
+	"""Split the ticket net over the pickups' block rows by bucket share."""
 	_check_allocator()
 	if isinstance(pickups, str):
 		pickups = json.loads(pickups)
-	net = flt(frappe.db.get_value("Weighbridge Ticket", ticket, "net_kg"))
+	return _split_rows(flt(frappe.db.get_value("Weighbridge Ticket", ticket, "net_kg")), pickups)
+
+
+def _split_rows(net, pickups):
+	"""Allocation rows for `net` kg over the pickups' block rows by bucket share.
+	Whole kg; the last row takes the rounding remainder."""
 	rows = []
 	for name in pickups or []:
 		hp = frappe.get_doc("Harvest Pickup", name)
@@ -199,12 +204,36 @@ class DryingRemoval:
 			da.append("type_removals", {"coffee_type": row.coffee_type, "final_weight_kg": flt(row.qty_kg, 3),
 				"target_bin": row.warehouse, "weighbridge_ticket": alloc.ticket})
 		da.flags.ignore_permissions = True
-		da.save()
+		# A type can need several trips, so the office ticks "Last load" on the final
+		# one. Only then, and only once every type that went on the tables has come
+		# off, is the assignment done; its own submit checks still run and post
+		# tables → bins. Unticked, it stays open (closed by hand, as before).
+		if cint(alloc.get("last_load")) and DryingRemoval._all_off(da):
+			da.drying_status = "Completed"
+			da.completed_drying = 1
+			da.submit()
+		else:
+			da.save()
+			if cint(alloc.get("last_load")):
+				frappe.msgprint(_("{0} stays open: not every coffee type on its tables has been taken off yet.").format(
+					da.name), indicator="orange", alert=True)
+
+	@staticmethod
+	def _all_off(da):
+		# By parchment type, not stock item: two types can share one item (both
+		# on the Coffee Settings fallback), and one of them off is not both.
+		loaded = {parchment.parchment_type_for(r.coffee_type) for r in da.table_assignments
+			if r.coffee_type and flt(r.debes_quantity)}
+		removed = {parchment.parchment_type_for(r.coffee_type, throw=False) for r in da.type_removals
+			if r.coffee_type and flt(r.final_weight_kg) > 0}
+		return bool(loaded) and loaded <= removed
 
 	@staticmethod
 	def on_cancel(alloc):
 		da = frappe.get_doc("Drying Assignment", alloc.drying_assignment)
-		if da.docstatus != 0:
+		if da.docstatus == 2:
+			return  # cancelled: its own cancel already took the coffee back off the bins
+		if da.docstatus == 1:
 			frappe.throw(_("{0} is submitted; cancel it first.").format(da.name))
 		da.set("type_removals", [r for r in da.type_removals if r.weighbridge_ticket != alloc.ticket])
 		da.flags.ignore_permissions = True
@@ -255,16 +284,27 @@ class _Intake:
 		)
 		intake.insert(ignore_permissions=True)
 		alloc.db_set("coffee_intake", intake.name)
+		# A trip allocated by itself off the PC posts at once; the office's own
+		# allocations keep the draft for it to check, as before.
+		if cint(alloc.auto_allocated):
+			intake.submit()
 
 	@classmethod
 	def on_cancel(cls, alloc):
 		name = alloc.coffee_intake
 		if not name or not frappe.db.exists("Coffee Intake", name):
 			return
-		if frappe.db.get_value("Coffee Intake", name, "docstatus") != 0:
-			frappe.throw(_("Coffee Intake {0} is submitted; cancel it first.").format(name))
-		alloc.db_set("coffee_intake", None)
-		frappe.delete_doc("Coffee Intake", name, ignore_permissions=True, force=True)
+		intake = frappe.get_doc("Coffee Intake", name)
+		if intake.docstatus == 1:
+			# Posted: cancel it (its stock entry and any gain/loss are reversed)
+			# and keep it, cancelled, as the record of what moved and back.
+			intake.flags.ignore_permissions = True
+			intake.cancel()
+			return
+		if intake.docstatus == 0:
+			# the office's draft was never posted: it goes, as before
+			alloc.db_set("coffee_intake", None)
+			frappe.delete_doc("Coffee Intake", name, ignore_permissions=True, force=True)
 
 
 class InternalIntake(_Intake):
@@ -309,12 +349,70 @@ class Dispatch:
 			frappe.db.set_value("Delivery Note", alloc.delivery_note, "weighbridge_ticket", None, update_modified=False)
 
 
+# ── Bin → bin ───────────────────────────────────────────────────────────────
+class BinTransfer:
+	"""Parchment moved between bins. One bin per trip each way, the whole net
+	of one parchment type; posted as a Material Transfer from → to."""
+
+	@staticmethod
+	def validate(alloc, ticket):
+		if len(alloc.rows) != 1:
+			frappe.throw(_("Add one row: the parchment and the bin it came out of."))
+		row = alloc.rows[0]
+		if not (row.parchment_type and row.warehouse):
+			frappe.throw(_("Row 1: parchment item and the bin it came out of are needed."))
+		if not alloc.to_warehouse:
+			frappe.throw(_("Choose the bin the parchment went into."))
+		if alloc.to_warehouse == row.warehouse:
+			frappe.throw(_("The parchment came out of and went into {0}; choose two different bins.").format(row.warehouse))
+		kg = flt(alloc.net_kg, 3)
+		if kg <= 0:
+			frappe.throw(_("Ticket {0} weighed nothing.").format(ticket.name))
+		from upande_coffee.post_harvest import bins
+
+		bins.check_targets({(parchment.item_for(row.parchment_type), alloc.to_warehouse): kg})
+		row.qty_kg = kg
+		alloc.allocated_kg = kg
+
+	@staticmethod
+	def on_submit(alloc):
+		from upande_coffee.post_harvest.trips import posting_time
+		from upande_coffee.stock import apply_coffee_defaults
+
+		row = alloc.rows[0]
+		se = frappe.new_doc("Stock Entry")
+		se.stock_entry_type = "Material Transfer"
+		se.company = frappe.db.get_value("Warehouse", row.warehouse, "company")
+		se.posting_date = alloc.posting_date or getdate()
+		se.set_posting_time = 1
+		se.posting_time = posting_time(alloc)
+		se.remarks = _("Bin to bin: weighbridge ticket {0} ({1})").format(alloc.ticket, alloc.name)
+		se.append("items", {"item_code": parchment.item_for(row.parchment_type), "qty": flt(alloc.allocated_kg, 3),
+			"s_warehouse": row.warehouse, "t_warehouse": alloc.to_warehouse, "uom": "Kilogram",
+			"allow_zero_valuation_rate": 1})
+		apply_coffee_defaults(se)
+		se.insert(ignore_permissions=True)
+		se.submit()
+		alloc.db_set("stock_entry", se.name)
+
+	@staticmethod
+	def on_cancel(alloc):
+		if not (alloc.stock_entry and frappe.db.exists("Stock Entry", alloc.stock_entry)):
+			return
+		se = frappe.get_doc("Stock Entry", alloc.stock_entry)
+		if se.docstatus == 1:
+			se.flags.ignore_permissions = True
+			se.cancel()
+
+
 HANDLERS = {
 	"Coffee Cherry Intake": CherryIntake,
 	"Coffee Drying Removal": DryingRemoval,
 	"Coffee Internal Intake": InternalIntake,
 	"Coffee Outgrower Intake": OutgrowerIntake,
 	"Coffee Dispatch": Dispatch,
+	"Coffee Bin Transfer": BinTransfer,
 }
 # Handlers whose rows must add up to the ticket net (within Coffee Settings tolerance).
-ROW_TOTAL_HANDLERS = {"Coffee Cherry Intake", "Coffee Drying Removal", "Coffee Internal Intake", "Coffee Outgrower Intake"}
+ROW_TOTAL_HANDLERS = {"Coffee Cherry Intake", "Coffee Drying Removal", "Coffee Internal Intake", "Coffee Outgrower Intake",
+	"Coffee Bin Transfer"}

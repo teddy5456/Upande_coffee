@@ -43,9 +43,14 @@
   "weighbridge_tab",
   "weighbridge_intro",
   "weighbridge_loaded",
+  "bin_to_bin_seeded",
+  "load_types_seeded",
   "weighbridge_section",
   "weighbridge_tolerance_kg",
   "dispatch_tolerance_pct",
+  "estate_orders_section",
+  "estate_customer",
+  "estate_order_item",
   "scales_section",
   "scales",
   "crops_section",
@@ -280,6 +285,25 @@
    "description": "Clean coffee out: ticket net vs Delivery Note kg. Over this a reason is required."
   },
   {
+   "fieldname": "estate_orders_section",
+   "fieldtype": "Section Break",
+   "label": "Estate Bins to Dry Mill"
+  },
+  {
+   "fieldname": "estate_customer",
+   "fieldtype": "Link",
+   "label": "Estate Customer",
+   "options": "Customer",
+   "description": "Internal customer of the weekly Sales Order created for bins to dry mill trips."
+  },
+  {
+   "fieldname": "estate_order_item",
+   "fieldtype": "Link",
+   "label": "Estate Order Item",
+   "options": "Item",
+   "description": "Item on that weekly Sales Order."
+  },
+  {
    "fieldname": "post_harvest_section",
    "fieldtype": "Section Break",
    "label": "Post Harvest"
@@ -341,6 +365,23 @@
    "fieldname": "weighbridge_loaded",
    "fieldtype": "Check",
    "label": "Weighing settings loaded",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "bin_to_bin_seeded",
+   "fieldtype": "Check",
+   "label": "Bin to bin load type seeded",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "load_types_seeded",
+   "fieldtype": "Check",
+   "label": "Coffee load types seeded",
+   "description": "Set once migrate has seeded the coffee load types and filled their link kind, label and location flow. After that a value the site blanks or a load type it deletes stays that way.",
    "hidden": 1,
    "read_only": 1,
    "no_copy": 1
@@ -569,7 +610,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 15:00:00",
+ "modified": "2026-12-09 18:00:00",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Settings",

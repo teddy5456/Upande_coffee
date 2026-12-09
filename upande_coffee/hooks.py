@@ -69,7 +69,15 @@ weighbridge_allocation_handlers = {
 	"Coffee Internal Intake": "upande_coffee.weighbridge.handlers",
 	"Coffee Outgrower Intake": "upande_coffee.weighbridge.handlers",
 	"Coffee Dispatch": "upande_coffee.weighbridge.handlers",
+	"Coffee Bin Transfer": "upande_coffee.weighbridge.handlers",
 }
+
+# Lists the weighbridge PC caches for trip links (open pickups, bins, bookings).
+weighbridge_pull_extras = ["upande_coffee.weighbridge.extras.pull_extras"]
+
+# A new ticket whose trip links name what the truck carried is allocated (and
+# posted) by itself; a failure stays To Allocate with a "To check:" flag.
+weighbridge_auto_allocate = ["upande_coffee.weighbridge.auto.auto_allocate"]
 
 # DocType JS shipped from the app (no site Client Scripts).
 # sales_order.js is loaded on every SO but every handler bails immediately
