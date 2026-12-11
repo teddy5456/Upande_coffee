@@ -86,8 +86,28 @@ a{color:inherit}
    .kpi__trend/.kpi__spark have no avocado equivalent — coffee's own addition on top. */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:24px}
 #ov-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
-#sd-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
-@media (max-width:700px){ #sd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sdstat{border-radius:14px;padding:14px 18px;margin-bottom:16px;font:500 13px var(--sans);line-height:1.6}
+.sdstat h2{margin:0 0 4px;font:600 17px var(--sans)}
+.sdstat ul{margin:4px 0 0;padding-left:18px}
+.sdstat.ok{background:#e8f3ec;color:#1f5a35}.sdstat.warn{background:#fbf0dc;color:#7a4f0e}.sdstat.bad{background:#fbe6e5;color:#8e2320}
+.sdnow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media (max-width:1100px){ .sdnow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:600px){ .sdnow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sdfig{background:var(--surface-2);border-radius:12px;padding:12px 14px;box-shadow:var(--shadow-card)}
+.sdfig small{display:block;font:500 9.5px var(--sans);text-transform:uppercase;letter-spacing:1.2px;color:var(--ink-mute)}
+.sdfig b{display:block;font:600 22px var(--sans);margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.sdfig span{font:400 11px var(--meta);color:var(--ink-mute)}
+.sdfig.bad b{color:#b3261e}.sdfig.old{opacity:.55}
+.sdgauge{height:5px;border-radius:3px;background:rgba(10,10,10,.07);margin-top:6px;position:relative}
+.sdgauge i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--acc-600,#7a5230)}
+.sdgauge em{position:absolute;top:-3px;bottom:-3px;width:2px;background:#b3261e}
+.sdtoday{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 18px}
+.sdtoday div{border-left:3px solid var(--hairline);padding-left:10px}
+.sdtoday b{display:block;font:600 18px var(--sans)}.sdtoday span{font:400 11px var(--meta);color:var(--ink-mute)}
+.sdtoday .bad{border-left-color:#b3261e}.sdtoday .bad b{color:#b3261e}
+.sdrange button{border:1px solid var(--hairline);background:var(--surface);border-radius:999px;padding:4px 10px;font:500 11px var(--sans);cursor:pointer;margin-left:4px}
+.sdrange button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.sdraw{margin-top:12px}.sdraw summary{cursor:pointer;font:500 12px var(--sans);color:var(--ink-mute)}
 @media (max-width:1000px){ #ov-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #ov-kpis .kpi__spark{display:none}
 .kpi{background:var(--surface-2);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-card);position:relative;overflow:hidden}
@@ -1044,23 +1064,25 @@ body.sb-collapsed{--sbw:64px}
 
 <div class="view" id="v-sundryer">
   <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Drying</div>
-  <h1 class="pagehead__title" id="sd-title">Sun Dryer</h1><p class="pagehead__sub" id="sd-sub">Live readings from the dryer's sensors · refreshes every minute</p></div>
+  <h1 class="pagehead__title" id="sd-title">Sun Dryer</h1><p class="pagehead__sub" id="sd-sub">Is the coffee drying well right now · refreshes every minute</p></div>
   <div class="pagehead__tools"><button class="iconbtn" id="sd-refresh" title="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div></div>
-  <div id="sd-err"></div>
-  <div class="kpi-grid" id="sd-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
-  <div class="row-2">
-    <div class="card card--padded">
-      <div class="card__head"><h3>Controls</h3><div class="meta">fan, valve and last event</div></div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Reading</th><th class="num">Value</th><th>Updated</th></tr></thead><tbody id="sd-control"></tbody></table></div>
-    </div>
-    <div class="card card--padded">
-      <div class="card__head"><h3>Devices</h3><div class="meta">controller (shield) and sensor probe (spear)</div></div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Reading</th><th class="num">Value</th><th>Updated</th></tr></thead><tbody id="sd-device"></tbody></table></div>
-    </div>
+  <div id="sd-status"><div class="loading"><div class="spin"></div>Loading…</div></div>
+  <div class="sdnow" id="sd-now"></div>
+  <div class="card card--padded">
+    <div class="card__head"><h3>Today</h3><div class="meta" id="sd-todaymeta"></div></div>
+    <div class="sdtoday" id="sd-today"></div>
   </div>
   <div class="card card--padded">
-    <div class="card__head"><h3>Everything the API sent</h3><div class="meta">raw values as received · grey = older than an hour</div></div>
-    <div class="tblwrap"><table class="tbl"><thead><tr><th>Key</th><th>Raw value</th><th>Shown as</th><th>Updated</th></tr></thead><tbody id="sd-raw"></tbody></table></div>
+    <div class="card__head"><h3>Temperature &amp; Humidity</h3>
+      <div class="meta"><span class="sdrange" id="sd-range"><button data-h="24" class="on">24 h</button><button data-h="72">3 days</button><button data-h="168">7 days</button></span></div></div>
+    <div id="sd-chart-t"></div>
+    <div id="sd-chart-h"></div>
+    <div class="chartfoot" id="sd-chartfoot"></div>
+  </div>
+  <div class="card card--padded">
+    <div class="card__head"><h3>Sensor Health</h3><div class="meta">problems first · a reading is stale after an hour</div></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Sensor</th><th class="num">Value</th><th>Last reported</th><th>State</th></tr></thead><tbody id="sd-sensors"></tbody></table></div>
+    <details class="sdraw"><summary>Raw API data</summary><div class="tblwrap"><table class="tbl"><thead><tr><th>Key</th><th>Raw value</th></tr></thead><tbody id="sd-raw"></tbody></table></div></details>
   </div>
 </div>
 
@@ -3688,64 +3710,138 @@ function openOutgrower(name) {
 }
 
 /* ── sun dryer ─────────────────────────────────────────────────────────── */
-var SD_TIMER = null;
-function ago(s) {
-  if (s == null) return "—";
-  if (s < 90) return "just now";
-  if (s < 5400) return Math.round(s / 60) + " min ago";
-  if (s < 172800) return Math.round(s / 3600) + " h ago";
-  return Math.round(s / 86400) + " days ago";
+var SD = { timer: null, hours: 24 };
+function ago(sec) {
+  if (sec == null) return "never";
+  if (sec < 90) return "just now";
+  if (sec < 5400) return Math.round(sec / 60) + " min ago";
+  if (sec < 172800) return (Math.round(sec / 360) / 10) + " h ago";
+  return Math.round(sec / 86400) + " days ago";
 }
-function sdVal(r) {
+function sdFmt(r) {
   if (r.key === "FAN_POSITION" || r.key === "VALVE_POSITION") return String(r.raw) === "1" ? "On" : String(r.raw) === "0" ? "Off" : esc(String(r.raw));
   if (typeof r.value === "number") {
-    var dp = r.unit === "V" ? 2 : r.unit === "kPa" ? 2 : r.unit === "°C" || r.unit === "%" ? 1 : 0;
+    var dp = r.unit === "V" || r.unit === "kPa" ? 2 : r.unit === "°C" || r.unit === "%" ? 1 : 0;
     return n(r.value, dp) + (r.unit ? " " + r.unit : "");
   }
   return esc(r.value == null ? "—" : String(r.value));
 }
-function sdRow(r) {
-  var when = r.epoch ? new Date(r.epoch * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
-  return "<tr" + (r.stale ? ' style="opacity:.5"' : "") + "><td>" + esc(r.label) + '</td><td class="num">' + sdVal(r) + "</td><td>" + ago(r.age_s) + " · " + when + "</td></tr>";
+/* time-series line with a limit line; points = [{t: Date, v: number}] */
+function sdLine(el, pts, o) {
+  var W = el.clientWidth || 900, H = 170, L = 46, R = 12, T = 14, B = 26;
+  var t1 = Date.now(), t0 = t1 - o.hours * 3600e3;
+  var vals = pts.map(function (p) { return p.v; }).filter(function (v) { return v != null; });
+  if (!vals.length) { el.innerHTML = '<div class="emptybox" style="padding:18px">No ' + esc(o.label.toLowerCase()) + " readings stored in this period yet.</div>"; return; }
+  var lo = o.min != null ? o.min : Math.max(0, Math.floor((Math.min.apply(null, vals) - 2) / 10) * 10);
+  var sc = o.max != null ? { max: o.max - lo, div: 4 } : niceScale(Math.max(Math.max.apply(null, vals), o.limit || 0) * 1.05 - lo), hi = lo + sc.max;
+  var X = function (t) { return L + (t - t0) / (t1 - t0) * (W - L - R); }, Y = function (v) { return T + (1 - (v - lo) / (hi - lo)) * (H - T - B); };
+  var g = "";
+  for (var k = 0; k <= sc.div; k++) { var v = lo + (hi - lo) * k / sc.div, y = Y(v);
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(10,10,10,.07)"/><text x="' + (L - 6) + '" y="' + (y + 3) + '" text-anchor="end" font-size="10" fill="#8a8a85">' + n(v, 0) + "</text>"; }
+  var ticks = o.hours <= 24 ? 6 : o.hours <= 72 ? 6 : 7;
+  for (k = 0; k <= ticks; k++) { var tt = t0 + (t1 - t0) * k / ticks, d = new Date(tt);
+    var lab = o.hours <= 24 ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) + (o.hours <= 72 ? " " + d.getHours() + "h" : "");
+    g += '<text x="' + X(tt) + '" y="' + (H - 8) + '" text-anchor="' + (k === 0 ? "start" : k === ticks ? "end" : "middle") + '" font-size="10" fill="#8a8a85">' + lab + "</text>"; }
+  var path = "", gapMs = 20 * 60e3, prev = null, dots = "";
+  pts.forEach(function (p) {
+    if (p.v == null) return;
+    var x = X(p.t), y = Y(p.v);
+    path += (prev && p.t - prev <= gapMs ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
+    prev = p.t;
+    var over = o.limit != null && p.v > o.limit;
+    dots += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (pts.length > 150 ? 1.6 : 3) + '" fill="' + (over ? "#b3261e" : o.color) + '" data-tip="' +
+      esc(p.t.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) + " · " + n(p.v, 1) + " " + o.unit + (over ? " · over the limit" : "")) + '"/>';
+  });
+  var lim = "";
+  if (o.limit != null && o.limit <= hi) {
+    var ly = Y(o.limit);
+    lim = '<rect x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + Math.max(0, ly - T) + '" fill="rgba(179,38,30,.06)"/>' +
+      '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + ly + '" y2="' + ly + '" stroke="#b3261e" stroke-dasharray="5 4"/>' +
+      '<text x="' + (W - R) + '" y="' + (ly - 4) + '" text-anchor="end" font-size="10" fill="#b3261e">limit ' + n(o.limit, 0) + " " + o.unit + "</text>";
+  }
+  el.innerHTML = '<div style="font:600 11px var(--sans);color:var(--ink-3);margin:6px 0 2px">' + esc(o.label) + " (" + o.unit + ")</div>" +
+    '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" style="display:block;max-width:100%">' + g + lim +
+    '<path d="' + path + '" fill="none" stroke="' + o.color + '" stroke-width="1.8"/>' + dots + "</svg>";
 }
 function loadSunDryer() {
-  clearTimeout(SD_TIMER);
-  api("sundryerapi.get_reading").then(function (d) {
+  clearTimeout(SD.timer);
+  api("sundryerapi.get_status", { hours: SD.hours }).then(function (d) {
     $("sd-title").textContent = d.name || "Sun Dryer";
-    $("sd-err").innerHTML = "";
     if (!d.configured) {
-      $("sd-kpis").innerHTML = '<div class="emptybox">No dryer connected yet: set Coffee Settings → Sun Dryer → API URL.</div>';
-      ["sd-control", "sd-device", "sd-raw"].forEach(function (id) { $(id).innerHTML = ""; });
+      $("sd-status").innerHTML = '<div class="sdstat warn"><h2>No dryer connected</h2>Set Coffee Settings → Sun Dryer → API URL.</div>';
+      ["sd-now", "sd-today", "sd-chart-t", "sd-chart-h", "sd-sensors", "sd-raw"].forEach(function (id) { $(id).innerHTML = ""; });
       return;
     }
-    if (d.error) { $("sd-err").innerHTML = '<div class="errbox">' + esc(d.error) + "</div>"; }
-    var R = {}; (d.readings || []).forEach(function (r) { R[r.key] = r; });
-    var card = function (key, label, note) {
-      var r = R[key];
-      if (!r) return "";
-      var hint = r.stale ? '<div class="kpi__trend down">' + ago(r.age_s) + " <small>no fresh reading</small></div>" : '<div class="kpi__trend up">' + ago(r.age_s) + "</div>";
-      return '<div class="kpi"' + (r.stale ? ' style="opacity:.6"' : "") + '><div class="kpi__label">' + label + '</div><div class="kpi__value">' + sdVal(r) +
-        '</div><div class="kpi__unit">' + note + "</div>" + hint + "</div>";
+    var L = d.limits, N = d.now || {}, T = d.today || {};
+    var head = { ok: "Drying conditions are good", warn: "Drying, with things to check", bad: "Needs attention now" }[d.status];
+    var items = (d.problems || []).concat(d.warnings || []);
+    $("sd-status").innerHTML = '<div class="sdstat ' + d.status + '"><h2>' + head + "</h2>" +
+      (items.length ? "<ul>" + items.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"
+        : "Temperature and humidity are inside the limits (≤ " + n(L.max_temp, 0) + " °C, ≤ " + n(L.max_humidity, 0) + " %) and every sensor is reporting.") + "</div>";
+    var old = N.age_s == null || N.age_s > 1800;
+    var gauge = function (v, limit, top) {
+      if (v == null) return "";
+      return '<div class="sdgauge"><i style="width:' + Math.min(100, v / top * 100) + '%"></i><em style="left:' + Math.min(100, limit / top * 100) + '%"></em></div>';
     };
-    var t = R.AIR_TEMPERATURE, h = R.AIR_HUMIDITY;
-    $("sd-kpis").innerHTML = card("AIR_TEMPERATURE", "Air Temperature", "inside the dryer") +
-      card("AIR_HUMIDITY", "Air Humidity", "relative humidity" + (h && typeof h.value === "number" && h.value <= 30 ? " · dry air, good drying" : "")) +
-      card("LIGHT_INTENSITY", "Sunlight", "light on the dryer") +
-      card("VPD", "Vapour Pressure Deficit", "drying power of the air · higher dries faster") +
-      card("FAN_POSITION", "Fan", "dryer fan") +
-      card("SHIELD_BATTERY_LEVEL", "Controller Battery", "shield");
-    $("sd-sub").textContent = "Live readings from the dryer's sensors · last reading " + ago(d.last_epoch ? (Date.now() / 1000 - d.last_epoch) : null) + " · refreshes every minute";
-    var grp = function (g) { return (d.readings || []).filter(function (r) { return r.group === g; }); };
-    $("sd-control").innerHTML = grp("control").map(sdRow).join("") || '<tr><td colspan="3"><div class="emptybox">No control readings.</div></td></tr>';
-    $("sd-device").innerHTML = grp("device").map(sdRow).join("") || '<tr><td colspan="3"><div class="emptybox">No device readings.</div></td></tr>';
-    $("sd-raw").innerHTML = (d.readings || []).map(function (r) {
-      return "<tr" + (r.stale ? ' style="opacity:.5"' : "") + "><td>" + esc(r.key) + '</td><td class="wrap" style="font-family:var(--mono);font-size:11px;word-break:break-all">' + esc(String(r.raw)) +
-        "</td><td>" + sdVal(r) + "</td><td>" + ago(r.age_s) + "</td></tr>";
+    var fig = function (label, val, note, bad, extra) {
+      return '<div class="sdfig' + (bad ? " bad" : "") + (old ? " old" : "") + '"><small>' + label + "</small><b>" + val + "</b><span>" + note + "</span>" + (extra || "") + "</div>";
+    };
+    $("sd-now").innerHTML =
+      fig("Air temp", N.temp == null ? "—" : n(N.temp, 1) + " °C", "limit " + n(L.max_temp, 0) + " °C", N.temp > L.max_temp, gauge(N.temp, L.max_temp, Math.max(60, L.max_temp * 1.5))) +
+      fig("Humidity", N.humidity == null ? "—" : n(N.humidity, 1) + " %", "limit " + n(L.max_humidity, 0) + " %", N.humidity > L.max_humidity, gauge(N.humidity, L.max_humidity, 100)) +
+      fig("Drying power (VPD)", N.vpd == null ? "—" : n(N.vpd, 2) + " kPa", "from temp + humidity · higher dries faster", false) +
+      fig("Sunlight", N.light == null ? "—" : n(N.light) + " lux", "on the dryer", false) +
+      fig("Fan", N.fan === "1" ? "On" : N.fan === "0" ? "Off" : "—", "dryer fan", false) +
+      fig("Last reading", ago(N.age_s), "batteries " + (N.shield_v != null ? n(N.shield_v, 2) + " V" : "—") + " / " + (N.spear_v != null ? n(N.spear_v, 2) + " V" : "—"), old);
+    $("sd-todaymeta").textContent = T.readings + " of " + T.expected + " five-minute readings stored today" + (d.logging ? "" : " · logging is off (Coffee Settings)");
+    var td = function (label, val, note, bad) { return "<div" + (bad ? ' class="bad"' : "") + "><b>" + val + "</b><span>" + label + (note ? " · " + note : "") + "</span></div>"; };
+    $("sd-today").innerHTML =
+      td("hours too hot", n(T.hours_too_hot || 0, 1) + " h", "above " + n(L.max_temp, 0) + " °C", T.hours_too_hot > 0) +
+      td("hours too damp in daylight", n(T.hours_too_damp || 0, 1) + " h", "above " + n(L.max_humidity, 0) + " % while the sun is up", T.hours_too_damp > 0) +
+      td("hottest", T.max_temp == null ? "—" : n(T.max_temp, 1) + " °C", "", T.max_temp > L.max_temp) +
+      td("average", T.avg_temp == null ? "—" : n(T.avg_temp, 1) + " °C", "") +
+      td("coolest", T.min_temp == null ? "—" : n(T.min_temp, 1) + " °C", "");
+    var pts = (d.history || []).map(function (h) { return { t: new Date(String(h.t).replace(" ", "T")), temp: h.temp, rh: h.rh }; });
+    SD.last = { pts: pts, L: L, hours: d.hours };
+    sdCharts();
+    sdTables(d);
+  }).catch(function (e) { $("sd-status").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; })
+    .then(function () { if (_ACTIVE_VIEW === "sundryer") SD.timer = setTimeout(loadSunDryer, 60000); });
+}
+function sdCharts() {
+  if (!SD.last) return;
+  var pts = SD.last.pts, L = SD.last.L, d = { hours: SD.last.hours };
+  {
+    sdLine($("sd-chart-t"), pts.map(function (p) { return { t: p.t, v: p.temp }; }), { label: "Air temperature", unit: "°C", limit: L.max_temp, color: "#a0522d", hours: d.hours });
+    sdLine($("sd-chart-h"), pts.map(function (p) { return { t: p.t, v: p.rh }; }), { label: "Air humidity", unit: "%", limit: L.max_humidity, color: "#3c6e9a", hours: d.hours, min: 0, max: 100 });
+    $("sd-chartfoot").textContent = pts.length + " stored readings in the last " + (d.hours <= 24 ? "24 hours" : Math.round(d.hours / 24) + " days") +
+      " · red dots and the shaded band are over the limit (damp nights are normal; only daylight counts as too damp) · breaks in the line = no reading for 20 min or more · hover a dot for its time and value";
+  }
+}
+var _sdRs = null;
+window.addEventListener("resize", function () { clearTimeout(_sdRs); _sdRs = setTimeout(function () { if (_ACTIVE_VIEW === "sundryer") sdCharts(); }, 150); });
+function sdTables(d) {
+  {
+    var state = function (r) {
+      if (r.stale) return chip("neg", "Not reporting");
+      if ((r.key === "SHIELD_BATTERY_LEVEL" || r.key === "SPEAR_BATTERY_LEVEL") && r.value < 3.5) return chip("warn", "Low");
+      return chip("", "OK");
+    };
+    $("sd-sensors").innerHTML = (d.sensors || []).filter(function (r) { return r.group !== "raw"; }).map(function (r) {
+      return "<tr><td>" + esc(r.label) + '</td><td class="num">' + sdFmt(r) + "</td><td>" + ago(r.age_s) + "</td><td>" + state(r) + "</td></tr>";
     }).join("");
-  }).catch(function (e) { $("sd-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; })
-    .then(function () { if (_ACTIVE_VIEW === "sundryer") SD_TIMER = setTimeout(loadSunDryer, 60000); });
+    $("sd-raw").innerHTML = (d.sensors || []).map(function (r) {
+      return "<tr><td>" + esc(r.key) + '</td><td class="wrap" style="font-family:var(--mono);font-size:11px;word-break:break-all">' + esc(String(r.raw)) + "</td></tr>";
+    }).join("");
+  }
 }
 $("sd-refresh").addEventListener("click", loadSunDryer);
+document.querySelectorAll("#sd-range button").forEach(function (b) {
+  b.addEventListener("click", function () {
+    document.querySelectorAll("#sd-range button").forEach(function (x) { x.classList.toggle("on", x === b); });
+    SD.hours = +b.dataset.h; loadSunDryer();
+  });
+});
 
 /* ── who am i (sidebar) ──────────────────────────────────────────────────── */
 fetch("/api/method/frappe.auth.get_logged_user", { credentials: "same-origin", headers: { Accept: "application/json" } })

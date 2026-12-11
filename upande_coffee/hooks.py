@@ -265,6 +265,8 @@ scheduler_events = {
 	"cron": {
 		"15 * * * *": ["upande_coffee.api.payoutapi.post_daily"],
 		"0 19 * * *": ["upande_coffee.api.dailyreport.send_daily_report"],
+		# sun dryer: keep a reading for the charts and hours-over-limit
+		"*/5 * * * *": ["upande_coffee.api.sundryerapi.poll"],
 	},
 }
 

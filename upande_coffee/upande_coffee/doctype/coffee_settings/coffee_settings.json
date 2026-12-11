@@ -50,6 +50,9 @@
   "sundryer_api_url",
   "column_break_sundryer",
   "sundryer_api_token",
+  "sundryer_max_temp",
+  "sundryer_max_humidity",
+  "sundryer_log",
   "weighbridge_tab",
   "weighbridge_intro",
   "weighbridge_loaded",
@@ -413,6 +416,27 @@
    "fieldtype": "Password",
    "label": "API Key / Token",
    "description": "Optional. Sent as \"Authorization: Bearer <token>\", or as typed if it already has a scheme (e.g. \"token abc:def\")."
+  },
+  {
+   "fieldname": "sundryer_max_temp",
+   "fieldtype": "Float",
+   "label": "Max Air Temperature (\u00b0C)",
+   "default": "40",
+   "description": "Above this the parchment is drying too hot (quality risk). The page flags it and counts the hours above."
+  },
+  {
+   "fieldname": "sundryer_max_humidity",
+   "fieldtype": "Float",
+   "label": "Max Air Humidity (%)",
+   "default": "70",
+   "description": "Above this the air is too damp to dry; the coffee may take up water again."
+  },
+  {
+   "fieldname": "sundryer_log",
+   "fieldtype": "Check",
+   "label": "Keep a Reading Every 5 Minutes",
+   "default": "1",
+   "description": "Stores readings (Sun Dryer Reading) for the charts and hours-over-limit."
   },
   {
    "fieldname": "coffee_tab",

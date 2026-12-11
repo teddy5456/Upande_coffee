@@ -1,0 +1,145 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-11 17:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "dryer",
+  "reading_time",
+  "epoch",
+  "column_break_1",
+  "air_temperature",
+  "air_humidity",
+  "vpd_kpa",
+  "light_lux",
+  "fan_on",
+  "column_break_2",
+  "shield_battery_v",
+  "spear_battery_v"
+ ],
+ "fields": [
+  {
+   "fieldname": "dryer",
+   "fieldtype": "Data",
+   "label": "Dryer",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "reading_time",
+   "fieldtype": "Datetime",
+   "label": "Reading Time",
+   "in_list_view": 1,
+   "reqd": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "epoch",
+   "fieldtype": "Float",
+   "label": "Device Epoch",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "air_temperature",
+   "fieldtype": "Float",
+   "label": "Air Temperature (\u00b0C)",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "air_humidity",
+   "fieldtype": "Float",
+   "label": "Air Humidity (%)",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "vpd_kpa",
+   "fieldtype": "Float",
+   "label": "VPD (kPa, calculated)",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "light_lux",
+   "fieldtype": "Float",
+   "label": "Light (lux)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fan_on",
+   "fieldtype": "Check",
+   "label": "Fan On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "shield_battery_v",
+   "fieldtype": "Float",
+   "label": "Controller Battery (V)",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "spear_battery_v",
+   "fieldtype": "Float",
+   "label": "Probe Battery (V)",
+   "read_only": 1,
+   "precision": "2"
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-11 17:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Sun Dryer Reading",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1
+  },
+  {
+   "role": "Coffee Harvest Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Coffee Harvest User",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Stock User",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "reading_time",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "title_field": "dryer"
+}
