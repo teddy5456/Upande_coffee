@@ -690,6 +690,40 @@ body.sb-collapsed{--sbw:64px}
 .plangrid thead .pgblockth{left:0;z-index:4}
 .plangrid tfoot td{position:sticky;bottom:0;z-index:2;background:var(--surface-2)}
 .plangrid tfoot td.pgblock{z-index:3}
+
+/* Outturn Journey */
+.jr-stages{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.jr-stages button{border:1px solid var(--hairline);background:var(--surface-2);border-radius:999px;padding:7px 14px;font:600 11.5px var(--sans);color:var(--ink-4);cursor:pointer}
+.jr-stages button b{font-variant-numeric:tabular-nums;color:var(--ink);margin-left:6px}
+.jr-stages button.on{background:var(--grad-ink);color:#fafaf6;border-color:transparent}
+.jr-stages button.on b{color:#fafaf6}
+.jr-grid{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:1100px){.jr-grid{grid-template-columns:1fr}}
+.jr-listcard{position:sticky;top:12px;max-height:calc(100vh - 40px);display:flex;flex-direction:column}
+.jr-search{border:1px solid var(--hairline);background:var(--surface);border-radius:9px;padding:9px 12px;font:500 12.5px var(--sans);margin-bottom:10px;outline:none}
+#jr-list{overflow:auto;margin:0 -8px}
+.jr-item{padding:10px 8px;border-top:1px solid var(--hairline);cursor:pointer;border-radius:8px}
+.jr-item:hover{background:var(--acc-100)}
+.jr-item.on{background:var(--acc-100);box-shadow:inset 3px 0 0 var(--acc-500)}
+.jr-item .t{display:flex;justify-content:space-between;gap:8px;font:600 13px var(--sans);color:var(--ink)}
+.jr-item .s{font:400 11.5px var(--meta);color:var(--ink-mute);margin-top:2px;display:flex;justify-content:space-between;gap:8px}
+.jr-item .nx{font:600 11px var(--sans);color:var(--acc-600);margin-top:4px}
+.jr-sec{margin-bottom:14px}
+.jr-sec h3 .no{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--acc-100);color:var(--acc-700);font:700 11px var(--sans);margin-right:8px}
+.jr-sec.done h3 .no{background:var(--acc-500);color:#fff}
+.jr-sec.now{box-shadow:0 0 0 2px var(--acc-300),var(--shadow-card)}
+.jr-acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.jr-acts .btn{margin:0}
+.jr-next{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--acc-100);border-radius:12px;padding:12px 16px;margin:12px 0 2px;font:600 13px var(--sans);color:var(--acc-700)}
+.jr-form{background:var(--surface);border:1px solid var(--hairline);border-radius:12px;padding:14px;margin-top:12px}
+.jr-form table input,.jr-form table select{width:100%;border:1px solid var(--hairline);background:var(--surface-2);border-radius:7px;padding:6px 8px;font:500 12px var(--sans)}
+.jr-form table td{vertical-align:middle}
+.jr-form .ft{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;font:400 12px var(--meta);color:var(--ink-mute)}
+.jr-held{font:400 10.5px var(--meta);color:var(--ink-mute);margin-top:2px}
+.jr-held.neg{color:var(--neg)}
+.jr-ot{border-top:1px solid var(--hairline);padding-top:12px;margin-top:12px}
+.jr-ot:first-of-type{border-top:0;margin-top:0;padding-top:0}
+.jr-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 </style></head><body>
 <aside class="sidebar" id="sidebar">
   <a class="sidebar__logo" href="/app" title="Back to Desk"><img alt="Upande" src="data:image/png;base64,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"/></a>
@@ -698,6 +732,7 @@ body.sb-collapsed{--sbw:64px}
     <button class="snav" data-view="bookings"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>Bookings</span></button>
     <button class="snav" data-view="calendar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Booking Calendar</span></button>
     <button class="snav" data-view="outgrowers"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Outgrowers</span></button>
+    <button class="snav" data-view="journey" title="One booking from intake to dispatch"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h8a4 4 0 0 1 0 8H9a4 4 0 0 0 0 8h8"/></svg><span>Outturn Journey</span></button>
     <a class="snav" href="/coffee-weighbridge"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M5 7l7-4 7 4"/><path d="M2 13l3-6 3 6a3 3 0 0 1-6 0z"/><path d="M16 13l3-6 3 6a3 3 0 0 1-6 0z"/></svg><span>Weighbridge</span></a>
     <button class="snav" data-view="weighbridge" title="Type pickup weights by hand when the weighbridge is down"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Pickup Weights</span></button>
     <button class="snav" data-view="sundryer"><svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M5 20V11l7-5 7 5v9"/><circle cx="12" cy="3" r="1.2"/><path d="M9 20v-5h6v5"/></svg><span>Sun Dryer</span></button>
@@ -1109,6 +1144,21 @@ body.sb-collapsed{--sbw:64px}
   <div class="card card--padded">
     <div class="ogbar"><input type="search" id="og-search" placeholder="Search by name, code, phone or location"></div>
     <div class="tblwrap"><table class="tbl"><thead><tr><th>Outgrower</th><th>Contact</th><th class="num">Bookings</th><th class="num">Booked kg</th><th class="num">Received kg</th><th class="num">At mill kg</th><th class="num">Clean in store</th><th class="num">Dispatched</th><th class="num">Outstanding</th><th>Last booking</th></tr></thead><tbody id="og-body"></tbody></table></div>
+  </div>
+</div>
+
+<div class="view" id="v-journey">
+  <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Milling</div>
+  <h1 class="pagehead__title">Outturn Journey</h1><p class="pagehead__sub">One booking from intake to dispatch: loads received, milling, charges, dispatch or sale, each step done here</p></div>
+  <div class="pagehead__tools"><button class="iconbtn" id="jr-refresh" title="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div></div>
+  <div id="jr-err"></div>
+  <div class="jr-stages" id="jr-stages"></div>
+  <div class="jr-grid">
+    <div class="card card--padded jr-listcard">
+      <input type="search" id="jr-q" class="jr-search" placeholder="Outturn, booking or grower">
+      <div id="jr-list"><div class="loading"><div class="spin"></div>Loading…</div></div>
+    </div>
+    <div id="jr-detail"><div class="card card--padded"><div class="emptybox">Pick a booking on the left to follow its coffee.</div></div></div>
   </div>
 </div>
 
@@ -2878,7 +2928,7 @@ function upgradeSelects() {
 var VIEW_LOADERS = { bookings: loadBookings, weighbridge: loadWeighbridge,
                      dryingops: loadDryingOps, transfers: loadTransfers, milling: loadMilling,
                      stock: loadStock, calendar: loadCalendar, outgrowers: loadOutgrowers,
-                     sundryer: loadSunDryer };
+                     sundryer: loadSunDryer, journey: loadJourney };
 var viewLoaded = {};
 document.querySelectorAll(".snav[data-view]").forEach(function (b) {
   b.addEventListener("click", function () {
@@ -3879,6 +3929,365 @@ fetch("/api/method/frappe.auth.get_logged_user", { credentials: "same-origin", h
         document.getElementById("sb-avatar").textContent = (full[0] || "·").toUpperCase();
       });
   }).catch(function () {});
+
+/* ── Outturn Journey: one booking from intake to dispatch ───────────────── */
+var JR = { stage: "", sel: null, d: null, rows: [], buyers: null, form: null };
+function loadJourney() {
+  var so = new URLSearchParams(location.search).get("so");
+  if (so && !JR.sel) JR.sel = so;
+  jrList();
+  if (JR.sel) jrOpen(JR.sel);
+}
+function jrList() {
+  api("journeyapi.list_journeys", { q: $("jr-q").value.trim(), stage: JR.stage }).then(function (r) {
+    $("jr-err").innerHTML = "";
+    var all = r.stages.reduce(function (a, s) { return a + s.count; }, 0);
+    $("jr-stages").innerHTML = '<button data-st="" class="' + (JR.stage ? "" : "on") + '">All<b>' + all + "</b></button>" +
+      r.stages.map(function (s) { return '<button data-st="' + s.key + '" class="' + (JR.stage === s.key ? "on" : "") + '">' + esc(s.label) + "<b>" + s.count + "</b></button>"; }).join("");
+    $("jr-stages").querySelectorAll("button").forEach(function (b) {
+      b.addEventListener("click", function () { JR.stage = b.dataset.st; jrList(); });
+    });
+    JR.rows = r.rows;
+    $("jr-list").innerHTML = r.rows.map(function (x) {
+      return '<div class="jr-item' + (x.name === JR.sel ? " on" : "") + '" data-so="' + esc(x.name) + '">' +
+        '<div class="t"><span>' + esc(x.outturn || x.name) + "</span>" + jrStagePill(x.stage) + "</div>" +
+        '<div class="s"><span>' + (x.estate ? "Endebess estate" : esc(x.customer)) + "</span><span>" + n(x.booked_kg) + " kg booked</span></div>" +
+        '<div class="s"><span>' + fd(x.date) + "</span><span>" + (x.received_kg ? n(x.received_kg) + " in" : "") + (x.clean_kg ? " · " + n(x.clean_kg) + " clean" : "") + "</span></div>" +
+        '<div class="nx">→ ' + esc(x.next) + "</div></div>";
+    }).join("") || '<div class="emptybox">No bookings here.</div>';
+    $("jr-list").querySelectorAll("[data-so]").forEach(function (el) {
+      el.addEventListener("click", function () { jrOpen(el.dataset.so); });
+    });
+  }).catch(function (e) { $("jr-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+var JR_STAGE_CLS = { booking: "typed", receiving: "warn", mill: "idle", milled: "measured", dispatch: "warn", done: "counted" };
+var JR_STAGE_LBL = { booking: "Draft booking", receiving: "Receiving", mill: "At the mill", milled: "Milled", dispatch: "Dispatching", done: "Done" };
+function jrStagePill(st) { return chip(JR_STAGE_CLS[st] || "typed", JR_STAGE_LBL[st] || st); }
+function jrState(ds, labels) { return chip(ds === 1 ? "counted" : (ds === 0 ? "warn" : "neg"), (labels || ["Draft", "Done", "Cancelled"])[ds]); }
+function jrBtn(act, label, arg, ghost) {
+  return '<button class="btn btn--sm' + (ghost ? " btn--ghost" : "") + '" data-act="' + act + '" data-arg="' + esc(arg || "") + '">' + label + "</button>";
+}
+function jrShort(t) { return String(t || "").replace("Coffee Parchment-", "").replace("Coffee Grade ", ""); }
+
+function jrOpen(so) {
+  JR.sel = so; JR.form = null;
+  document.querySelectorAll("#jr-list .jr-item").forEach(function (el) { el.classList.toggle("on", el.dataset.so === so); });
+  var u = new URL(location.href); u.searchParams.set("view", "journey"); u.searchParams.set("so", so); history.replaceState(null, "", u);
+  $("jr-detail").innerHTML = '<div class="card card--padded"><div class="loading"><div class="spin"></div>Loading…</div></div>';
+  return api("journeyapi.get_journey", { name: so }).then(function (d) { JR.d = d; jrRender(); })
+    .catch(function (e) { $("jr-detail").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+
+function jrRender() {
+  var d = JR.d, b = d.booking, order = d.stages.map(function (s) { return s.key; }), at = order.indexOf(d.stage);
+  var step = function (key) { var i = order.indexOf(key); return i < at ? " done" : (i === at ? " now" : ""); };
+  var head = '<div class="card card--padded jr-sec">' +
+    '<div class="jr-row"><div><div class="pagehead__eyebrow">' + (b.estate ? "Endebess estate" : "Outgrower") + " · " + deskLink("sales-order", b.name) + "</div>" +
+    '<h2 style="margin:4px 0 0;font:600 22px var(--sans)">' + esc(b.outturn || b.name) + ' <span style="font:500 14px var(--sans);color:var(--ink-mute)">' + esc(b.customer_name) + "</span></h2></div>" +
+    jrStagePill(d.stage) + "</div>" +
+    '<div class="steps" style="margin-top:14px">' + d.stages.map(function (s, i) { return '<div class="' + (i <= at ? "done" : "") + '">' + esc(s.label) + "</div>"; }).join("") + "</div>" +
+    '<div class="jr-next"><span>Next: ' + esc(d.next) + "</span>" + jrNextBtn() + "</div></div>";
+  $("jr-detail").innerHTML = head + jrBooking(step("booking")) + jrLoads(step("receiving")) + jrMilling(step("mill")) +
+    (b.estate ? jrSale(step("milled")) : jrCharges(step("milled"))) + jrNotesSec(step("dispatch"));
+  jrWire();
+}
+
+function jrNextBtn() {
+  var d = JR.d, s = d.next;
+  if (s === "Submit the booking") return jrBtn("submit-booking", "Submit booking");
+  if (s === "Receive the first load" || (d.stage === "receiving" && !d.loads.length)) return jrBtn("add-load", "+ Add load");
+  if (s === "Submit the waiting load") { var w = d.loads.filter(function (l) { return l.docstatus === 0; })[0]; return w ? jrBtn("submit-load", "Receive " + n(w.kg) + " kg", w.name) : ""; }
+  if (s === "Send to the dry mill") { var o = d.loads.filter(function (l) { return l.in_og_bin; })[0]; return o ? jrBtn("send-mill", "Send to mill", o.name) : ""; }
+  if (s === "Record the outturn") return jrBtn("add-outturn", "+ Record outturn");
+  if (s === "Finish the outturn") { var x = d.outturns.filter(function (o) { return o.docstatus === 0; })[0]; return x ? jrBtn("submit-outturn", "Submit outturn", x.name) : ""; }
+  if (s === "Allocate to a buyer") return '<a href="#jr-sale" class="btn btn--sm">Choose buyer ↓</a>';
+  var ot = d.outturns.filter(function (o) { return o.docstatus === 1; })[0];
+  if (s === "Bill the charges" && ot) return jrBtn("note-charges", "Bill charges", ot.name);
+  if (s === "Dispatch to the grower" && ot) return jrBtn("note-dispatch", "Dispatch to grower", jrFirstLeft());
+  if (s === "Deliver to the buyer" && ot) return jrBtn("note-sale", "Delivery note to buyer", jrFirstLeft());
+  if (s === "Invoice the sale" || s === "Invoice the charges") {
+    var kind = s === "Invoice the sale" ? "sale" : "charges";
+    var x = d.notes.filter(function (x) { return x.kind === kind && x.billed < 99.9; })[0];
+    if (!x) return "";
+    if (x.docstatus === 0) return jrBtn("submit-note", "Submit " + x.name, x.name);
+    var di = x.invoices.filter(function (i) { return i.docstatus === 0; })[0];
+    return di ? jrBtn("submit-invoice", "Submit invoice " + di.name, di.name) : jrBtn("invoice", "Invoice " + x.name, x.name);
+  }
+  return "";
+}
+function jrFirstLeft() {
+  var o = JR.d.outturns.filter(function (o) { return o.docstatus === 1 && o.left.some(function (g) { return g.kg > 0.5; }); })[0];
+  return o ? o.name : "";
+}
+function jrSec(no, title, meta, cls, body, acts) {
+  return '<div class="card card--padded jr-sec' + cls + '"><div class="jr-row" style="margin-bottom:10px"><h3 style="margin:0;font:600 14.5px var(--sans)"><span class="no">' + no + "</span>" + title + "</h3>" +
+    '<div class="jr-acts">' + (acts || "") + "</div></div>" + (meta ? '<div style="font:400 12px var(--meta);color:var(--ink-mute);margin:-4px 0 10px 28px">' + meta + "</div>" : "") + body + "</div>";
+}
+
+/* 1 booking */
+function jrBooking(cls) {
+  var b = JR.d.booking;
+  var body = figs([["Booked kg", n(b.booked_kg)], ["Bags", n(b.bags)], ["Booked on", fd(b.date)], ["Due at mill", fd(b.due)], ["Order", esc(b.status)]]) +
+    (b.types.length ? '<table class="minitbl" style="margin-top:10px"><thead><tr><th>Parchment</th><th class="num">Bags</th><th class="num">kg</th><th>From</th></tr></thead><tbody>' +
+      b.types.map(function (t) { return "<tr><td>" + esc(jrShort(t.type)) + '</td><td class="num">' + n(t.bags) + '</td><td class="num">' + n(t.kg) + "</td><td>" + esc(t.source || "—") + "</td></tr>"; }).join("") + "</tbody></table>" : "");
+  return jrSec(1, "Booking", b.docstatus === 0 ? "Still a draft: its coffee can't be received until it is submitted." : "", cls, body,
+    b.docstatus === 0 ? jrBtn("submit-booking", "Submit booking") : "");
+}
+
+/* 2 loads */
+function jrLoads(cls) {
+  var d = JR.d, b = d.booking;
+  var rows = d.loads.map(function (l) {
+    var st = l.docstatus === 0 ? chip("warn", "Waiting") : (l.in_og_bin ? chip("idle", "In outgrower bin") : chip("counted", "At the mill"));
+    var acts = l.docstatus === 0
+      ? jrBtn("submit-load", "Receive", l.name) + jrBtn("edit-load", "Edit", l.name, 1) + jrBtn("delete-load", "Delete", l.name, 1)
+      : (l.in_og_bin ? jrBtn("send-mill", "Send to mill", l.name) : "") + jrBtn("undo-load", "Undo", l.name, 1);
+    return "<tr><td>" + deskLink("coffee-intake", l.name) + (l.weighbridge_ticket ? '<div class="jr-held">ticket ' + esc(l.weighbridge_ticket) + "</div>" : "") +
+      "</td><td>" + fd(l.posting_date) + "</td><td>" + l.rows.map(function (r) { return esc(jrShort(r.type)) + " " + n(r.kg) + (r.source ? ' <span class="jr-held">from ' + esc(r.source) + "</span>" : ""); }).join("<br>") +
+      '</td><td class="num">' + n(l.kg) + "</td><td>" + st + '</td><td><div class="jr-acts">' + acts + "</div></td></tr>";
+  }).join("");
+  var body = (rows ? '<table class="minitbl"><thead><tr><th>Load</th><th>Date</th><th>Parchment</th><th class="num">kg</th><th>Where</th><th></th></tr></thead><tbody>' + rows + "</tbody></table>"
+    : '<div class="emptybox" style="padding:12px">No coffee received yet.</div>') +
+    (JR.form && JR.form.kind === "load" ? jrLoadForm() : "");
+  var meta = n(d.received_kg) + " kg received of " + n(b.booked_kg) + " booked" +
+    (b.estate ? " · estate coffee moves from its bin to the dry mill" : " · grower's coffee arrives " + (d.outgrower_bin ? "into the outgrower bin, then goes to the mill" : "straight into the dry mill"));
+  return jrSec(2, "Loads received", meta, cls, body, b.docstatus === 1 && !(JR.form && JR.form.kind === "load") ? jrBtn("add-load", "+ Add load") : "");
+}
+function jrLoadForm() {
+  var d = JR.d, b = d.booking, f = JR.form;
+  var types = b.types.length ? b.types.map(function (t) { return t.type; }) : [""];
+  var rows = f.rows || types.map(function (t, i) {
+    var bt = b.types[i] || {};
+    return { type: t, qty_kg: Math.max((bt.kg || 0) - (d.received_kg && b.types.length === 1 ? d.received_kg : 0), 0) || "", bags: "", source: bt.source || "" };
+  });
+  f.rows = rows;
+  var binOpts = function (sel) { return '<option value=""></option>' + d.bins.map(function (w) { return "<option" + (w === sel ? " selected" : "") + ">" + esc(w) + "</option>"; }).join(""); };
+  return '<div class="jr-form"><div style="font:600 13px var(--sans);margin-bottom:8px">' + (f.name ? "Change load " + esc(f.name) : "New load") + "</div>" +
+    '<div class="formgrid" style="max-width:260px"><div class="field"><label>Date</label><input type="date" id="jr-ld-date" value="' + esc(f.date || d.today) + '"></div></div>' +
+    '<table class="minitbl"><thead><tr><th>Parchment</th><th class="num">kg</th><th class="num">Bags</th>' + (b.estate ? "<th>From bin</th>" : "") + "</tr></thead><tbody>" +
+    rows.map(function (r, i) {
+      return '<tr data-i="' + i + '"><td>' + esc(jrShort(r.type) || "—") + '</td><td><input type="number" min="0" step="0.1" class="jr-kg" value="' + esc(r.qty_kg) + '"></td>' +
+        '<td><input type="number" min="0" step="1" class="jr-bags" value="' + esc(r.bags || "") + '"></td>' +
+        (b.estate ? '<td><select class="jr-src">' + binOpts(r.source) + '</select><div class="jr-held"></div></td>' : "") + "</tr>";
+    }).join("") + "</tbody></table>" +
+    '<div class="ft"><span>' + (b.estate ? "Moves the kg from the bin to the dry mill. A bin holding less goes below zero until it is counted." : (d.outgrower_bin ? "Received into the outgrower bin." : "Received into the dry mill.")) + "</span>" +
+    '<span class="jr-acts">' + jrBtn("cancel-form", "Cancel", "", 1) + jrBtn("save-load", "Save as waiting", "0", 1) + jrBtn("save-load", "Receive now", "1") + "</span></div></div>";
+}
+function jrHeldHint() {
+  var d = JR.d;
+  document.querySelectorAll(".jr-form tr[data-i]").forEach(function (tr) {
+    var sel = tr.querySelector(".jr-src"); if (!sel) return;
+    var r = JR.form.rows[+tr.dataset.i], item = d.type_items[r.type] || r.type;
+    var h = (d.held[sel.value] || {})[item] || 0, kg = parseFloat(tr.querySelector(".jr-kg").value) || 0;
+    var el = tr.querySelector(".jr-held");
+    el.textContent = sel.value ? "holds " + n(h) + " kg " + jrShort(r.type) + (kg > h ? " · goes to " + n(h - kg) : "") : "";
+    el.classList.toggle("neg", !!sel.value && kg > h);
+  });
+}
+
+/* 3 milling */
+function jrMilling(cls) {
+  var d = JR.d;
+  var body = d.outturns.map(function (o) {
+    var acts = o.docstatus === 0 ? jrBtn("submit-outturn", "Submit", o.name) + jrBtn("edit-outturn", "Edit", o.name, 1) + jrBtn("delete-outturn", "Delete", o.name, 1)
+      : jrBtn("undo-outturn", "Undo", o.name, 1);
+    return '<div class="jr-ot"><div class="jr-row"><div>' + deskLink("outturn-statement", o.name) + " " + jrState(o.docstatus, ["Draft", "Milled", "Cancelled"]) +
+      ' <span style="font:400 12px var(--meta);color:var(--ink-mute)">' + n(o.parchment_kg) + " kg parchment → " + n(o.clean_kg) + " kg clean · loss " + n(o.loss, 1) + "%</span></div>" +
+      '<div class="jr-acts">' + acts + "</div></div>" +
+      '<table class="minitbl" style="margin-top:8px"><thead><tr><th>Grade</th><th class="num">Bags</th><th class="num">Pockets kg</th><th class="num">kg</th>' + (o.docstatus === 1 ? '<th class="num">Still in store</th>' : "") + "</tr></thead><tbody>" +
+      o.grades.map(function (g) {
+        var left = (o.left.filter(function (x) { return x.grade === g.grade; })[0] || {}).kg;
+        return "<tr><td>" + esc(g.short) + '</td><td class="num">' + n(g.bags) + '</td><td class="num">' + n(g.pockets, 1) + '</td><td class="num">' + n(g.kg) + "</td>" +
+          (o.docstatus === 1 ? '<td class="num">' + n(left || 0) + "</td>" : "") + "</tr>";
+      }).join("") + "</tbody></table></div>";
+  }).join("") || (JR.form && JR.form.kind === "outturn" ? "" : '<div class="emptybox" style="padding:12px">Not milled yet.</div>');
+  if (JR.form && JR.form.kind === "outturn") body += jrOutturnForm();
+  var meta = n(d.received_kg) + " kg received · " + n(d.milled_kg) + " kg milled · " + n(d.left_to_mill) + " kg left to mill · " + n(d.clean_kg) + " kg clean";
+  var can = d.received_kg > 0 && d.left_to_mill > 0.5 && !(JR.form && JR.form.kind === "outturn") && !d.outturns.length;
+  return jrSec(3, "Milling", meta, cls, body, can ? jrBtn("add-outturn", "+ Record outturn") : "");
+}
+function jrOutturnForm() {
+  var d = JR.d, f = JR.form;
+  var have = {}; (f.grades || []).forEach(function (g) { have[g.grade] = g; });
+  return '<div class="jr-form"><div style="font:600 13px var(--sans);margin-bottom:8px">' + (f.name ? "Change outturn " + esc(f.name) : "Record outturn") + "</div>" +
+    '<div class="formgrid" style="max-width:520px"><div class="field"><label>Parchment milled (kg)</label><input type="number" min="0" step="0.1" id="jr-ot-kg" value="' + esc(f.parchment_kg || d.left_to_mill || "") + '"></div>' +
+    '<div class="field"><label>Comments</label><input type="text" id="jr-ot-cm" value="' + esc(f.comments || "") + '"></div></div>' +
+    '<table class="minitbl" style="max-width:520px"><thead><tr><th>Grade</th><th class="num">Bags</th><th class="num">Pockets (kg)</th><th class="num">kg</th></tr></thead><tbody>' +
+    d.grades.map(function (g) {
+      var h = have[g] || {};
+      return '<tr data-grade="' + esc(g) + '"><td>' + esc(jrShort(g)) + '</td><td><input type="number" min="0" step="1" class="jr-gb" value="' + esc(h.bags || "") + '"></td>' +
+        '<td><input type="number" min="0" step="0.1" class="jr-gp" value="' + esc(h.pockets || "") + '"></td><td class="num jr-gk">—</td></tr>';
+    }).join("") + '</tbody><tfoot><tr><td colspan="3" style="font-weight:600">Clean total</td><td class="num" id="jr-ot-total">0</td></tr></tfoot></table>' +
+    '<div class="ft"><span id="jr-ot-loss"></span><span class="jr-acts">' + jrBtn("cancel-form", "Cancel", "", 1) + jrBtn("save-outturn", "Save draft", "0", 1) + jrBtn("save-outturn", "Submit outturn", "1") + "</span></div></div>";
+}
+var JR_BAG = 60;
+function jrOtTotals() {
+  var tot = 0;
+  document.querySelectorAll(".jr-form tr[data-grade]").forEach(function (tr) {
+    var kg = (parseInt(tr.querySelector(".jr-gb").value, 10) || 0) * JR_BAG + (parseFloat(tr.querySelector(".jr-gp").value) || 0);
+    tr.querySelector(".jr-gk").textContent = kg ? n(kg) : "—"; tot += kg;
+  });
+  if (!$("jr-ot-total")) return;
+  $("jr-ot-total").textContent = n(tot);
+  var p = parseFloat($("jr-ot-kg").value) || 0;
+  $("jr-ot-loss").textContent = p ? "Loss " + n(p - tot) + " kg (" + (Math.round((p - tot) / p * 1000) / 10) + "%)" : "";
+  $("jr-ot-loss").style.color = p && tot > p ? "var(--neg)" : "";
+}
+
+/* 4 charges (outgrower) / sale allocation (estate) */
+function jrCharges(cls) {
+  var d = JR.d, ots = d.outturns.filter(function (o) { return o.docstatus === 1; });
+  var notes = d.notes.filter(function (x) { return x.kind === "charges"; });
+  var body = notes.length ? jrNoteTable(notes) : '<div class="emptybox" style="padding:12px">' + (ots.length ? "No charges note yet." : "Charges are billed once the coffee is milled.") + "</div>";
+  var acts = ots.filter(function (o) { return !o.charges_dn; }).map(function (o) { return jrBtn("note-charges", "Bill charges" + (ots.length > 1 ? " · " + o.name : ""), o.name); }).join("");
+  return jrSec(4, "Charges", "Milling, handling, bags and transport from the booking, billed to the grower", cls, body, acts);
+}
+function jrSale(cls) {
+  var d = JR.d, ots = d.outturns.filter(function (o) { return o.docstatus === 1; });
+  var body = ots.length ? ots.map(function (o) {
+    return '<div class="jr-ot"><div class="jr-row"><div>' + esc(o.name) + " · " + n(o.clean_kg) + " kg clean · " +
+      (o.allocated_customer ? "allocated to <b>" + esc(o.allocated_customer) + "</b>" + (o.allocated_so ? " on " + deskLink("sales-order", o.allocated_so) : "") : '<span style="color:var(--warn)">not allocated</span>') + "</div></div>" +
+      '<div class="formgrid" style="margin-top:8px"><div class="field"><label>Buyer</label><select class="jr-buyer" data-ot="' + esc(o.name) + '" data-cur="' + esc(o.allocated_customer || "") + '"><option value="">Loading…</option></select></div>' +
+      '<div class="field"><label>Buyer\'s sales order</label><select class="jr-bso" data-ot="' + esc(o.name) + '" data-cur="' + esc(o.allocated_so || "") + '"><option value=""></option></select></div>' +
+      '<div class="field" style="justify-content:flex-end">' + jrBtn("allocate", "Save allocation", o.name, 1) + "</div></div></div>";
+  }).join("") : '<div class="emptybox" style="padding:12px">The buyer is chosen once the coffee is milled.</div>';
+  return '<div id="jr-sale"></div>' + jrSec(4, "Buyer", "Estate coffee is sold: allocate each outturn to the buyer and their sales order", cls, body, "");
+}
+
+/* 5 notes */
+function jrNotesSec(cls) {
+  var d = JR.d, b = d.booking;
+  var notes = d.notes.filter(function (x) { return x.kind !== "charges"; });
+  var left = 0; d.outturns.forEach(function (o) { if (o.docstatus === 1) o.left.forEach(function (g) { left += g.kg; }); });
+  var acts = d.outturns.filter(function (o) { return o.docstatus === 1 && o.left.some(function (g) { return g.kg > 0.5; }); }).map(function (o) {
+    return b.estate ? (o.allocated_customer ? jrBtn("note-sale", "Delivery note to buyer" + (d.outturns.length > 1 ? " · " + o.name : ""), o.name) : "")
+      : jrBtn("note-dispatch", "Dispatch to grower" + (d.outturns.length > 1 ? " · " + o.name : ""), o.name);
+  }).join("");
+  var body = (notes.length ? jrNoteTable(notes) : '<div class="emptybox" style="padding:12px">Nothing sent yet.</div>');
+  return jrSec(5, b.estate ? "Sale and delivery" : "Dispatch to grower", n(d.dispatched_kg) + " kg sent · " + n(left) + " kg clean still to send", cls, body, acts);
+}
+function jrNoteTable(notes) {
+  return '<table class="minitbl"><thead><tr><th>Note</th><th>Date</th><th>To</th><th class="num">kg</th><th class="num">Amount</th><th>Status</th><th>Invoice</th><th></th></tr></thead><tbody>' +
+    notes.map(function (x) {
+      var inv = x.invoices.map(function (i) { return deskLink("sales-invoice", i.name) + " " + jrState(i.docstatus, ["Draft", "Submitted", "Cancelled"]) +
+        (i.docstatus === 0 ? " " + jrBtn("submit-invoice", "Submit", i.name) : ""); }).join("<br>");
+      var acts = x.docstatus === 0 ? jrBtn("submit-note", "Submit", x.name) + jrBtn("undo-note", "Delete", x.name, 1)
+        : (x.kind !== "dispatch" && x.billed < 99.9 && !x.invoices.some(function (i) { return i.docstatus === 0; }) ? jrBtn("invoice", "Invoice", x.name) : "") + jrBtn("undo-note", "Undo", x.name, 1);
+      return "<tr><td>" + deskLink("delivery-note", x.name) + '<div class="jr-held">' + esc(x.kind) + "</div></td><td>" + fd(x.date) + "</td><td>" + esc(x.customer) +
+        '</td><td class="num">' + (x.kg ? n(x.kg) : "—") + '</td><td class="num">' + (x.total ? esc(x.currency) + " " + n(x.total, 2) : "—") + "</td><td>" +
+        (x.kind === "dispatch" && x.docstatus === 1 ? chip("counted", "Sent") : chip(x.status === "Invoiced" ? "counted" : (x.status === "Draft" ? "warn" : "measured"), x.status)) + "</td><td>" + (inv || "—") + '</td><td><div class="jr-acts">' + acts + "</div></td></tr>";
+    }).join("") + "</tbody></table>";
+}
+
+/* actions */
+var JR_CONFIRM = {
+  "submit-booking": "Submit this booking?",
+  "submit-load": "Receive this load? Its stock moves now.",
+  "undo-load": "Undo this load? Its stock goes back where it came from.",
+  "delete-load": "Delete this waiting load?",
+  "send-mill": "Send this load from the outgrower bin to the dry mill?",
+  "submit-outturn": "Submit this outturn? The parchment is used up at the dry mill and the grades go to the clean store.",
+  "undo-outturn": "Undo this outturn? The grades leave the clean store and the parchment returns to the dry mill.",
+  "delete-outturn": "Delete this draft outturn?",
+  "submit-note": "Submit this delivery note?",
+  "undo-note": "Undo this delivery note?",
+  "invoice": "Make a draft invoice for this note?",
+  "submit-invoice": "Submit this invoice?",
+};
+function jrDo(p, msg) {
+  return p.then(function () { toast(msg); jrList(); return jrOpen(JR.sel); }).catch(function (e) { toast(e.message); });
+}
+function jrWire() {
+  var d = JR.d, so = d.booking.name;
+  $("jr-detail").querySelectorAll("[data-act]").forEach(function (btn) {
+    btn.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      var act = btn.dataset.act, arg = btn.dataset.arg;
+      if (JR_CONFIRM[act] && !confirm(JR_CONFIRM[act])) return;
+      btn.disabled = true;
+      var done = function () { btn.disabled = false; };
+      if (act === "submit-booking") return jrDo(post("journeyapi.submit_booking", { name: so }), "Booking submitted.");
+      if (act === "add-load") { JR.form = { kind: "load" }; jrRender(); return; }
+      if (act === "edit-load") {
+        var l = d.loads.filter(function (x) { return x.name === arg; })[0];
+        JR.form = { kind: "load", name: arg, date: l.posting_date, rows: l.rows.map(function (r) { return { type: r.type, qty_kg: r.qty_kg, bags: r.bags, source: r.source }; }) };
+        jrRender(); return;
+      }
+      if (act === "cancel-form") { JR.form = null; jrRender(); return; }
+      if (act === "save-load") {
+        var rows = JR.form.rows.map(function (r, i) {
+          var tr = document.querySelector('.jr-form tr[data-i="' + i + '"]');
+          return { type: r.type, qty_kg: tr.querySelector(".jr-kg").value, bags: tr.querySelector(".jr-bags").value, source: tr.querySelector(".jr-src") ? tr.querySelector(".jr-src").value : "" };
+        });
+        if (arg === "1" && !confirm(JR_CONFIRM["submit-load"])) return done();
+        return jrDo(post("journeyapi.save_load", { sales_order: so, rows: JSON.stringify(rows), posting_date: $("jr-ld-date").value, name: JR.form.name || "", submit: arg }),
+          arg === "1" ? "Load received." : "Load saved as waiting.").then(done);
+      }
+      if (act === "submit-load") return jrDo(post("journeyapi.submit_load", { name: arg }), "Load received.");
+      if (act === "undo-load") return jrDo(post("journeyapi.undo_load", { name: arg }), "Load undone.");
+      if (act === "delete-load") return jrDo(post("journeyapi.delete_load", { name: arg }), "Load deleted.");
+      if (act === "send-mill") return jrDo(post("outgrowerapi.send_to_mill", { intake: arg }), "Sent to the dry mill.");
+      if (act === "add-outturn") { JR.form = { kind: "outturn" }; jrRender(); return; }
+      if (act === "edit-outturn") {
+        var o = d.outturns.filter(function (x) { return x.name === arg; })[0];
+        JR.form = { kind: "outturn", name: arg, parchment_kg: o.parchment_kg, comments: o.comments, grades: o.grades };
+        jrRender(); return;
+      }
+      if (act === "save-outturn") {
+        var grades = [];
+        document.querySelectorAll(".jr-form tr[data-grade]").forEach(function (tr) {
+          grades.push({ grade: tr.dataset.grade, bags: tr.querySelector(".jr-gb").value || 0, pockets: tr.querySelector(".jr-gp").value || 0 });
+        });
+        if (arg === "1" && !confirm(JR_CONFIRM["submit-outturn"])) return done();
+        return jrDo(post("journeyapi.save_outturn", { sales_order: so, parchment_kg: $("jr-ot-kg").value, grades: JSON.stringify(grades),
+          comments: $("jr-ot-cm").value, name: JR.form.name || "", submit: arg }), arg === "1" ? "Outturn submitted." : "Outturn saved as draft.").then(done);
+      }
+      if (act === "submit-outturn") return jrDo(post("journeyapi.submit_outturn", { name: arg }), "Outturn submitted.");
+      if (act === "undo-outturn") return jrDo(post("journeyapi.undo_outturn", { name: arg }), "Outturn undone.");
+      if (act === "delete-outturn") return jrDo(post("journeyapi.delete_outturn", { name: arg }), "Outturn deleted.");
+      if (act === "note-charges") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "charges" }), "Charges note made: check it, then submit.");
+      if (act === "note-dispatch") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "dispatch" }), "Dispatch note made: check it, then submit.");
+      if (act === "note-sale") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "sale" }), "Delivery note made: check it, then submit.");
+      if (act === "submit-note") return jrDo(post("journeyapi.submit_note", { name: arg }), "Delivery note submitted.");
+      if (act === "undo-note") return jrDo(post("journeyapi.undo_note", { name: arg }), "Delivery note undone.");
+      if (act === "invoice") return jrDo(post("journeyapi.make_invoice", { delivery_note: arg }), "Draft invoice made.");
+      if (act === "submit-invoice") return jrDo(post("journeyapi.submit_invoice", { name: arg }), "Invoice submitted.");
+      if (act === "allocate") {
+        var bs = document.querySelector('.jr-buyer[data-ot="' + arg + '"]'), os = document.querySelector('.jr-bso[data-ot="' + arg + '"]');
+        return jrDo(post("outgrowerapi.allocate_outturn", { outturn: arg, customer: bs.value, sales_order: os.value }), bs.value ? "Allocated to " + bs.value + "." : "Allocation cleared.");
+      }
+      done();
+    });
+  });
+  if (JR.form && JR.form.kind === "load") {
+    document.querySelectorAll(".jr-form .jr-src, .jr-form .jr-kg").forEach(function (el) { el.addEventListener("input", jrHeldHint); el.addEventListener("change", jrHeldHint); });
+    jrHeldHint();
+  }
+  if (JR.form && JR.form.kind === "outturn") {
+    document.querySelectorAll(".jr-form input").forEach(function (el) { el.addEventListener("input", jrOtTotals); });
+    jrOtTotals();
+  }
+  var buyers = document.querySelectorAll(".jr-buyer");
+  if (buyers.length) {
+    (JR.buyers ? Promise.resolve(JR.buyers) : api("outgrowerapi.list_buyers")).then(function (list) {
+      JR.buyers = list;
+      buyers.forEach(function (sel) {
+        sel.innerHTML = '<option value=""></option>' + list.map(function (c) { return '<option value="' + esc(c.name) + '"' + (c.name === sel.dataset.cur ? " selected" : "") + ">" + esc(c.customer_name || c.name) + "</option>"; }).join("");
+        var fill = function () {
+          var os = document.querySelector('.jr-bso[data-ot="' + sel.dataset.ot + '"]');
+          if (!sel.value) { os.innerHTML = '<option value=""></option>'; return; }
+          api("outgrowerapi.buyer_orders", { customer: sel.value }).then(function (orders) {
+            os.innerHTML = '<option value=""></option>' + orders.map(function (o) { return '<option value="' + esc(o.name) + '"' + (o.name === os.dataset.cur ? " selected" : "") + ">" + esc(o.name) + " · " + fd(o.transaction_date) + " · " + esc(o.currency) + " " + n(o.grand_total) + "</option>"; }).join("");
+          });
+        };
+        sel.addEventListener("change", fill); fill();
+      });
+    });
+  }
+}
+$("jr-q").addEventListener("input", function () { clearTimeout(JR.t); JR.t = setTimeout(jrList, 300); });
+$("jr-refresh").addEventListener("click", function () { jrList(); if (JR.sel) jrOpen(JR.sel); });
+api("millingapi.get_defaults").then(function (m) { JR_BAG = m.bag_kg || 60; }).catch(function () {});
 
 })();
 </script>
