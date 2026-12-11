@@ -341,6 +341,9 @@ def on_submit_create_milled_stock(doc, method):
     Consumes the INPUT parchment weight (milling loss is inherent: output
     weighs less); prefers the outturn's own batch, then FIFO."""
     settings = _settings()
+    from upande_coffee.ownership import clean_store_for
+
+    clean_store = clean_store_for(doc)  # the outgrower clean store for growers' outturns
     consume = parchment_in(doc)
     for item, kg in consume.items():
         available = flt(_get_warehouse_stock(item, settings.dry_mill_warehouse))
@@ -413,7 +416,7 @@ def on_submit_create_milled_stock(doc, method):
                     "item_code": item_code,
                     "qty": weight,
                     "uom": "Kilogram",
-                    "t_warehouse": settings.milled_store_warehouse,
+                    "t_warehouse": clean_store,
                     "is_finished_item": 1,
                     "set_basic_rate_manually": 1,
                     "basic_rate": out_rate,
@@ -447,7 +450,7 @@ def on_submit_create_milled_stock(doc, method):
 
     frappe.msgprint(
         _("Milled stock entry {0} created. {1} kg graded coffee moved to {2}.").format(
-            se.name, doc.output_weight, settings.milled_store_warehouse
+            se.name, doc.output_weight, clean_store
         ),
         indicator="green",
         title=_("Milling Complete"),

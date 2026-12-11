@@ -61,7 +61,7 @@ def calculate_item_weights(doc, method=None):
 	bag_kg = settings.bag_weight_kg or 60
 	is_dn = doc.doctype == "Delivery Note"
 
-	if is_dn and settings.milled_store_warehouse:
+	if is_dn and settings.milled_store_warehouse and not settings.get("outgrower_clean_warehouse"):
 		doc.set_warehouse = settings.milled_store_warehouse
 
 	for row in doc.items:
@@ -70,20 +70,24 @@ def calculate_item_weights(doc, method=None):
 		if bags or pockets:
 			row.qty = bags * bag_kg + pockets
 
-		if is_dn:
-			if frappe.db.get_value("Item", row.item_code, "is_stock_item"):
-				if settings.milled_store_warehouse:
-					row.warehouse = settings.milled_store_warehouse
-				row.uom = "Kilogram"
-			else:
-				row.warehouse = ""
-
 		# batch is keyed by outturn + item
 		outturn_ref = row.get("custom_outturn_number")
 		if outturn_ref and row.item_code and not row.get("batch_no"):
 			batch_id = f"{outturn_ref}-{row.item_code}"
 			if frappe.db.exists("Batch", batch_id):
 				row.batch_no = batch_id
+
+		if is_dn:
+			if frappe.db.get_value("Item", row.item_code, "is_stock_item"):
+				if settings.milled_store_warehouse:
+					# each outturn's grades leave from their owner's store
+					from upande_coffee.ownership import store_for
+
+					row.warehouse = store_for(row.get("batch_no"), outturn_ref) if settings.get("outgrower_clean_warehouse") \
+						else settings.milled_store_warehouse
+				row.uom = "Kilogram"
+			else:
+				row.warehouse = ""
 
 
 def _is_endebess_bu(doc):

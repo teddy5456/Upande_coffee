@@ -42,6 +42,7 @@
   "post_harvest_bins",
   "bins_mill_section",
   "outgrower_bin_warehouse",
+  "outgrower_clean_warehouse",
   "column_break_bins_mill",
   "milling_cost_center",
   "milling_expense_account",
@@ -370,6 +371,13 @@
    "options": "Warehouse",
    "label": "Outgrower Bin",
    "description": "One shared virtual bin. When set, outgrower parchment is received here (bags, kg, type, batch = outturn-type) and sent to the dry mill per outturn. Blank = received straight into the dry mill, as before."
+  },
+  {
+   "fieldname": "outgrower_clean_warehouse",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "label": "Outgrower Clean Store",
+   "description": "Milled grades of outgrowers' outturns go here (batch = outturn-grade); the estate's stay in the Milled Store. Delivery Notes pick each outturn's grades from its own store. Blank = everything in the Milled Store, as before."
   },
   {
    "fieldname": "column_break_bins_mill",

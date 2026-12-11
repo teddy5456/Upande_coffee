@@ -86,6 +86,7 @@ a{color:inherit}
    .kpi__trend/.kpi__spark have no avocado equivalent — coffee's own addition on top. */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:24px}
 #ov-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+#ov-stock,#st-stages{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .sdstat{border-radius:14px;padding:14px 18px;margin-bottom:16px;font:500 13px var(--sans);line-height:1.6}
 .sdstat h2{margin:0 0 4px;font:600 17px var(--sans)}
 .sdstat ul{margin:4px 0 0;padding-left:18px}
@@ -1611,7 +1612,8 @@ function loadOverview() {
         (dr.readiness.ready || 0) + " tables ready", dr.readiness.ready ? "up" : "flat") +
       splitCard("Clean Coffee", n(d.clean.output_kg), "kg milled output" +
         (d.clean.estimated_kg ? " · est. " + n(d.clean.estimated_kg) + " kg this season" : ""),
-        [["Endebess", (d.clean_split || {}).estate_kg], ["Outgrowers", (d.clean_split || {}).outgrower_kg]]) +
+        [["Endebess", (d.clean_split || {}).estate_kg], ["Outgrowers", (d.clean_split || {}).outgrower_kg]]
+          .concat((d.clean_split || {}).unassigned_kg > 0.5 ? [["Not assigned (no booking linked)", d.clean_split.unassigned_kg]] : [])) +
       kpiCard("Dispatched", n(d.dispatch.total_weight_kg), "kg · " + d.dispatch.shipments + " shipments",
         "KES " + n(d.invoices.total_billed) + " <small>invoiced</small>",
         d.invoices.outstanding > 0 ? "flat" : "up") +
@@ -3238,16 +3240,17 @@ function loadStock() {
     var p = d.parchment || {}, c = d.clean || {}, own = d.ownership || {}, tot = own.totals || {};
     var t = function (k) { return tot[k] || 0; };
     $("st-kpis").innerHTML =
-      kpiCard("Parchment on Hand", n(p.total_kg), "kg · " + (p.by_type || []).length + " types", null) +
+      kpiCard("Parchment on Hand", n(p.total_kg), "kg estate parchment · " + (p.by_type || []).length + " types · outgrower bin not included", null) +
       kpiCard("In the Dry Mill", n(t("Estate - Dry Mill") + t("Outgrower - Dry Mill")), "kg parchment waiting to be milled",
         n(t("Outgrower - Dry Mill")) + " <small>kg outgrowers'</small>", "flat") +
-      kpiCard("Clean Coffee", n(c.total_kg), "kg · " + (c.by_grade || []).length + " grades",
+      kpiCard("Clean Coffee", n((c.total_kg || 0) + (c.outgrower_kg || 0)), "kg · main store " + n(c.total_kg || 0) + (c.outgrower_kg ? " + outgrower store " + n(c.outgrower_kg) : ""),
         n(t("Outgrower - Clean Store")) + " <small>kg outgrowers' in the clean store</small>", "flat") +
       kpiCard("Estate Coffee", n(t("Estate - Dry Mill") + t("Estate - Clean Store")), "kg ours · dry mill + clean store", null) +
       kpiCard("Outgrower Coffee", n(t("Outgrower - Dry Mill") + t("Outgrower - Clean Store")), "kg held for outgrowers", null);
     $("st-owner").innerHTML = (own.rows || []).map(function (r) {
       return "<tr><td>" + (r.outgrower ? esc(r.owner) : chip("", "Endebess Estate")) + "</td><td>" + chip(r.location === "Dry Mill" ? "warn" : "", r.location) +
-        "</td><td>" + esc(r.order || "—") + "</td><td>" + esc(r.outturn || "—") + '</td><td class="num">' + n(r.kg, 1) + "</td></tr>";
+        "</td><td>" + esc(r.order || "—") + "</td><td>" + esc(r.outturn || "—") + (r.item ? " · " + esc(String(r.item).replace("Coffee Grade ", "")) : "") +
+        (r.note ? " " + chip("warn", r.note) : "") + '</td><td class="num">' + n(r.kg, 1) + "</td></tr>";
     }).join("") || '<tr><td colspan="5"><div class="emptybox">No coffee in the dry mill or the clean store.</div></td></tr>';
     _stBars($("st-ptype"), p.by_type, "type");
     gradeTable($("st-grade"), c.by_grade);

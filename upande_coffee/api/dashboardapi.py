@@ -217,20 +217,21 @@ def get_overview(from_date=None, to_date=None, season=None):
 def _clean_split(ot_filters):
 	"""Clean kg milled in the range: the estate's own vs outgrowers', by the
 	order each Outturn Statement milled (an internal customer = the estate)."""
-	internal = set(frappe.get_all("Customer", filters={"is_internal_customer": 1}, pluck="name"))
-	rows = frappe.get_all("Outturn Statement", filters=ot_filters,
-		fields=["custom_source_sales_order", "output_weight"], limit_page_length=0)
-	cust = dict(frappe.get_all("Sales Order",
-		filters={"name": ["in", list({r.custom_source_sales_order for r in rows if r.custom_source_sales_order}) or [""]]},
-		fields=["name", "customer"], as_list=True))
-	estate = outgrowers = 0
-	for r in rows:
-		c = cust.get(r.custom_source_sales_order)
-		if c and c not in internal:
-			outgrowers += flt(r.output_weight)
-		else:
-			estate += flt(r.output_weight)
-	return {"estate_kg": estate, "outgrower_kg": outgrowers}
+	from upande_coffee.ownership import internal_customers, outturn_owners
+
+	internal = internal_customers()
+	estate = outgrowers = unassigned = 0
+	for name in frappe.get_all("Outturn Statement", filters=ot_filters, pluck="name", limit_page_length=0):
+		doc = frappe.get_doc("Outturn Statement", name)
+		for owner, share in outturn_owners(doc, internal).items():
+			kg = flt(doc.output_weight) * share
+			if owner == "estate":
+				estate += kg
+			elif owner == "unassigned":
+				unassigned += kg
+			else:
+				outgrowers += kg
+	return {"estate_kg": estate, "outgrower_kg": outgrowers, "unassigned_kg": unassigned}
 
 
 def _invoiced_kg(from_date, to_date, dispatched_kg):
@@ -625,9 +626,11 @@ def get_milling(from_date=None, to_date=None, season=None, grower=None, parchmen
 			for r in frappe.get_all("Delivery Note Item", filters={"parent": ["in", dns], "item_code": ["in", list(grades)]},
 					fields=["item_code", {"SUM": "stock_qty", "as": "qty"}], group_by="item_code"):
 				g(r.item_code)["dispatched_kg"] += flt(r.qty)
-		store = frappe.db.get_single_value("Coffee Settings", "milled_store_warehouse")
+		from upande_coffee.ownership import clean_warehouses
+
+		store = clean_warehouses()
 		if store:
-			for b in frappe.get_all("Bin", filters={"warehouse": store, "item_code": ["in", list(grades)], "actual_qty": ["!=", 0]},
+			for b in frappe.get_all("Bin", filters={"warehouse": ["in", store], "item_code": ["in", list(grades)], "actual_qty": ["!=", 0]},
 					fields=["item_code", "actual_qty"]):
 				g(b.item_code)["in_store_kg"] += flt(b.actual_qty)
 	stock = sorted(by_grade.values(), key=lambda r: -(r["milled_kg"] + r["in_store_kg"]))
@@ -920,7 +923,10 @@ def get_stock():
 		)
 
 	# ── parchment ──────────────────────────────────────────────────────────
-	p_bal = _balances(pt_item.keys())
+	og_bin, og_clean = settings.get("outgrower_bin_warehouse"), settings.get("outgrower_clean_warehouse")
+	all_p = _balances(pt_item.keys())
+	og_parchment = sum(flt(b.actual_qty) for b in all_p if b.warehouse == og_bin)
+	p_bal = [b for b in all_p if b.warehouse != og_bin]  # growers' parchment is not the estate's
 	parchment_total = 0
 	by_type, by_wh = {}, {}
 	for b in p_bal:
@@ -931,7 +937,9 @@ def get_stock():
 		by_wh[b.warehouse] = by_wh.get(b.warehouse, 0) + q
 
 	# ── clean coffee ───────────────────────────────────────────────────────
-	c_bal = _balances(grade_of.keys())
+	all_c = _balances(grade_of.keys())
+	og_clean_kg = sum(flt(b.actual_qty) for b in all_c if b.warehouse == og_clean)
+	c_bal = [b for b in all_c if b.warehouse != og_clean]
 	clean_total = 0
 	by_grade, clean_by_wh = {}, {}
 	for b in c_bal:
@@ -950,6 +958,10 @@ def get_stock():
 			("Dry mill", lambda w: w == settings.dry_mill_warehouse)):
 		stages[label] = sum(flt(b.actual_qty) for b in p_bal if match(b.warehouse))
 	stages["Clean store"] = clean_total
+	if og_bin:
+		stages["Outgrower bin"] = og_parchment
+	if og_clean:
+		stages["Outgrower clean store"] = og_clean_kg
 
 	# the stocks sheet's table: one row per parchment type, tables / bins / dry mill
 	from upande_coffee.upande_coffee.report.coffee_stock_stages.coffee_stock_stages import execute as sheet
@@ -970,6 +982,7 @@ def get_stock():
 		},
 		"clean": {
 			"total_kg": clean_total,
+			"outgrower_kg": og_clean_kg,  # in the outgrower clean store (not in total_kg)
 			"by_grade": [{"grade": k, "kg": v} for k, v in sorted(by_grade.items(), key=lambda x: -x[1])],
 			"by_warehouse": [{"warehouse": k, "kg": v} for k, v in sorted(clean_by_wh.items(), key=lambda x: -x[1])],
 		},
@@ -986,6 +999,8 @@ def _stock_by_owner(settings, item_codes, pt_item, grade_of):
 	minus what has left on Delivery Notes (batches {outturn}-{grade}) is in the
 	clean store. Whatever else sits in each place is the estate's own."""
 	locations = {settings.dry_mill_warehouse: "Dry Mill", settings.milled_store_warehouse: "Clean Store"}
+	if settings.get("outgrower_clean_warehouse"):
+		locations[settings.outgrower_clean_warehouse] = "Clean Store"
 	locations.pop(None, None)
 	if not (locations and item_codes):
 		return {"rows": [], "totals": {}}
@@ -1018,6 +1033,17 @@ def _stock_by_owner(settings, item_codes, pt_item, grade_of):
 			if kg > 0.001:
 				rows.append({"owner": so.customer, "outgrower": True, "location": location,
 					"order": so.name, "outturn": so.outturn, "kg": kg})
+	og_clean = settings.get("outgrower_clean_warehouse")
+	if og_clean:
+		# clean coffee: the warehouses say whose it is; the lots say which grower
+		from upande_coffee.ownership import outgrower_lots
+
+		rows = [r for r in rows if r["location"] != "Clean Store"]
+		for wh, note in ((og_clean, None), (settings.milled_store_warehouse, "still in the estate store: move it")):
+			for lot in outgrower_lots(wh) if wh else []:
+				rows.append({"owner": lot["grower"], "outgrower": True, "location": "Clean Store", "order": None,
+					"outturn": frappe.db.get_value("Outturn Statement", lot["outturn"], "outturn_number") or lot["outturn"],
+					"kg": lot["qty"], "item": lot["item"], "note": note})
 	totals = {}
 	for loc in ("Dry Mill", "Clean Store"):
 		theirs = sum(r["kg"] for r in rows if r["location"] == loc)
