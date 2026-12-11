@@ -604,13 +604,22 @@ body.sb-collapsed{--sbw:64px}
 .tbl tr.click{cursor:pointer}
 .tbl .sub{display:block;font:400 10.5px var(--meta);color:var(--ink-mute)}
 /* bin card */
+.binstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.bintile{border:1px solid var(--hairline);border-radius:10px;padding:8px 10px;background:var(--surface)}
+.bintile.empty{opacity:.55}
+.bintile.og{border-style:dashed}
+.bintile__h{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font:600 11px var(--sans);color:var(--ink-3)}
+.bintile__h b{font:600 13px var(--mono);color:var(--ink)}
+.bintile__bar{height:4px;border-radius:2px;background:rgba(10,10,10,.06);margin:6px 0 5px;overflow:hidden}
+.bintile__bar i{display:block;height:100%;background:var(--acc-600,#7a5230)}
+.bintile__t{font:500 9.5px var(--sans);color:var(--ink-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .binlist{margin-top:10px;display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center;font:500 10.5px var(--sans)}
 .binlist .bn{color:var(--ink-3);font-weight:600}
 .binlist .bt{color:var(--ink-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9.5px}
 .binlist .bk{font-family:var(--mono);color:var(--ink);text-align:right}
-.split{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
-.split span{font:500 10.5px var(--sans);background:rgba(10,10,10,.04);border-radius:999px;padding:4px 10px;color:var(--ink-3)}
-.split b{color:var(--ink);font-weight:600}
+.split{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin-top:10px;font:500 10.5px var(--sans);color:var(--ink-3)}
+.split span:nth-child(even){font-family:var(--mono);color:var(--ink);text-align:right}
+.split .warn{color:#8a5b12;font-weight:600}
 
 /* ── tables: compact, scroll inside the card, header and total stay in view ── */
 .tblwrap{overflow:auto;max-height:440px;overscroll-behavior:contain}
@@ -729,6 +738,10 @@ body.sb-collapsed{--sbw:64px}
   <div class="panel on" id="p-overview">
     <div id="ov-err"></div>
     <div class="kpi-grid" id="ov-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
+    <div class="card card--padded" style="margin-bottom:24px">
+      <div class="card__head"><h3>Bins</h3><div class="meta">kg parchment per bin · bar = share of the fullest bin · hover for kg by type · outgrower bin is the growers' coffee, not in the total</div></div>
+      <div class="binstrip" id="ov-bins"></div>
+    </div>
     <div class="card__head" style="margin-top:4px"><h3>Stock Now</h3><div class="meta">where the coffee is today · <a href="#" id="ov-stocklink">see the stock table</a></div></div>
     <div class="kpi-grid" id="ov-stock"></div>
   </div>
@@ -1556,6 +1569,7 @@ function loadOverview() {
         "KES " + n(d.invoices.total_billed) + " <small>invoiced</small>",
         d.invoices.outstanding > 0 ? "flat" : "up") +
       invoicedCard(d.invoiced_kg || {});
+    $("ov-bins").innerHTML = binStrip(d.bins || {});
   }).catch(function (e) { $("ov-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
@@ -3291,37 +3305,37 @@ $("tr-go").addEventListener("click", function () {
 
 /* ── overview: bins, clean split, invoiced kg ───────────────────────────── */
 function binsCard(b) {
-  var rows = (b.rows || []);
-  var list = rows.map(function (r) {
-    var t = (r.types || []).map(function (x) { return x.type; }).join(", ") || "empty";
-    return '<span class="bn">' + esc(r.bin) + '</span><span class="bt" title="' + esc(t) + '">' + esc(t) +
-      '</span><span class="bk">' + n(r.kg) + "</span>";
-  }).join("");
-  var og = b.outgrower;
-  if (og) {
-    var ot = (og.types || []).map(function (x) { return x.type; }).join(", ") || "empty";
-    list += '<span class="bn" style="color:var(--acc-600)">' + esc(og.bin) + '</span><span class="bt" title="growers\' coffee, not counted in the total">' + esc(ot) +
-      ' · growers\'</span><span class="bk">' + n(og.kg) + "</span>";
-  }
+  var rows = (b.rows || []), full = rows.filter(function (r) { return r.kg > 0; });
+  var top = full.slice().sort(function (x, y) { return y.kg - x.kg; })[0];
   return '<div class="kpi"><div class="kpi__label">Stock in Bins</div><div class="kpi__value">' + n(b.total_kg) +
-    '</div><div class="kpi__unit">kg estate parchment · ' + rows.length + " bins" + (og ? " · outgrower bin listed apart" : "") + "</div>" +
-    (list ? '<div class="binlist">' + list + "</div>" : "") + "</div>";
+    '</div><div class="kpi__unit">kg estate parchment · ' + full.length + " of " + rows.length + " bins holding coffee</div>" +
+    (top ? '<div class="kpi__trend flat">' + esc(top.bin) + " <small>fullest · " + n(top.kg) + " kg</small></div>" : "") + "</div>";
+}
+function binStrip(b) {
+  var rows = (b.rows || []).slice(), og = b.outgrower;
+  if (og) rows.push(Object.assign({ og: true }, og));
+  var mx = Math.max.apply(null, rows.map(function (r) { return r.kg || 0; }).concat(1));
+  return rows.map(function (r) {
+    var t = (r.types || []).map(function (x) { return x.type + " " + n(x.kg); }).join(" · ");
+    return '<div class="bintile' + (r.kg > 0 ? "" : " empty") + (r.og ? " og" : "") + '" data-tip="' + esc(r.bin + ": " + n(r.kg) + " kg" + (t ? " — " + t : "")) + '">' +
+      '<div class="bintile__h"><span>' + esc(r.bin) + "</span><b>" + (r.kg > 0 ? n(r.kg) : "—") + "</b></div>" +
+      '<div class="bintile__bar"><i style="width:' + Math.max(0, Math.min(100, (r.kg || 0) / mx * 100)) + '%"></i></div>' +
+      '<div class="bintile__t">' + esc((r.types || []).map(function (x) { return x.type; }).join(", ") || "empty") + (r.og ? " · growers'" : "") + "</div></div>";
+  }).join("");
 }
 function splitCard(label, value, unit, parts) {
   return '<div class="kpi"><div class="kpi__label">' + label + '</div><div class="kpi__value">' + value +
     '</div><div class="kpi__unit">' + unit + '</div><div class="split">' + parts.map(function (p) {
-      return "<span>" + esc(p[0]) + " <b>" + n(p[1] || 0) + "</b> kg</span>";
+      return "<span>" + esc(p[0]) + "</span><span>" + n(p[1] || 0) + " kg</span>";
     }).join("") + "</div></div>";
 }
 function invoicedCard(v) {
   var gap = v.not_invoiced_kg || 0;
   return '<div class="kpi"><div class="kpi__label">Invoiced</div><div class="kpi__value">' + n(v.total_kg || 0) +
-    '</div><div class="kpi__unit">kg billed · Endebess = clean coffee sold, outgrowers = kg milled for them</div>' +
-    '<div class="split"><span>Endebess <b>' + n(v.estate_kg || 0) + "</b> kg</span><span>Outgrowers <b>" +
-    n(v.outgrower_kg || 0) + "</b> kg</span></div>" +
-    '<div class="split"><span>Dispatched <b>' + n(v.dispatched_kg || 0) + "</b> kg</span><span" +
-    (gap > 0 ? ' style="background:#fbf0dc;color:#8a5b12"' : "") + ">Dispatched, not invoiced <b>" + n(gap) +
-    "</b> kg</span></div></div>";
+    '</div><div class="kpi__unit" title="Endebess = clean coffee sold · outgrowers = kg milled for them">kg billed</div>' +
+    '<div class="split"><span>Endebess (sold)</span><span>' + n(v.estate_kg || 0) + " kg</span><span>Outgrowers (milled)</span><span>" +
+    n(v.outgrower_kg || 0) + " kg</span><span>Dispatched</span><span>" + n(v.dispatched_kg || 0) + ' kg</span><span' +
+    (gap > 0 ? ' class="warn"' : "") + ">Not invoiced yet</span><span" + (gap > 0 ? ' class="warn"' : "") + ">" + n(gap) + " kg</span></div></div>";
 }
 document.querySelectorAll("[data-goto]").forEach(function (a) {
   a.addEventListener("click", function (e) { e.preventDefault(); goView(a.dataset.goto); });
