@@ -3801,7 +3801,7 @@ function loadSunDryer() {
       td("hottest", T.max_temp == null ? "—" : n(T.max_temp, 1) + " °C", "", T.max_temp > L.max_temp) +
       td("average", T.avg_temp == null ? "—" : n(T.avg_temp, 1) + " °C", "") +
       td("coolest", T.min_temp == null ? "—" : n(T.min_temp, 1) + " °C", "");
-    var pts = (d.history || []).map(function (h) { return { t: new Date(String(h.t).replace(" ", "T")), temp: h.temp, rh: h.rh }; });
+    var pts = (d.history || []).map(function (h) { return { t: h.e ? new Date(h.e * 1000) : new Date(String(h.t).replace(" ", "T")), temp: h.temp, rh: h.rh }; });
     SD.last = { pts: pts, L: L, hours: d.hours };
     sdCharts();
     sdTables(d);

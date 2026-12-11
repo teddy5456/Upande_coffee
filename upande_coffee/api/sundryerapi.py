@@ -155,9 +155,9 @@ def parse(payload, now=None):
 
 
 def _history(name, hours):
-	since = datetime.now() - timedelta(hours=cint(hours) or 24)
-	return frappe.get_all("Sun Dryer Reading", filters={"dryer": name, "reading_time": [">=", since]},
-		fields=["reading_time", "air_temperature", "air_humidity", "vpd_kpa", "light_lux", "fan_on"],
+	since = time.time() - (cint(hours) or 24) * 3600
+	return frappe.get_all("Sun Dryer Reading", filters={"dryer": name, "epoch": [">=", since]},
+		fields=["reading_time", "epoch", "air_temperature", "air_humidity", "vpd_kpa", "light_lux", "fan_on"],
 		order_by="reading_time asc", limit_page_length=5000)
 
 
@@ -224,7 +224,8 @@ def get_status(hours=24):
 			sent_vpd, _ago(vr["age_s"]), vpd_kpa(temp, rh)))
 
 	hist = _history(name, hours)
-	today = [r for r in hist if r["reading_time"].date() == datetime.now().date()]
+	midnight = _midnight_epoch()
+	today = [r for r in hist if flt(r["epoch"]) >= midnight]
 	temps = [flt(r["air_temperature"]) for r in today if r["air_temperature"] is not None]
 	out.update({
 		"status": "bad" if problems else ("warn" if warnings else "ok"),
@@ -232,17 +233,27 @@ def get_status(hours=24):
 		"now": {"temp": temp, "humidity": rh, "vpd": vpd_kpa(temp, rh), "light": _num(rows, "LIGHT_INTENSITY")[0],
 			"fan": (next((str(r["raw"]) for r in rows if r["key"] == "FAN_POSITION"), None)), "age_s": age,
 			"shield_v": sb, "spear_v": pb},
-		"today": {"readings": len(today), "expected": int((datetime.now() - datetime.now().replace(hour=0, minute=0, second=0)).total_seconds() // 300),
+		"today": {"readings": len(today), "expected": int((time.time() - midnight) // 300),
 			"hours_too_hot": _time_over(today, "air_temperature", limits["max_temp"]),
 			"hours_too_damp": _time_over(today, "air_humidity", limits["max_humidity"], daylight_only=True),
 			"max_temp": max(temps) if temps else None, "min_temp": min(temps) if temps else None,
 			"avg_temp": round(sum(temps) / len(temps), 1) if temps else None},
-		"history": [{"t": r["reading_time"], "temp": r["air_temperature"], "rh": r["air_humidity"], "vpd": r["vpd_kpa"],
+		"history": [{"t": r["reading_time"], "e": r["epoch"], "temp": r["air_temperature"], "rh": r["air_humidity"], "vpd": r["vpd_kpa"],
 			"light": r["light_lux"], "fan": r["fan_on"]} for r in hist],
 		"hours": cint(hours) or 24,
 		"sensors": sorted(rows, key=lambda r: (not r["stale"], r["group"] != "climate", r["key"])),
 	})
 	return out
+
+
+def _midnight_epoch():
+	"""Start of today in the site's timezone, as a unix time."""
+	from zoneinfo import ZoneInfo
+
+	from frappe.utils import get_system_timezone
+
+	tz = ZoneInfo(get_system_timezone())
+	return datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
 
 def _ago(s):
