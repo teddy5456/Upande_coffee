@@ -51,16 +51,17 @@ def _in(names):
 @frappe.whitelist()
 def list_journeys(q=None, stage=None, limit=200):
 	"""Every booking with where its coffee is now and the next thing to do."""
+	frappe.has_permission("Sales Order", "read", throw=True)
 	filters = {"docstatus": ["<", 2], "custom_outturn_number": ["is", "set"]}
 	or_filters = None
 	if q:
 		like = f"%{q}%"
 		or_filters = {"name": ["like", like], "custom_outturn_number": ["like", like],
 			"customer_name": ["like", like], "customer": ["like", like]}
-	sos = frappe.get_all("Sales Order", filters=filters, or_filters=or_filters,
+	sos = frappe.get_list("Sales Order", filters=filters, or_filters=or_filters,
 		fields=["name", "customer", "customer_name", "custom_outturn_number as outturn", "transaction_date",
 			"delivery_date", "docstatus", "custom_expected_parchment_weight_kg as booked_kg"],
-		order_by="transaction_date desc, creation desc", limit_page_length=cint(limit) or 200)
+		order_by="transaction_date desc, creation desc", limit_page_length=0)
 	names = [s.name for s in sos]
 	facts = _facts(names)
 	internal = _internal()
@@ -85,7 +86,7 @@ def list_journeys(q=None, stage=None, limit=200):
 		counts[r["stage"]] += 1
 	if stage:
 		out = [r for r in out if r["stage"] == stage]
-	return {"rows": out, "stages": [{"key": k, "label": l, "count": counts[k]} for k, l in STAGES]}
+	return {"rows": out[: cint(limit) or 200], "stages": [{"key": k, "label": l, "count": counts[k]} for k, l in STAGES]}
 
 
 def _facts(names):
@@ -138,13 +139,13 @@ def _outturns_of(names):
 			os.parchment_weight, os.output_weight, os.milling_loss, os.linked_delivery_note, os.outturn_type, os.creation
 		from `tabOutturn Statement` os where os.docstatus < 2 and os.custom_source_sales_order in %s""",
 		(_in(names),), as_dict=True)
-	seen = {r.name for r in rows}
+	seen = {(r.name, r.so) for r in rows}
 	for r in frappe.db.sql("""select os.name, os.docstatus, oc.sales_order so, os.outturn_number,
 			os.parchment_weight, os.output_weight, os.milling_loss, os.linked_delivery_note, os.outturn_type, os.creation
 		from `tabOutturn Statement` os join `tabOutturn Component` oc on oc.parent = os.name
 		where os.docstatus < 2 and oc.sales_order in %s""", (_in(names),), as_dict=True):
-		if r.name not in seen:
-			seen.add(r.name)
+		if (r.name, r.so) not in seen:
+			seen.add((r.name, r.so))
 			rows.append(r)
 	return sorted(rows, key=lambda r: r.creation)
 
@@ -161,16 +162,26 @@ def _gone_by_outturn(outturns):
 
 
 def _unbilled_by_outturn(outturns):
-	"""Submitted stock Delivery Notes (sales) of each outturn not yet fully invoiced."""
+	"""Submitted stock Delivery Notes of each outturn to a buyer (not back to its own
+	grower) that are not yet fully invoiced."""
 	if not outturns:
 		return {}
-	return {r.o: cint(r.n) for r in frappe.db.sql("""select i.custom_outturn_number o, count(distinct d.name) n
+	owners = {}
+	for r in frappe.db.sql("""select os.name o, so.customer c from `tabOutturn Statement` os
+			join `tabSales Order` so on so.name = os.custom_source_sales_order where os.name in %s
+		union select oc.parent o, so.customer c from `tabOutturn Component` oc
+			join `tabSales Order` so on so.name = oc.sales_order where oc.parent in %s""",
+			(_in(outturns), _in(outturns)), as_dict=True):
+		owners.setdefault(r.o, set()).add(r.c)
+	out = {}
+	for r in frappe.db.sql("""select distinct i.custom_outturn_number o, d.name dn, d.customer c
 		from `tabDelivery Note Item` i join `tabDelivery Note` d on d.name = i.parent
 		join `tabItem` it on it.name = i.item_code
-		where d.docstatus = 1 and it.is_stock_item = 1 and d.per_billed < 99.9 and i.custom_outturn_number in %s
-		and d.customer not in (select so.customer from `tabSales Order` so where so.name = (
-			select os.custom_source_sales_order from `tabOutturn Statement` os where os.name = i.custom_outturn_number))
-		group by i.custom_outturn_number""", (_in(outturns),), as_dict=True)}
+		where d.docstatus = 1 and it.is_stock_item = 1 and d.per_billed < 99.9 and i.custom_outturn_number in %s""",
+			(_in(outturns),), as_dict=True):
+		if r.c not in owners.get(r.o, set()):
+			out[r.o] = out.get(r.o, 0) + 1
+	return out
 
 
 def _stage(r):
@@ -287,6 +298,8 @@ def get_journey(name):
 		"bins": _bins(held, settings),
 		"held": held, "type_items": {t["type"]: parchment.item_for(t["type"]) for t in types},
 		"grades": _grades(), "today": nowdate(),
+		"can": {"delete_load": bool(frappe.has_permission("Coffee Intake", "delete")),
+			"delete_outturn": bool(frappe.has_permission("Outturn Statement", "delete"))},
 	}
 
 
@@ -320,15 +333,16 @@ def _notes(outturns, charges, grower=None):
 			fields=["name", "docstatus", "customer", "customer_name", "posting_date", "grand_total", "currency",
 				"per_billed", "status"], order_by="posting_date asc, creation asc"):
 		stock = flt(frappe.db.sql("""select coalesce(sum(i.stock_qty), 0) from `tabDelivery Note Item` i
-			join `tabItem` it on it.name = i.item_code where i.parent = %s and it.is_stock_item = 1""", dn.name)[0][0])
+			join `tabItem` it on it.name = i.item_code where i.parent = %s and it.is_stock_item = 1
+			and i.custom_outturn_number in %s""", (dn.name, _in(outturns)))[0][0])
 		kind = "charges" if dn.name in charges or stock <= 0 else ("dispatch" if dn.customer == grower else "sale")
 		invs = frappe.db.sql("""select distinct si.name, si.docstatus, si.outstanding_amount from `tabSales Invoice Item` i
 			join `tabSales Invoice` si on si.name = i.parent where i.delivery_note = %s and si.docstatus < 2""",
 			dn.name, as_dict=True)
 		out.append({"name": dn.name, "docstatus": dn.docstatus, "customer": dn.customer_name or dn.customer,
 			"date": dn.posting_date, "kind": kind, "kg": stock, "total": flt(dn.grand_total), "currency": dn.currency,
-			"billed": flt(dn.per_billed), "status": "Invoiced" if flt(dn.per_billed) >= 99.9 else (
-				"Not invoiced" if dn.docstatus == 1 else "Draft"),
+			"billed": flt(dn.per_billed), "status": "Draft" if dn.docstatus == 0 else ("Sent" if kind == "dispatch" else (
+				"Invoiced" if flt(dn.per_billed) >= 99.9 else "Not invoiced")),
 			"invoices": [{"name": i.name, "docstatus": i.docstatus, "outstanding": flt(i.outstanding_amount)} for i in invs]})
 	return out
 
@@ -363,15 +377,22 @@ def save_load(sales_order, rows, posting_date=None, name=None, submit=0):
 		if doc.sales_order != sales_order:
 			frappe.throw(_("{0} belongs to booking {1}.").format(name, doc.sales_order))
 		doc.check_permission("write")
-		doc.set("items", [])
 	else:
 		frappe.has_permission("Coffee Intake", "create", throw=True)
 		doc = frappe.new_doc("Coffee Intake")
 		doc.sales_order = sales_order
 	doc.posting_date = posting_date or doc.posting_date or nowdate()
-	for r in rows:
-		doc.append("items", {"parchment_type": r.get("type"), "qty_kg": flt(r.get("qty_kg")),
-			"source_warehouse": r.get("source") or None, "bags": cint(r.get("bags"))})
+	# change rows in place: a weighed trip keeps its gross, tare and bin-empty figures
+	old = list(doc.get("items") or [])
+	for i, r in enumerate(rows):
+		vals = {"parchment_type": r.get("type"), "qty_kg": flt(r.get("qty_kg")),
+			"source_warehouse": r.get("source") or None, "bags": cint(r.get("bags"))}
+		if i < len(old):
+			old[i].update(vals)
+		else:
+			doc.append("items", vals)
+	if len(old) > len(rows):
+		doc.set("items", old[: len(rows)])
 	doc.save()
 	if cint(submit):
 		doc.check_permission("submit")
@@ -401,12 +422,15 @@ def undo_load(name):
 
 def _block_if_milled(sales_order, load):
 	"""Once milled, the outturn used this coffee: undo the outturn first."""
+	og_bin = frappe.db.get_single_value("Coffee Settings", "outgrower_bin_warehouse") or ""
 	received = flt(frappe.db.sql(f"""select coalesce(sum({KG}), 0) from `tabCoffee Intake` c
 		join `tabCoffee Intake Item` i on i.parent = c.name
-		where c.sales_order = %s and c.docstatus = 1 and c.name != %s""", (sales_order, load))[0][0])
+		where c.sales_order = %s and c.docstatus = 1 and c.name != %s
+		and (ifnull(c.received_into, '') != %s or ifnull(c.mill_stock_entry, '') != '')""",
+		(sales_order, load, og_bin))[0][0])
 	milled = sum(flt(o.parchment_weight) for o in _outturns_of([sales_order]) if o.docstatus == 1)
 	if milled > received + 0.5:
-		frappe.throw(_("{0} kg of this booking is already milled; without load {1} only {2} kg would have arrived. "
+		frappe.throw(_("{0} kg of this booking is already milled; without load {1} only {2} kg would be at the mill. "
 			"Undo the outturn first.").format(flt(milled), load, flt(received)))
 
 
@@ -418,6 +442,16 @@ def delete_load(name):
 	doc.check_permission("delete")
 	frappe.delete_doc("Coffee Intake", name)
 	return {"name": name}
+
+
+@frappe.whitelist(methods=["POST"])
+def send_to_mill(intake):
+	"""Outgrower bin -> dry mill, one request at a time per load (a double click
+	would otherwise post the transfer twice)."""
+	from upande_coffee.api.outgrowerapi import send_to_mill as _send
+
+	frappe.db.sql("select name from `tabCoffee Intake` where name = %s for update", intake)
+	return _send(intake)
 
 
 # ── milling (Outturn Statements) ────────────────────────────────────────────
@@ -438,6 +472,8 @@ def save_outturn(sales_order, parchment_kg, grades, comments=None, name=None, su
 		doc = frappe.get_doc("Outturn Statement", name)
 		if doc.docstatus != 0:
 			frappe.throw(_("{0} is already submitted. Undo it first to change it.").format(name))
+		if doc.get("custom_source_sales_order") != sales_order:
+			frappe.throw(_("{0} is not an outturn of booking {1}.").format(name, sales_order))
 		doc.check_permission("write")
 		doc.set("table_cyvh", [])
 	else:
@@ -478,11 +514,11 @@ def undo_outturn(name):
 	if doc.docstatus != 1:
 		frappe.throw(_("{0} is not submitted.").format(name))
 	live = frappe.db.sql("""select distinct d.name from `tabDelivery Note` d join `tabDelivery Note Item` i on i.parent = d.name
-		where d.docstatus = 1 and i.custom_outturn_number in %s""", ((doc.name, doc.outturn_number or doc.name),))
-	if doc.get("linked_delivery_note") and frappe.db.get_value("Delivery Note", doc.linked_delivery_note, "docstatus") == 1:
+		where d.docstatus < 2 and i.custom_outturn_number in %s""", ((doc.name, doc.outturn_number or doc.name),))
+	if doc.get("linked_delivery_note") and frappe.db.get_value("Delivery Note", doc.linked_delivery_note, "docstatus") in (0, 1):
 		live = list(live) + [(doc.linked_delivery_note,)]
 	if live:
-		frappe.throw(_("Delivery Note {0} is already out for this outturn. Undo it first.").format(live[0][0]))
+		frappe.throw(_("Delivery Note {0} is made for this outturn. Undo or delete it first.").format(live[0][0]))
 	doc.check_permission("cancel")
 	doc.cancel()
 	return {"name": doc.name}
@@ -506,6 +542,8 @@ def make_note(outturn, kind):
 	"""Draft note for an outturn: 'charges' or 'dispatch' (outgrowers), 'sale' (estate)."""
 	from upande_coffee.api.outgrowerapi import make_outturn_note
 
+	# one note at a time per outturn: a second click waits, then finds the first draft
+	frappe.db.sql("select name from `tabOutturn Statement` where name = %s for update", outturn)
 	if kind in ("charges", "dispatch"):
 		return make_outturn_note(outturn, kind)
 	if kind == "sale":
@@ -541,7 +579,9 @@ def _sale_note(outturn):
 		"posting_date": nowdate(), "instructions": f"Clean coffee of estate outturn {doc.outturn_number or doc.name}."})
 	if so:
 		dn.currency = so.currency
+		dn.conversion_rate = so.conversion_rate
 		dn.selling_price_list = so.selling_price_list
+		dn.plc_conversion_rate = so.plc_conversion_rate
 		for f in ("business_unit", "custom_business_unit", "custom_farm"):
 			if so.get(f) and dn.meta.has_field(f):
 				dn.set(f, so.get(f))
@@ -550,8 +590,10 @@ def _sale_note(outturn):
 		from erpnext.accounts.party import get_party_account_currency
 
 		dn.currency = get_party_account_currency("Customer", customer, dn.company)
-		dn.selling_price_list = frappe.db.get_value("Customer", customer, "default_price_list") or frappe.db.get_value(
-			"Price List", {"selling": 1, "enabled": 1, "currency": dn.currency}, "name")
+		own = frappe.db.get_value("Customer", customer, "default_price_list")
+		if not own or frappe.db.get_value("Price List", own, "currency") != dn.currency:
+			own = frappe.db.get_value("Price List", {"selling": 1, "enabled": 1, "currency": dn.currency}, "name")
+		dn.selling_price_list = own
 		src = frappe.db.get_value("Sales Order", doc.get("custom_source_sales_order"), ["business_unit", "custom_farm"], as_dict=True) \
 			if doc.get("custom_source_sales_order") and frappe.db.has_column("Sales Order", "business_unit") else None
 		for f, v in (src or {}).items():
@@ -576,6 +618,8 @@ def _sale_note(outturn):
 			"use_serial_batch_fields": 1 if g["batch_id"] else 0, "warehouse": wh,
 			"description": f"{g['grade']} - outturn {doc.outturn_number or doc.name}"}
 		line = next((i for i in (so.items if so else []) if i.item_code == g["base_item_code"]), None)
+		if line and flt(line.conversion_factor) != 1:
+			line = None  # ordered in bags or another unit: price it on the note, don't guess
 		if line:
 			row.update(rate=line.rate, price_list_rate=line.price_list_rate)
 			if kg <= flt(line.qty) - flt(line.delivered_qty) + 0.01:
@@ -614,9 +658,11 @@ def undo_note(name):
 		doc.check_permission("delete")
 		frappe.delete_doc("Delivery Note", name)
 		return {"name": name, "deleted": 1}
-	if frappe.db.sql("""select 1 from `tabSales Invoice Item` i join `tabSales Invoice` s on s.name = i.parent
-			where i.delivery_note = %s and s.docstatus = 1 limit 1""", name):
-		frappe.throw(_("{0} is invoiced. Cancel the invoice first.").format(name))
+	inv = frappe.db.sql("""select s.name, s.docstatus from `tabSales Invoice Item` i join `tabSales Invoice` s on s.name = i.parent
+			where i.delivery_note = %s and s.docstatus < 2 order by s.docstatus desc limit 1""", name, as_dict=True)
+	if inv:
+		frappe.throw(_("{0} is invoiced ({1}). Cancel the invoice first.").format(name, inv[0].name) if inv[0].docstatus == 1
+			else _("Draft invoice {0} is open for {1}. Delete it first.").format(inv[0].name, name))
 	doc.check_permission("cancel")
 	doc.cancel()
 	return {"name": name}

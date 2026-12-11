@@ -3965,7 +3965,7 @@ var JR_STAGE_LBL = { booking: "Draft booking", receiving: "Receiving", mill: "At
 function jrStagePill(st) { return chip(JR_STAGE_CLS[st] || "typed", JR_STAGE_LBL[st] || st); }
 function jrState(ds, labels) { return chip(ds === 1 ? "counted" : (ds === 0 ? "warn" : "neg"), (labels || ["Draft", "Done", "Cancelled"])[ds]); }
 function jrBtn(act, label, arg, ghost) {
-  return '<button class="btn btn--sm' + (ghost ? " btn--ghost" : "") + '" data-act="' + act + '" data-arg="' + esc(arg || "") + '">' + label + "</button>";
+  return '<button class="btn btn--sm' + (ghost ? " btn--ghost" : "") + '" data-act="' + act + '" data-arg="' + esc(arg || "") + '">' + esc(label) + "</button>";
 }
 function jrShort(t) { return String(t || "").replace("Coffee Parchment-", "").replace("Coffee Grade ", ""); }
 
@@ -4040,7 +4040,7 @@ function jrLoads(cls) {
   var rows = d.loads.map(function (l) {
     var st = l.docstatus === 0 ? chip("warn", "Waiting") : (l.in_og_bin ? chip("idle", "In outgrower bin") : chip("counted", "At the mill"));
     var acts = l.docstatus === 0
-      ? jrBtn("submit-load", "Receive", l.name) + jrBtn("edit-load", "Edit", l.name, 1) + jrBtn("delete-load", "Delete", l.name, 1)
+      ? jrBtn("submit-load", "Receive", l.name) + jrBtn("edit-load", "Edit", l.name, 1) + (d.can.delete_load ? jrBtn("delete-load", "Delete", l.name, 1) : "")
       : (l.in_og_bin ? jrBtn("send-mill", "Send to mill", l.name) : "") + jrBtn("undo-load", "Undo", l.name, 1);
     return "<tr><td>" + deskLink("coffee-intake", l.name) + (l.weighbridge_ticket ? '<div class="jr-held">ticket ' + esc(l.weighbridge_ticket) + "</div>" : "") +
       "</td><td>" + fd(l.posting_date) + "</td><td>" + l.rows.map(function (r) { return esc(jrShort(r.type)) + " " + n(r.kg) + (r.source ? ' <span class="jr-held">from ' + esc(r.source) + "</span>" : ""); }).join("<br>") +
@@ -4089,7 +4089,7 @@ function jrHeldHint() {
 function jrMilling(cls) {
   var d = JR.d;
   var body = d.outturns.map(function (o) {
-    var acts = o.docstatus === 0 ? jrBtn("submit-outturn", "Submit", o.name) + jrBtn("edit-outturn", "Edit", o.name, 1) + jrBtn("delete-outturn", "Delete", o.name, 1)
+    var acts = o.docstatus === 0 ? jrBtn("submit-outturn", "Submit", o.name) + jrBtn("edit-outturn", "Edit", o.name, 1) + (d.can.delete_outturn ? jrBtn("delete-outturn", "Delete", o.name, 1) : "")
       : jrBtn("undo-outturn", "Undo", o.name, 1);
     return '<div class="jr-ot"><div class="jr-row"><div>' + deskLink("outturn-statement", o.name) + " " + jrState(o.docstatus, ["Draft", "Milled", "Cancelled"]) +
       ' <span style="font:400 12px var(--meta);color:var(--ink-mute)">' + n(o.parchment_kg) + " kg parchment → " + n(o.clean_kg) + " kg clean · loss " + n(o.loss, 1) + "%</span></div>" +
@@ -4139,7 +4139,9 @@ function jrCharges(cls) {
   var d = JR.d, ots = d.outturns.filter(function (o) { return o.docstatus === 1; });
   var notes = d.notes.filter(function (x) { return x.kind === "charges"; });
   var body = notes.length ? jrNoteTable(notes) : '<div class="emptybox" style="padding:12px">' + (ots.length ? "No charges note yet." : "Charges are billed once the coffee is milled.") + "</div>";
-  var acts = ots.filter(function (o) { return !o.charges_dn; }).map(function (o) { return jrBtn("note-charges", "Bill charges" + (ots.length > 1 ? " · " + o.name : ""), o.name); }).join("");
+  var supers = ots.filter(function (o) { return o.type === "Super Outturn"; });
+  if (supers.length) body += '<div class="jr-held" style="margin-top:8px">Super outturn ' + esc(supers[0].name) + ": bill its growers' charges on the desk.</div>";
+  var acts = ots.filter(function (o) { return !o.charges_dn && o.type !== "Super Outturn"; }).map(function (o) { return jrBtn("note-charges", "Bill charges" + (ots.length > 1 ? " · " + o.name : ""), o.name); }).join("");
   return jrSec(4, "Charges", "Milling, handling, bags and transport from the booking, billed to the grower", cls, body, acts);
 }
 function jrSale(cls) {
@@ -4149,7 +4151,7 @@ function jrSale(cls) {
       (o.allocated_customer ? "allocated to <b>" + esc(o.allocated_customer) + "</b>" + (o.allocated_so ? " on " + deskLink("sales-order", o.allocated_so) : "") : '<span style="color:var(--warn)">not allocated</span>') + "</div></div>" +
       '<div class="formgrid" style="margin-top:8px"><div class="field"><label>Buyer</label><select class="jr-buyer" data-ot="' + esc(o.name) + '" data-cur="' + esc(o.allocated_customer || "") + '"><option value="">Loading…</option></select></div>' +
       '<div class="field"><label>Buyer\'s sales order</label><select class="jr-bso" data-ot="' + esc(o.name) + '" data-cur="' + esc(o.allocated_so || "") + '"><option value=""></option></select></div>' +
-      '<div class="field" style="justify-content:flex-end">' + jrBtn("allocate", "Save allocation", o.name, 1) + "</div></div></div>";
+      '<div class="field" style="justify-content:flex-end">' + jrBtn("allocate", "Save allocation", o.name, 1).replace("<button", "<button disabled data-wait=\"1\"") + "</div></div></div>";
   }).join("") : '<div class="emptybox" style="padding:12px">The buyer is chosen once the coffee is milled.</div>';
   return '<div id="jr-sale"></div>' + jrSec(4, "Buyer", "Estate coffee is sold: allocate each outturn to the buyer and their sales order", cls, body, "");
 }
@@ -4161,7 +4163,7 @@ function jrNotesSec(cls) {
   var left = 0; d.outturns.forEach(function (o) { if (o.docstatus === 1) o.left.forEach(function (g) { left += g.kg; }); });
   var acts = d.outturns.filter(function (o) { return o.docstatus === 1 && o.left.some(function (g) { return g.kg > 0.5; }); }).map(function (o) {
     return b.estate ? (o.allocated_customer ? jrBtn("note-sale", "Delivery note to buyer" + (d.outturns.length > 1 ? " · " + o.name : ""), o.name) : "")
-      : jrBtn("note-dispatch", "Dispatch to grower" + (d.outturns.length > 1 ? " · " + o.name : ""), o.name);
+      : (o.type === "Super Outturn" ? "" : jrBtn("note-dispatch", "Dispatch to grower" + (d.outturns.length > 1 ? " · " + o.name : ""), o.name));
   }).join("");
   var body = (notes.length ? jrNoteTable(notes) : '<div class="emptybox" style="padding:12px">Nothing sent yet.</div>');
   return jrSec(5, b.estate ? "Sale and delivery" : "Dispatch to grower", n(d.dispatched_kg) + " kg sent · " + n(left) + " kg clean still to send", cls, body, acts);
@@ -4192,10 +4194,14 @@ var JR_CONFIRM = {
   "submit-note": "Submit this delivery note?",
   "undo-note": "Undo this delivery note?",
   "invoice": "Make a draft invoice for this note?",
+  "note-charges": "Make the charges note for this outturn?",
+  "note-dispatch": "Make the dispatch note sending the grower's clean coffee back?",
+  "note-sale": "Make the delivery note to the buyer?",
   "submit-invoice": "Submit this invoice?",
 };
 function jrDo(p, msg) {
-  return p.then(function () { toast(msg); jrList(); return jrOpen(JR.sel); }).catch(function (e) { toast(e.message); });
+  return p.then(function () { JR.busy = false; toast(msg); jrList(); return jrOpen(JR.sel); })
+    .catch(function (e) { JR.busy = false; toast(e.message); $("jr-detail").querySelectorAll("[data-act]").forEach(function (x) { x.disabled = false; }); });
 }
 function jrWire() {
   var d = JR.d, so = d.booking.name;
@@ -4203,17 +4209,20 @@ function jrWire() {
     btn.addEventListener("click", function (ev) {
       ev.preventDefault();
       var act = btn.dataset.act, arg = btn.dataset.arg;
+      if (JR.busy) return;
       if (JR_CONFIRM[act] && !confirm(JR_CONFIRM[act])) return;
-      btn.disabled = true;
-      var done = function () { btn.disabled = false; };
+      var all = $("jr-detail").querySelectorAll("[data-act]");
+      var lock = function (on) { JR.busy = on; all.forEach(function (x) { x.disabled = on; }); };
+      lock(true);
+      var done = function () { lock(false); };
       if (act === "submit-booking") return jrDo(post("journeyapi.submit_booking", { name: so }), "Booking submitted.");
-      if (act === "add-load") { JR.form = { kind: "load" }; jrRender(); return; }
+      if (act === "add-load") { JR.form = { kind: "load" }; JR.busy = false; jrRender(); return; }
       if (act === "edit-load") {
         var l = d.loads.filter(function (x) { return x.name === arg; })[0];
         JR.form = { kind: "load", name: arg, date: l.posting_date, rows: l.rows.map(function (r) { return { type: r.type, qty_kg: r.qty_kg, bags: r.bags, source: r.source }; }) };
-        jrRender(); return;
+        JR.busy = false; jrRender(); return;
       }
-      if (act === "cancel-form") { JR.form = null; jrRender(); return; }
+      if (act === "cancel-form") { JR.form = null; JR.busy = false; jrRender(); return; }
       if (act === "save-load") {
         var rows = JR.form.rows.map(function (r, i) {
           var tr = document.querySelector('.jr-form tr[data-i="' + i + '"]');
@@ -4226,12 +4235,12 @@ function jrWire() {
       if (act === "submit-load") return jrDo(post("journeyapi.submit_load", { name: arg }), "Load received.");
       if (act === "undo-load") return jrDo(post("journeyapi.undo_load", { name: arg }), "Load undone.");
       if (act === "delete-load") return jrDo(post("journeyapi.delete_load", { name: arg }), "Load deleted.");
-      if (act === "send-mill") return jrDo(post("outgrowerapi.send_to_mill", { intake: arg }), "Sent to the dry mill.");
-      if (act === "add-outturn") { JR.form = { kind: "outturn" }; jrRender(); return; }
+      if (act === "send-mill") return jrDo(post("journeyapi.send_to_mill", { intake: arg }), "Sent to the dry mill.");
+      if (act === "add-outturn") { JR.form = { kind: "outturn" }; JR.busy = false; jrRender(); return; }
       if (act === "edit-outturn") {
         var o = d.outturns.filter(function (x) { return x.name === arg; })[0];
         JR.form = { kind: "outturn", name: arg, parchment_kg: o.parchment_kg, comments: o.comments, grades: o.grades };
-        jrRender(); return;
+        JR.busy = false; jrRender(); return;
       }
       if (act === "save-outturn") {
         var grades = [];
@@ -4275,8 +4284,13 @@ function jrWire() {
         sel.innerHTML = '<option value=""></option>' + list.map(function (c) { return '<option value="' + esc(c.name) + '"' + (c.name === sel.dataset.cur ? " selected" : "") + ">" + esc(c.customer_name || c.name) + "</option>"; }).join("");
         var fill = function () {
           var os = document.querySelector('.jr-bso[data-ot="' + sel.dataset.ot + '"]');
-          if (!sel.value) { os.innerHTML = '<option value=""></option>'; return; }
+          if (!sel.value) { os.innerHTML = '<option value=""></option>'; var sv = document.querySelector('[data-act="allocate"][data-arg="' + sel.dataset.ot + '"]'); if (sv) sv.disabled = false; return; }
+          var save = document.querySelector('[data-act="allocate"][data-arg="' + sel.dataset.ot + '"]');
+          if (save) save.disabled = true;
           api("outgrowerapi.buyer_orders", { customer: sel.value }).then(function (orders) {
+            if (os.dataset.cur && sel.value === sel.dataset.cur && !orders.some(function (o) { return o.name === os.dataset.cur; }))
+              orders = [{ name: os.dataset.cur, transaction_date: "", currency: "", grand_total: 0 }].concat(orders);
+            if (save) save.disabled = false;
             os.innerHTML = '<option value=""></option>' + orders.map(function (o) { return '<option value="' + esc(o.name) + '"' + (o.name === os.dataset.cur ? " selected" : "") + ">" + esc(o.name) + " · " + fd(o.transaction_date) + " · " + esc(o.currency) + " " + n(o.grand_total) + "</option>"; }).join("");
           });
         };
