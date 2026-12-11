@@ -86,6 +86,8 @@ a{color:inherit}
    .kpi__trend/.kpi__spark have no avocado equivalent — coffee's own addition on top. */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:24px}
 #ov-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+#sd-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:700px){ #sd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1000px){ #ov-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #ov-kpis .kpi__spark{display:none}
 .kpi{background:var(--surface-2);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-card);position:relative;overflow:hidden}
@@ -677,6 +679,7 @@ body.sb-collapsed{--sbw:64px}
     <button class="snav" data-view="outgrowers"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Outgrowers</span></button>
     <a class="snav" href="/coffee-weighbridge"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M5 7l7-4 7 4"/><path d="M2 13l3-6 3 6a3 3 0 0 1-6 0z"/><path d="M16 13l3-6 3 6a3 3 0 0 1-6 0z"/></svg><span>Weighbridge</span></a>
     <button class="snav" data-view="weighbridge" title="Type pickup weights by hand when the weighbridge is down"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Pickup Weights</span></button>
+    <button class="snav" data-view="sundryer"><svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M5 20V11l7-5 7 5v9"/><circle cx="12" cy="3" r="1.2"/><path d="M9 20v-5h6v5"/></svg><span>Sun Dryer</span></button>
     <button class="snav" data-view="dryingops"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg><span>Drying Ops</span></button>
     <button class="snav" data-view="milling"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 10v6M4.22 4.22l4.24 4.24m7.08 7.08l4.24 4.24M1 12h6m10 0h6M4.22 19.78l4.24-4.24m7.08-7.08l4.24-4.24"/></svg><span>Milling</span></button>
     <button class="snav" data-view="transfers"><svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span>Transfers</span></button>
@@ -1036,6 +1039,28 @@ body.sb-collapsed{--sbw:64px}
       <label style="display:flex;align-items:center;gap:8px;font:500 13px var(--sans);margin:4px 0 14px"><input type="checkbox" id="bk-transport"> Grower wants transport (charged per bag)</label>
       <button class="btn" id="bk-create">Create Booking</button>
     </div>
+  </div>
+</div>
+
+<div class="view" id="v-sundryer">
+  <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Drying</div>
+  <h1 class="pagehead__title" id="sd-title">Sun Dryer</h1><p class="pagehead__sub" id="sd-sub">Live readings from the dryer's sensors · refreshes every minute</p></div>
+  <div class="pagehead__tools"><button class="iconbtn" id="sd-refresh" title="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div></div>
+  <div id="sd-err"></div>
+  <div class="kpi-grid" id="sd-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
+  <div class="row-2">
+    <div class="card card--padded">
+      <div class="card__head"><h3>Controls</h3><div class="meta">fan, valve and last event</div></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Reading</th><th class="num">Value</th><th>Updated</th></tr></thead><tbody id="sd-control"></tbody></table></div>
+    </div>
+    <div class="card card--padded">
+      <div class="card__head"><h3>Devices</h3><div class="meta">controller (shield) and sensor probe (spear)</div></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Reading</th><th class="num">Value</th><th>Updated</th></tr></thead><tbody id="sd-device"></tbody></table></div>
+    </div>
+  </div>
+  <div class="card card--padded">
+    <div class="card__head"><h3>Everything the API sent</h3><div class="meta">raw values as received · grey = older than an hour</div></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Key</th><th>Raw value</th><th>Shown as</th><th>Updated</th></tr></thead><tbody id="sd-raw"></tbody></table></div>
   </div>
 </div>
 
@@ -2812,7 +2837,8 @@ function upgradeSelects() {
 /* ── view router ─────────────────────────────────────────────────────────── */
 var VIEW_LOADERS = { bookings: loadBookings, weighbridge: loadWeighbridge,
                      dryingops: loadDryingOps, transfers: loadTransfers, milling: loadMilling,
-                     stock: loadStock, calendar: loadCalendar, outgrowers: loadOutgrowers };
+                     stock: loadStock, calendar: loadCalendar, outgrowers: loadOutgrowers,
+                     sundryer: loadSunDryer };
 var viewLoaded = {};
 document.querySelectorAll(".snav[data-view]").forEach(function (b) {
   b.addEventListener("click", function () {
@@ -3660,6 +3686,66 @@ function openOutgrower(name) {
     });
   }).catch(function (e) { $("dr-body").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
+
+/* ── sun dryer ─────────────────────────────────────────────────────────── */
+var SD_TIMER = null;
+function ago(s) {
+  if (s == null) return "—";
+  if (s < 90) return "just now";
+  if (s < 5400) return Math.round(s / 60) + " min ago";
+  if (s < 172800) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " days ago";
+}
+function sdVal(r) {
+  if (r.key === "FAN_POSITION" || r.key === "VALVE_POSITION") return String(r.raw) === "1" ? "On" : String(r.raw) === "0" ? "Off" : esc(String(r.raw));
+  if (typeof r.value === "number") {
+    var dp = r.unit === "V" ? 2 : r.unit === "kPa" ? 2 : r.unit === "°C" || r.unit === "%" ? 1 : 0;
+    return n(r.value, dp) + (r.unit ? " " + r.unit : "");
+  }
+  return esc(r.value == null ? "—" : String(r.value));
+}
+function sdRow(r) {
+  var when = r.epoch ? new Date(r.epoch * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+  return "<tr" + (r.stale ? ' style="opacity:.5"' : "") + "><td>" + esc(r.label) + '</td><td class="num">' + sdVal(r) + "</td><td>" + ago(r.age_s) + " · " + when + "</td></tr>";
+}
+function loadSunDryer() {
+  clearTimeout(SD_TIMER);
+  api("sundryerapi.get_reading").then(function (d) {
+    $("sd-title").textContent = d.name || "Sun Dryer";
+    $("sd-err").innerHTML = "";
+    if (!d.configured) {
+      $("sd-kpis").innerHTML = '<div class="emptybox">No dryer connected yet: set Coffee Settings → Sun Dryer → API URL.</div>';
+      ["sd-control", "sd-device", "sd-raw"].forEach(function (id) { $(id).innerHTML = ""; });
+      return;
+    }
+    if (d.error) { $("sd-err").innerHTML = '<div class="errbox">' + esc(d.error) + "</div>"; }
+    var R = {}; (d.readings || []).forEach(function (r) { R[r.key] = r; });
+    var card = function (key, label, note) {
+      var r = R[key];
+      if (!r) return "";
+      var hint = r.stale ? '<div class="kpi__trend down">' + ago(r.age_s) + " <small>no fresh reading</small></div>" : '<div class="kpi__trend up">' + ago(r.age_s) + "</div>";
+      return '<div class="kpi"' + (r.stale ? ' style="opacity:.6"' : "") + '><div class="kpi__label">' + label + '</div><div class="kpi__value">' + sdVal(r) +
+        '</div><div class="kpi__unit">' + note + "</div>" + hint + "</div>";
+    };
+    var t = R.AIR_TEMPERATURE, h = R.AIR_HUMIDITY;
+    $("sd-kpis").innerHTML = card("AIR_TEMPERATURE", "Air Temperature", "inside the dryer") +
+      card("AIR_HUMIDITY", "Air Humidity", "relative humidity" + (h && typeof h.value === "number" && h.value <= 30 ? " · dry air, good drying" : "")) +
+      card("LIGHT_INTENSITY", "Sunlight", "light on the dryer") +
+      card("VPD", "Vapour Pressure Deficit", "drying power of the air · higher dries faster") +
+      card("FAN_POSITION", "Fan", "dryer fan") +
+      card("SHIELD_BATTERY_LEVEL", "Controller Battery", "shield");
+    $("sd-sub").textContent = "Live readings from the dryer's sensors · last reading " + ago(d.last_epoch ? (Date.now() / 1000 - d.last_epoch) : null) + " · refreshes every minute";
+    var grp = function (g) { return (d.readings || []).filter(function (r) { return r.group === g; }); };
+    $("sd-control").innerHTML = grp("control").map(sdRow).join("") || '<tr><td colspan="3"><div class="emptybox">No control readings.</div></td></tr>';
+    $("sd-device").innerHTML = grp("device").map(sdRow).join("") || '<tr><td colspan="3"><div class="emptybox">No device readings.</div></td></tr>';
+    $("sd-raw").innerHTML = (d.readings || []).map(function (r) {
+      return "<tr" + (r.stale ? ' style="opacity:.5"' : "") + "><td>" + esc(r.key) + '</td><td class="wrap" style="font-family:var(--mono);font-size:11px;word-break:break-all">' + esc(String(r.raw)) +
+        "</td><td>" + sdVal(r) + "</td><td>" + ago(r.age_s) + "</td></tr>";
+    }).join("");
+  }).catch(function (e) { $("sd-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; })
+    .then(function () { if (_ACTIVE_VIEW === "sundryer") SD_TIMER = setTimeout(loadSunDryer, 60000); });
+}
+$("sd-refresh").addEventListener("click", loadSunDryer);
 
 /* ── who am i (sidebar) ──────────────────────────────────────────────────── */
 fetch("/api/method/frappe.auth.get_logged_user", { credentials: "same-origin", headers: { Accept: "application/json" } })

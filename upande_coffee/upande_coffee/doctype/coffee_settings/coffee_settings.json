@@ -45,6 +45,11 @@
   "column_break_bins_mill",
   "milling_cost_center",
   "milling_expense_account",
+  "sundryer_section",
+  "sundryer_name",
+  "sundryer_api_url",
+  "column_break_sundryer",
+  "sundryer_api_token",
   "weighbridge_tab",
   "weighbridge_intro",
   "weighbridge_loaded",
@@ -380,6 +385,34 @@
    "options": "Account",
    "label": "Milling Cost Account",
    "description": "Difference account on the milling stock entry. Blank = the coffee stock adjustment account."
+  },
+  {
+   "fieldname": "sundryer_section",
+   "fieldtype": "Section Break",
+   "label": "Sun Dryer"
+  },
+  {
+   "fieldname": "sundryer_name",
+   "fieldtype": "Data",
+   "label": "Dryer Name",
+   "default": "Sun Dryer"
+  },
+  {
+   "fieldname": "sundryer_api_url",
+   "fieldtype": "Data",
+   "label": "Sun Dryer API URL",
+   "options": "URL",
+   "description": "The dryer sensor API (returns AIR_TEMPERATURE, AIR_HUMIDITY, ... as {value, epoch}). Shown on Coffee dashboard \u2192 Sun Dryer."
+  },
+  {
+   "fieldname": "column_break_sundryer",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sundryer_api_token",
+   "fieldtype": "Password",
+   "label": "API Key / Token",
+   "description": "Optional. Sent as \"Authorization: Bearer <token>\", or as typed if it already has a scheme (e.g. \"token abc:def\")."
   },
   {
    "fieldname": "coffee_tab",
