@@ -623,3 +623,18 @@ def list_buyers():
 	return frappe.get_all("Customer",
 		filters={"disabled": 0, "is_internal_customer": 0, "customer_group": ["!=", "Outgrower"]},
 		fields=["name", "customer_name"], order_by="customer_name asc", limit_page_length=0)
+
+
+@frappe.whitelist(methods=["POST"])
+def make_outturn_note(outturn, kind):
+	"""Dashboard: the outturn's charges note (milling, handling, bags, transport)
+	or its dispatch note (the grower's clean coffee back to them), as a draft."""
+	from upande_coffee.upande_coffee.doctype.outturn_statement import outturn_statement as ots
+
+	if kind == "charges":
+		name = ots.create_delivery_note(outturn)
+	elif kind == "dispatch":
+		name = ots.create_dispatch_note(outturn)
+	else:
+		frappe.throw(_("Unknown note type."))
+	return {"name": name, "url": frappe.utils.get_url_to_form("Delivery Note", name)}

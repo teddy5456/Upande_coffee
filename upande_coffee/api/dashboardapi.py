@@ -599,6 +599,7 @@ def get_milling(from_date=None, to_date=None, season=None, grower=None, parchmen
 		limit_page_length=0,
 	)
 	drafts = [o for o in outturns if o.docstatus == 0]
+	_outturn_next_steps(outturns)
 	all_outturns, outturns = outturns, [o for o in outturns if o.docstatus == 1]
 	by_type, by_grower = {}, {}
 	for o in outturns:
@@ -657,6 +658,31 @@ def get_milling(from_date=None, to_date=None, season=None, grower=None, parchmen
 			{"grower": g, "avg_loss": sum(v) / len(v)} for g, v in sorted(by_grower.items()) if v
 		],
 	}
+
+
+def _outturn_next_steps(rows):
+	"""Per submitted outturn: whose it is, its charges note and how much clean
+	coffee is still to dispatch, so the table can offer the next step."""
+	from upande_coffee.api.deliverynoteapi import get_outturn_items
+	from upande_coffee.ownership import internal_customers, outturn_owners
+
+	internal = internal_customers()
+	for r in rows:
+		r.owner, r.charges_dn, r.charges_status, r.to_dispatch_kg = None, None, None, 0
+		if r.docstatus != 1:
+			continue
+		doc = frappe.get_doc("Outturn Statement", r.name)
+		owners = outturn_owners(doc, internal)
+		r.owner = "estate" if "estate" in owners else ("unassigned" if "unassigned" in owners else "outgrower")
+		dn = doc.get("linked_delivery_note")
+		st = frappe.db.get_value("Delivery Note", dn, ["docstatus", "per_billed"], as_dict=True) if dn else None
+		if st and st.docstatus < 2:
+			r.charges_dn = dn
+			r.charges_status = "Invoiced" if flt(st.per_billed) >= 99.9 else ("Not invoiced" if st.docstatus == 1 else "Draft")
+		try:
+			r.to_dispatch_kg = sum(flt(g["remaining_kg"]) for g in get_outturn_items(r.name, "Delivery Note"))
+		except Exception:
+			r.to_dispatch_kg = 0
 
 
 @frappe.whitelist()

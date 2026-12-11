@@ -275,7 +275,29 @@ class OutturnStatement(Document):
         for row in self.table_cyvh:
             row.item_code = GRADE_ITEM_MAP.get(row.grade, row.grade)
 
+    def _check_weights(self):
+        """Parchment milled is what is charged per tonne and what is used up
+        from the dry mill: it must be there and can't exceed what arrived."""
+        if flt(self.parchment_weight) <= 0:
+            frappe.throw(_("Enter the parchment weight milled (kg). It is charged per tonne and used up from the dry mill."))
+        orders = _source_orders(self)
+        for so in orders:
+            if frappe.db.get_value("Sales Order", so, "docstatus") != 1:
+                frappe.throw(_("Booking {0} is still a draft. Submit it before milling its coffee.").format(so))
+        received = _received_kg(self)
+        if received:
+            milled = flt(frappe.db.sql(
+                """SELECT COALESCE(SUM(os.parchment_weight), 0) FROM `tabOutturn Statement` os
+                WHERE os.docstatus = 1 AND os.name != %s AND os.custom_source_sales_order IN %s""",
+                (self.name, tuple(orders)),
+            )[0][0]) if self.outturn_type != "Super Outturn" else 0
+            left = received - milled
+            if flt(self.parchment_weight) > left + 0.5:
+                frappe.throw(_("Parchment milled ({0} kg) is more than arrived for this booking: {1} kg received on Coffee Intakes, {2} kg already milled, {3} kg left.").format(
+                    flt(self.parchment_weight), flt(received), flt(milled), flt(left)))
+
     def before_submit(self):
+        self._check_weights()
         if self.outturn_type == "Super Outturn":
             if not self.component_bookings:
                 frappe.throw(_("At least one Component Booking is required for a Super Outturn."))
@@ -576,6 +598,9 @@ def create_delivery_note(outturn_name):
             "warehouse": warehouse, "item_tax_template": tax_template}
         if line and flt(line.rate) > 0:
             row.update(rate=flt(line.rate), uom=line.uom)
+        if line and so.docstatus == 1 and flt(qty, 3) <= flt(line.qty) - flt(line.delivered_qty) + 0.001:
+            # tie the charge to the booking, so the order shows delivered / billed
+            row.update(against_sales_order=so.name, so_detail=line.name)
         dn.append("items", row)
     if vat_account and bag_item and export_bags:
         dn.append("taxes", {"charge_type": "On Net Total", "account_head": vat_account, "rate": 0,
@@ -584,6 +609,70 @@ def create_delivery_note(outturn_name):
         frappe.throw(_("No charge items - set the Milling / Handling service items in Coffee Settings."))
     dn.insert()
     frappe.db.set_value("Outturn Statement", doc.name, "linked_delivery_note", dn.name, update_modified=False)
+    return dn.name
+
+
+@frappe.whitelist()
+def create_dispatch_note(outturn_name):
+    """Draft Delivery Note sending an outgrower's clean coffee back to them:
+    every grade the outturn still holds, from the store it sits in (the
+    outgrower clean store once set), by outturn batch, at no charge (it is
+    their coffee; the milling is billed on the charges note). Estate outturns
+    leave on the buyer's own Sales Order instead."""
+    from upande_coffee.api.deliverynoteapi import get_outturn_items
+    from upande_coffee.ownership import is_outgrower_outturn, store_for
+
+    doc = frappe.get_doc("Outturn Statement", outturn_name)
+    if doc.docstatus != 1:
+        frappe.throw(_("Submit the Outturn Statement before dispatching its coffee."))
+    if not is_outgrower_outturn(doc):
+        frappe.throw(_("{0} is not an outgrower's outturn. Estate coffee leaves on the buyer's Sales Order "
+            "(Allocate to Buyer on the dashboard).").format(doc.name))
+    open_dn = frappe.db.sql("""select distinct d.name from `tabDelivery Note` d join `tabDelivery Note Item` i
+        on i.parent = d.name where d.docstatus = 0 and i.custom_outturn_number in %s""",
+        ((doc.name, doc.outturn_number or doc.name),))
+    if open_dn:
+        frappe.throw(_("Draft Delivery Note {0} already dispatches this outturn. Submit or delete it first.").format(open_dn[0][0]))
+    so = frappe.get_doc("Sales Order", _source_orders(doc)[0])
+    bag_kg = _bag_kg()
+    dn = frappe.new_doc("Delivery Note")
+    dn.update({"customer": so.customer, "company": so.company, "posting_date": frappe.utils.nowdate(),
+        "instructions": f"Clean coffee of outturn {doc.outturn_number or doc.name} returned to {so.customer}."})
+    for f in ("business_unit", "custom_business_unit", "custom_farm"):
+        if so.get(f) and dn.meta.has_field(f):
+            dn.set(f, so.get(f))
+    from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+    short = []
+    for g in get_outturn_items(doc.name, "Delivery Note"):
+        owed = flt(g["remaining_kg"])
+        if owed <= 0:
+            continue
+        wh = store_for(g["batch_id"], doc.name)
+        # only what the store really holds can leave; say what is missing
+        held = flt(get_batch_qty(batch_no=g["batch_id"], warehouse=wh)) if g["batch_id"] else flt(
+            frappe.db.get_value("Bin", {"item_code": g["base_item_code"], "warehouse": wh}, "actual_qty"))
+        kg = min(owed, held)
+        if owed - kg > 0.5:
+            short.append(f"{g['grade']}: {flt(owed - kg, 1)} kg")
+        if kg <= 0:
+            continue
+        dn.append("items", {
+            "item_code": g["base_item_code"], "qty": kg, "uom": "Kilogram", "rate": 0,
+            "custom_outturn_number": doc.name, "custom_no_of_bags": int(kg // bag_kg),
+            "custom_no_of_pockets": flt(kg % bag_kg, 2), "batch_no": g["batch_id"],
+            "use_serial_batch_fields": 1 if g["batch_id"] else 0,
+            "warehouse": wh, "allow_zero_valuation_rate": 1,
+            "description": f"{g['grade']} - outturn {doc.outturn_number or doc.name}",
+        })
+    if not dn.items:
+        frappe.throw(_("Nothing left to dispatch on outturn {0}.{1}").format(doc.name,
+            (" " + _("Not in the store: {0}.").format(", ".join(short))) if short else ""))
+    if short:
+        dn.instructions += " Not in the store, left off: " + ", ".join(short) + "."
+        frappe.msgprint(_("Left off, not in the store: {0}. Check the clean store count.").format(", ".join(short)),
+            indicator="orange")
+    dn.insert()
     return dn.name
 
 

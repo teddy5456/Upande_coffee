@@ -82,19 +82,28 @@ frappe.ui.form.on("Outturn Statement", {
 			dn ? frappe.db.get_value("Delivery Note", dn, "docstatus") : Promise.resolve(null),
 		]).then(([so, d]) => {
 			const customer = so && so.message && so.message.customer;
-			if (d && d.message && d.message.docstatus < 2) {
-				frm.add_custom_button(__("Delivery Note"), () => frappe.set_route("Form", "Delivery Note", dn), __("View"));
-				return;
-			}
 			if (!customer) return;
 			frappe.db.get_value("Customer", customer, "is_internal_customer").then((c) => {
 				if (c && c.message && c.message.is_internal_customer) return;
-				frm.add_custom_button(__("Delivery Note"), () => {
+				// the grower's clean coffee goes back on its own (free) note
+				frm.add_custom_button(__("Dispatch to Grower"), () => {
+					frappe.call({
+						method: "upande_coffee.upande_coffee.doctype.outturn_statement.outturn_statement.create_dispatch_note",
+						args: { outturn_name: frm.doc.name },
+						freeze: true,
+						freeze_message: __("Creating the dispatch note..."),
+					}).then((r) => { if (r.message) frappe.set_route("Form", "Delivery Note", r.message); });
+				}, __("Create"));
+				if (d && d.message && d.message.docstatus < 2) {
+					frm.add_custom_button(__("Charges Note"), () => frappe.set_route("Form", "Delivery Note", dn), __("View"));
+					return;
+				}
+				frm.add_custom_button(__("Charges Note"), () => {
 					frappe.call({
 						method: "upande_coffee.upande_coffee.doctype.outturn_statement.outturn_statement.create_delivery_note",
 						args: { outturn_name: frm.doc.name },
 						freeze: true,
-						freeze_message: __("Creating Delivery Note..."),
+						freeze_message: __("Creating the charges note..."),
 					}).then((r) => {
 						if (r.message) frappe.set_route("Form", "Delivery Note", r.message);
 					});

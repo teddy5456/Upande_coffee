@@ -52,6 +52,13 @@ class CoffeeIntake(Document):
 						"Row {0} ({1}): source warehouse is required for internal transfers."
 					).format(row.idx, row.parchment_type or "?"))
 
+	def before_submit(self):
+		# a booking still in draft can't be delivered or billed against, so
+		# the coffee would arrive on an order that never shows it
+		if frappe.db.get_value("Sales Order", self.sales_order, "docstatus") != 1:
+			frappe.throw(_("Booking {0} is still a draft. Submit the booking first, then receive its coffee.").format(
+				self.sales_order))
+
 	def on_submit(self):
 		self._post_stock_entry()
 		trips.post_gain_loss(self)

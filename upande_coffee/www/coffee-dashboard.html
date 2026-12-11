@@ -994,7 +994,7 @@ body.sb-collapsed{--sbw:64px}
     </div>
     <div class="card card--padded">
       <div class="card__head"><h3>Outturn Statements</h3><div class="meta" id="m-outcnt"></div></div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Grower</th><th class="num">Parchment kg</th><th class="num">Output kg</th><th class="num">Loss %</th><th>Status</th></tr></thead><tbody id="m-out"></tbody></table></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Grower</th><th class="num">Parchment kg</th><th class="num">Output kg</th><th class="num">Loss %</th><th>Status</th><th>Charges</th><th>Dispatch</th></tr></thead><tbody id="m-out"></tbody></table></div>
     </div>
     <div class="card card--padded">
       <div class="card__head"><h3>Estate Outturns · Allocate to Buyer</h3><div class="meta" id="m-alcnt"></div></div>
@@ -1845,9 +1845,29 @@ function loadMilled() {
     $("m-out").innerHTML = (d.outturns || []).map(function (r) {
       return "<tr><td>" + esc(r.name) + "</td><td>" + esc(r.grower) + '</td><td class="num">' + n(r.parchment_weight, 1) +
         '</td><td class="num">' + n(r.output_weight, 1) + '</td><td class="num">' + n(r.milling_loss, 1) + "</td><td>" +
-        stChip(r.docstatus === 1 ? "Submitted" : "Draft") + "</td></tr>";
-    }).join("") || '<tr><td colspan="6"><div class="emptybox">No outturns.</div></td></tr>';
+        stChip(r.docstatus === 1 ? "Submitted" : "Draft") + "</td><td>" + outturnStep(r, "charges") + "</td><td>" + outturnStep(r, "dispatch") + "</td></tr>";
+    }).join("") || '<tr><td colspan="8"><div class="emptybox">No outturns.</div></td></tr>';
+    document.querySelectorAll("[data-otnote]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        b.disabled = true;
+        post("outgrowerapi.make_outturn_note", { outturn: b.getAttribute("data-otnote"), kind: b.getAttribute("data-kind") })
+          .then(function (m) { window.open(m.url, "_blank"); loadMilled(); })
+          .catch(function (e) { b.disabled = false; alert(e.message); });
+      });
+    });
   }).catch(function (e) { $("m-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+
+// the next step for a submitted outturn: its charges note, then sending the grower's coffee back
+function outturnStep(r, kind) {
+  if (r.docstatus !== 1) return '<span class="muted">—</span>';
+  if (r.owner !== "outgrower") return '<span class="muted">' + (r.owner === "estate" ? (kind === "charges" ? "not charged" : "to buyer") : "no booking") + "</span>";
+  var btn = function (label) { return '<button class="btn btn--sm" data-otnote="' + esc(r.name) + '" data-kind="' + kind + '">' + label + "</button>"; };
+  if (kind === "charges") {
+    if (!r.charges_dn) return btn("Bill charges");
+    return '<a href="/app/delivery-note/' + encodeURIComponent(r.charges_dn) + '" target="_blank">' + chip(r.charges_status === "Invoiced" ? "counted" : "warn", r.charges_status) + "</a>";
+  }
+  return r.to_dispatch_kg > 0.5 ? btn("Dispatch " + n(r.to_dispatch_kg) + " kg") : chip("counted", "Dispatched");
 }
 
 function loadDispatch() {
