@@ -95,9 +95,22 @@ def store_for(batch_no=None, outturn_ref=None):
 	if not s.get("outgrower_clean_warehouse"):
 		return s.milled_store_warehouse
 	ot = outturn_of_batch(batch_no) or _outturn_by_number(outturn_ref)
-	if ot and is_outgrower_outturn(frappe.get_doc("Outturn Statement", ot)):
-		return s.outgrower_clean_warehouse
-	return s.milled_store_warehouse
+	want = s.outgrower_clean_warehouse if ot and is_outgrower_outturn(frappe.get_doc("Outturn Statement", ot)) \
+		else s.milled_store_warehouse
+	return _where_held(batch_no, want, (s.milled_store_warehouse, s.outgrower_clean_warehouse)) if batch_no else want
+
+
+def _where_held(batch_no, want, stores):
+	"""The store a batch really sits in. Grades milled before the outgrower clean store
+	was set up sit in the estate store; the batch name still ties them to their outturn."""
+	from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+	if flt(get_batch_qty(batch_no, want)) > 0:
+		return want
+	for wh in stores:
+		if wh and wh != want and flt(get_batch_qty(batch_no, wh)) > 0:
+			return wh
+	return want
 
 
 def store_for_batch(batch_no):

@@ -20,6 +20,32 @@ DAY = today()  # after the opening count; a reconciliation overrides anything da
 BLOCK = "BLOCK BLK 1 - KL"
 
 
+def mark_submitted(so):
+	"""Intakes need a submitted booking. Submit it; where the bench lacks what a
+	real submit needs (price lists, payment terms), mark it submitted directly --
+	the flow under test starts at the intake, not the order."""
+	frappe.db.savepoint("so_submit")
+	try:
+		so.submit()
+	except Exception:
+		frappe.db.rollback(save_point="so_submit")
+		frappe.local.message_log = []
+		frappe.db.sql("update `tabSales Order` set docstatus = 1, status = 'To Deliver and Bill' where name = %s", so.name)
+		frappe.db.sql("update `tabSales Order Item` set docstatus = 1 where parent = %s", so.name)
+		so.reload()
+	return so
+
+
+def to_mill(intake):
+	"""A grower's load lands in the outgrower bin when one is set; it reaches the
+	dry mill on Send to mill."""
+	from upande_coffee.api.outgrowerapi import send_to_mill
+
+	if frappe.db.get_value("Coffee Intake", intake.name, "received_into") and not frappe.db.get_value(
+			"Coffee Intake", intake.name, "mill_stock_entry"):
+		send_to_mill(intake.name)
+
+
 def bal(item, wh):
 	return flt(frappe.db.get_value("Bin", {"item_code": item, "warehouse": wh}, "actual_qty"))
 
@@ -147,6 +173,7 @@ def run(keep=0):
 		so.flags.ignore_mandatory = True
 		so.custom_outturn_number = f"E2E{frappe.generate_hash(length=5)}"  # live stamps {WW}EM{####}
 		so.insert()
+		mark_submitted(so)
 		estate = frappe.get_doc({"doctype": "Coffee Intake", "sales_order": so.name, "customer": customer,
 			"is_internal": 1, "posting_date": today(), "company": "Kaitet Ltd.",
 			"items": [{"parchment_type": P1, "qty_kg": 5000, "source_warehouse": "BIN 1 - KL"}]}).insert()
@@ -159,10 +186,12 @@ def run(keep=0):
 		so2.customer = grower_customer
 		so2.custom_outturn_number = f"E2E{frappe.generate_hash(length=5)}"
 		so2.insert()
+		mark_submitted(so2)
 		grower = frappe.get_doc({"doctype": "Coffee Intake", "sales_order": so2.name, "customer": grower_customer,
 			"is_internal": 0, "posting_date": today(), "company": "Kaitet Ltd.",
 			"items": [{"parchment_type": P3, "qty_kg": 800}]}).insert()
 		grower.submit()
+		to_mill(grower)
 		check("P3 into dry mill", bal(P3, dry) - start[(P3, dry)], 800)
 
 		print("8. outturns: each mills its own parchment type")
@@ -181,7 +210,9 @@ def run(keep=0):
 			"table_cyvh": [{"grade": "Coffee Grade C", "no_of_bags": 10, "no_of_pockets": 0}]}).insert()
 		os2.submit()
 		check("P3 milled out of the dry mill", bal(P3, dry), start[(P3, dry)])
-		check("C into clean store", bal("Coffee Grade C", clean) - start_clean["Coffee Grade C"], 600)
+		from upande_coffee.ownership import clean_store_for
+		og_store = clean_store_for(os2)  # a grower's grades go to the outgrower clean store once set
+		check("C into the grower's clean store", bal("Coffee Grade C", og_store) - (start_clean["Coffee Grade C"] if og_store == clean else 0), 600)
 
 		print("9. dashboard stock stages")
 		from upande_coffee.api.dashboardapi import get_stock

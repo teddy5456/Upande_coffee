@@ -3940,7 +3940,7 @@ function loadJourney() {
 }
 function jrList() {
   api("journeyapi.list_journeys", { q: $("jr-q").value.trim(), stage: JR.stage }).then(function (r) {
-    $("jr-err").innerHTML = "";
+    $("jr-err").innerHTML = (r.issues || []).length ? '<div class="errbox"><b>Setup needed before these steps work:</b><br>' + r.issues.map(esc).join("<br>") + "</div>" : "";
     var all = r.stages.reduce(function (a, s) { return a + s.count; }, 0);
     $("jr-stages").innerHTML = '<button data-st="" class="' + (JR.stage ? "" : "on") + '">All<b>' + all + "</b></button>" +
       r.stages.map(function (s) { return '<button data-st="' + s.key + '" class="' + (JR.stage === s.key ? "on" : "") + '">' + esc(s.label) + "<b>" + s.count + "</b></button>"; }).join("");
@@ -4174,7 +4174,8 @@ function jrNoteTable(notes) {
       var inv = x.invoices.map(function (i) { return deskLink("sales-invoice", i.name) + " " + jrState(i.docstatus, ["Draft", "Submitted", "Cancelled"]) +
         (i.docstatus === 0 ? " " + jrBtn("submit-invoice", "Submit", i.name) : ""); }).join("<br>");
       var acts = x.docstatus === 0 ? jrBtn("submit-note", "Submit", x.name) + jrBtn("undo-note", "Delete", x.name, 1)
-        : (x.kind !== "dispatch" && x.billed < 99.9 && !x.invoices.some(function (i) { return i.docstatus === 0; }) ? jrBtn("invoice", "Invoice", x.name) : "") + jrBtn("undo-note", "Undo", x.name, 1);
+        : (x.kind !== "dispatch" && x.billed < 99.9 && !x.invoices.some(function (i) { return i.docstatus === 0; }) ? jrBtn("invoice", "Invoice", x.name) : "")
+          + (x.invoices.length ? "" : jrBtn("undo-note", "Undo", x.name, 1));
       return "<tr><td>" + deskLink("delivery-note", x.name) + '<div class="jr-held">' + esc(x.kind) + "</div></td><td>" + fd(x.date) + "</td><td>" + esc(x.customer) +
         '</td><td class="num">' + (x.kg ? n(x.kg) : "—") + '</td><td class="num">' + (x.total ? esc(x.currency) + " " + n(x.total, 2) : "—") + "</td><td>" +
         (x.kind === "dispatch" && x.docstatus === 1 ? chip("counted", "Sent") : chip(x.status === "Invoiced" ? "counted" : (x.status === "Draft" ? "warn" : "measured"), x.status)) + "</td><td>" + (inv || "—") + '</td><td><div class="jr-acts">' + acts + "</div></td></tr>";
@@ -4259,7 +4260,10 @@ function jrWire() {
       if (act === "note-sale") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "sale" }), "Delivery note made: check it, then submit.");
       if (act === "submit-note") return jrDo(post("journeyapi.submit_note", { name: arg }), "Delivery note submitted.");
       if (act === "undo-note") return jrDo(post("journeyapi.undo_note", { name: arg }), "Delivery note undone.");
-      if (act === "invoice") return jrDo(post("journeyapi.make_invoice", { delivery_note: arg }), "Draft invoice made.");
+      if (act === "invoice") return jrDo(post("journeyapi.make_invoice", { delivery_note: arg }).then(function (r) {
+        if (r && r.unpriced && r.unpriced.length) alert("Draft invoice " + r.name + " has no price on: " + r.unpriced.join(", ") + ".\nOpen it in the desk and put in the agreed rate before submitting.");
+        return r;
+      }), "Draft invoice made.");
       if (act === "submit-invoice") return jrDo(post("journeyapi.submit_invoice", { name: arg }), "Invoice submitted.");
       if (act === "allocate") {
         var bs = document.querySelector('.jr-buyer[data-ot="' + arg + '"]'), os = document.querySelector('.jr-bso[data-ot="' + arg + '"]');

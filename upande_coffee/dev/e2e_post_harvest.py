@@ -246,7 +246,8 @@ def order(customer, number=None, **kw):
 	if number is not False:
 		so.custom_outturn_number = number or f"E2E{frappe.generate_hash(length=5)}"
 	so.insert()
-	return so
+	from upande_coffee.dev.e2e_stock_flow import mark_submitted
+	return mark_submitted(so)
 
 
 def receipt(item, kg, wh):
@@ -306,7 +307,8 @@ def t5_trips():
 	ok("order: 2 trips, 272 net, +2", (so.custom_trips, flt(so.custom_net_received_kg), flt(so.custom_gain_loss_kg)) == (2, 272, 2))
 	og = order(grower)
 	og0 = bal(P1, dry)
-	intake(og, [{"parchment_type": P1, "bags": 10, "gross_kg": 606}], internal=0)
+	from upande_coffee.dev.e2e_stock_flow import to_mill
+	to_mill(intake(og, [{"parchment_type": P1, "bags": 10, "gross_kg": 606}], internal=0))
 	check("outgrower: net 600 into the dry mill", bal(P1, dry) - og0, 600)
 
 	os = frappe.get_doc({"doctype": "Outturn Statement", "outturn_type": "Normal", "outturn_number": so.custom_outturn_number,

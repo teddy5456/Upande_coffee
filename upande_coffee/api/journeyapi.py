@@ -86,7 +86,7 @@ def list_journeys(q=None, stage=None, limit=200):
 		counts[r["stage"]] += 1
 	if stage:
 		out = [r for r in out if r["stage"] == stage]
-	return {"rows": out[: cint(limit) or 200], "stages": [{"key": k, "label": l, "count": counts[k]} for k, l in STAGES]}
+	return {"issues": setup_issues(), "rows": out[: cint(limit) or 200], "stages": [{"key": k, "label": l, "count": counts[k]} for k, l in STAGES]}
 
 
 def _facts(names):
@@ -297,7 +297,7 @@ def get_journey(name):
 		"notes": notes, "dispatched_kg": gone,
 		"bins": _bins(held, settings),
 		"held": held, "type_items": {t["type"]: parchment.item_for(t["type"]) for t in types},
-		"grades": _grades(), "today": nowdate(),
+		"grades": _grades(), "today": nowdate(), "issues": setup_issues(),
 		"can": {"delete_load": bool(frappe.has_permission("Coffee Intake", "delete")),
 			"delete_outturn": bool(frappe.has_permission("Outturn Statement", "delete"))},
 	}
@@ -534,6 +534,87 @@ def delete_outturn(name):
 	return {"name": name}
 
 
+# ── accounting stamps (Kaitet Ltd. has no company default cost centre) ─────
+
+
+def setup_issues():
+	"""Coffee Settings gaps that make a step fail on submit, said up front."""
+	st = frappe.get_cached_doc("Coffee Settings")
+	company = frappe.db.get_value("Warehouse", st.get("dry_mill_warehouse"), "company") if st.get("dry_mill_warehouse") else None
+	co = frappe.db.get_value("Company", company, ["cost_center", "stock_adjustment_account"], as_dict=True) if company else None
+	co = co or frappe._dict()
+	out = []
+	if not (st.get("stock_cost_center") or co.cost_center):
+		out.append(_("Coffee Settings has no Stock Cost Centre (and {0} has no default): coffee stock moves can fail on submit.").format(company))
+	if not (st.get("stock_adjustment_account") or co.stock_adjustment_account):
+		out.append(_("Coffee Settings has no Stock Adjustment Account (and {0} has no default): receiving a grower's load can fail.").format(company))
+	if not (st.get("milling_cost_center") or st.get("stock_cost_center") or co.cost_center):
+		out.append(_("Coffee Settings has no Milling Cost Centre: delivery notes and invoices can't be submitted."))
+	return out
+
+
+def _cost_center(company):
+	st = frappe.get_cached_doc("Coffee Settings")
+	cc = st.get("milling_cost_center") or st.get("stock_cost_center") or frappe.get_cached_value("Company", company, "cost_center")
+	if not cc:
+		frappe.throw(_("Set the Milling Cost Centre in Coffee Settings: {0} has no default cost centre for coffee notes and invoices.").format(company))
+	return cc
+
+
+def _booking_dims(sales_order):
+	"""(business unit, farm) of a booking."""
+	if not sales_order:
+		return None, None
+	have = [f for f in ("business_unit", "custom_business_unit", "farm", "custom_farm") if frappe.db.has_column("Sales Order", f)]
+	v = frappe.db.get_value("Sales Order", sales_order, have, as_dict=True) if have else None
+	v = v or frappe._dict()
+	return v.get("business_unit") or v.get("custom_business_unit"), v.get("custom_farm") or v.get("farm")
+
+
+def _booking_of_outturn(outturn):
+	return frappe.db.get_value("Outturn Statement", outturn, "custom_source_sales_order") or frappe.db.get_value(
+		"Outturn Component", {"parent": outturn}, "sales_order")
+
+
+def _booking_of_note(doc):
+	"""The booking a coffee note or invoice belongs to: a row's order, else its outturn's booking."""
+	for row in doc.items:
+		so = row.get("against_sales_order") or row.get("sales_order")
+		if so and frappe.db.get_value("Sales Order", so, "custom_outturn_number"):
+			return so
+	for row in doc.items:
+		ot = row.get("custom_outturn_number")
+		if ot:
+			so = frappe.db.get_value("Outturn Statement", ot, "custom_source_sales_order") or frappe.db.get_value(
+				"Outturn Component", {"parent": ot}, "sales_order")
+			if so:
+				return so
+	if doc.doctype == "Delivery Note" and doc.name:
+		ot = frappe.db.get_value("Outturn Statement", {"linked_delivery_note": doc.name}, "name")
+		if ot:
+			return _booking_of_outturn(ot)
+	dn = next((r.get("delivery_note") for r in doc.items if r.get("delivery_note")), None)
+	return _booking_of_note(frappe.get_doc("Delivery Note", dn)) if dn and doc.doctype != "Delivery Note" else None
+
+
+def _stamp(doc, sales_order=None):
+	"""Give a coffee note or invoice the booking's business unit and farm, and a cost
+	centre on every row: without them it fails to submit on live (no company defaults,
+	business unit mandatory on Sales Invoice)."""
+	bu, farm = _booking_dims(sales_order or _booking_of_note(doc))
+	cc = _cost_center(doc.company)
+	for f, v in (("business_unit", bu), ("custom_business_unit", bu), ("farm", farm), ("custom_farm", farm)):
+		if v and doc.meta.has_field(f) and not doc.get(f):
+			doc.set(f, v)
+	for row in doc.items:
+		if not row.get("cost_center"):
+			row.cost_center = cc
+		for f, v in (("business_unit", bu), ("farm", farm)):
+			if v and row.meta.has_field(f) and not row.get(f):
+				row.set(f, v)
+	return doc
+
+
 # ── notes and invoices ──────────────────────────────────────────────────────
 
 
@@ -545,7 +626,10 @@ def make_note(outturn, kind):
 	# one note at a time per outturn: a second click waits, then finds the first draft
 	frappe.db.sql("select name from `tabOutturn Statement` where name = %s for update", outturn)
 	if kind in ("charges", "dispatch"):
-		return make_outturn_note(outturn, kind)
+		r = make_outturn_note(outturn, kind)
+		dn = frappe.get_doc("Delivery Note", r["name"])
+		_stamp(dn, _booking_of_outturn(outturn)).save()
+		return r
 	if kind == "sale":
 		return {"name": _sale_note(outturn)}
 	frappe.throw(_("Unknown note type."))
@@ -594,11 +678,6 @@ def _sale_note(outturn):
 		if not own or frappe.db.get_value("Price List", own, "currency") != dn.currency:
 			own = frappe.db.get_value("Price List", {"selling": 1, "enabled": 1, "currency": dn.currency}, "name")
 		dn.selling_price_list = own
-		src = frappe.db.get_value("Sales Order", doc.get("custom_source_sales_order"), ["business_unit", "custom_farm"], as_dict=True) \
-			if doc.get("custom_source_sales_order") and frappe.db.has_column("Sales Order", "business_unit") else None
-		for f, v in (src or {}).items():
-			if v and dn.meta.has_field(f):
-				dn.set(f, v)
 	short, unpriced = [], []
 	for g in get_outturn_items(doc.name, "Delivery Note"):
 		owed = flt(g["remaining_kg"])
@@ -627,6 +706,8 @@ def _sale_note(outturn):
 		else:
 			unpriced.append(g["grade"])
 		dn.append("items", row)
+	if dn.items:
+		_stamp(dn, doc.get("custom_source_sales_order"))
 	if not dn.items:
 		frappe.throw(_("Nothing left to send on outturn {0}.{1}").format(doc.name,
 			(" " + _("Not in the store: {0}.").format(", ".join(short))) if short else ""))
@@ -664,6 +745,10 @@ def undo_note(name):
 		frappe.throw(_("{0} is invoiced ({1}). Cancel the invoice first.").format(name, inv[0].name) if inv[0].docstatus == 1
 			else _("Draft invoice {0} is open for {1}. Delete it first.").format(inv[0].name, name))
 	doc.check_permission("cancel")
+	# an outturn points at its charges note; let go of it so the note can be cancelled
+	# (rolled back with the cancel if that fails)
+	for ot in frappe.get_all("Outturn Statement", filters={"linked_delivery_note": name}, pluck="name"):
+		frappe.db.set_value("Outturn Statement", ot, "linked_delivery_note", None, update_modified=False)
 	doc.cancel()
 	return {"name": name}
 
@@ -681,16 +766,36 @@ def make_invoice(delivery_note, submit=0):
 		frappe.throw(_("Draft invoice {0} is already open for {1}.").format(draft[0][0], delivery_note))
 	frappe.has_permission("Sales Invoice", "create", throw=True)
 	si = make_sales_invoice(delivery_note)
+	dn = frappe.get_doc("Delivery Note", delivery_note)
+	for f in ("business_unit", "custom_business_unit", "farm", "custom_farm"):
+		if dn.meta.has_field(f) and dn.get(f) and si.meta.has_field(f) and not si.get(f):
+			si.set(f, dn.get(f))
+	_stamp(si)
 	si.insert()
-	if cint(submit):
+	unpriced = _unpriced(si)
+	if cint(submit) and not unpriced:
 		si.check_permission("submit")
 		si.submit()
-	return {"name": si.name, "docstatus": si.docstatus, "total": flt(si.grand_total), "currency": si.currency}
+	return {"name": si.name, "docstatus": si.docstatus, "total": flt(si.grand_total), "currency": si.currency,
+		"unpriced": unpriced}
+
+
+def _unpriced(si):
+	return [r.item_code for r in si.items if flt(r.rate) <= 0]
+
+
+def _require_prices(si):
+	"""Never submit a coffee invoice with a line at 0: the buyer's price may not be on any order or price list."""
+	gaps = _unpriced(si)
+	if gaps:
+		frappe.throw(_("{0} has no price on: {1}. Open it in the desk, put in the agreed rate per kg, then submit.").format(
+			si.name, ", ".join(dict.fromkeys(gaps))))
 
 
 @frappe.whitelist(methods=["POST"])
 def submit_invoice(name):
 	doc = frappe.get_doc("Sales Invoice", name)
 	doc.check_permission("submit")
+	_require_prices(doc)
 	doc.submit()
 	return {"name": doc.name}
