@@ -598,6 +598,8 @@ body.sb-collapsed{--sbw:64px}
 .note{background:#f6f1e7;border-radius:10px;padding:10px 12px;font:400 12px var(--meta);color:var(--ink-3);margin-top:10px}
 /* outgrowers */
 .ogbar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.ogbar .combo{width:220px;flex:none}
+@media (max-width:700px){.ogbar .combo{width:100%}}
 .ogbar input{flex:1;min-width:200px;border:1px solid var(--hairline);background:var(--surface-2);border-radius:999px;padding:9px 16px;font:500 12.5px var(--sans);outline:none}
 .tbl tr.click{cursor:pointer}
 .tbl .sub{display:block;font:400 10.5px var(--meta);color:var(--ink-mute)}
@@ -609,6 +611,53 @@ body.sb-collapsed{--sbw:64px}
 .split{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .split span{font:500 10.5px var(--sans);background:rgba(10,10,10,.04);border-radius:999px;padding:4px 10px;color:var(--ink-3)}
 .split b{color:var(--ink);font-weight:600}
+
+/* ── tables: compact, scroll inside the card, header and total stay in view ── */
+.tblwrap{overflow:auto;max-height:440px;overscroll-behavior:contain}
+.tblwrap--scroll{max-height:min(560px,calc(100vh - 230px))}
+.tblwrap thead th{position:sticky;top:0;z-index:2;background:var(--surface-2);box-shadow:inset 0 -1px 0 var(--hairline)}
+.tbl th{padding:6px 8px 6px}
+.tbl th.num{font:500 8.5px var(--sans);letter-spacing:1px;text-align:right}
+.tbl td{padding:5px 8px;font-size:12px;line-height:1.35;white-space:nowrap}
+.tbl td.wrap{white-space:normal}
+.tbl .num{font-size:11.5px;white-space:nowrap}
+.tbl td .pill{vertical-align:1px}
+.tbl tr.total td{position:sticky;bottom:0;z-index:1;background:var(--surface-2);font-weight:600;box-shadow:inset 0 1px 0 rgba(10,10,10,.18)}
+.tblwrap .tbl th:first-child,.tblwrap .tbl td:first-child{position:sticky;left:0;background:var(--surface-2)}
+.tblwrap .tbl thead th:first-child{z-index:3}
+.tblwrap .tbl tr.total td:first-child{z-index:2}
+.minitbl td{padding:4px 6px}
+/* ── bar charts ── */
+.hbl{overflow-y:auto;padding-right:4px;overscroll-behavior:contain}
+.hbl__row{display:grid;grid-template-columns:minmax(70px,140px) minmax(80px,1fr) minmax(84px,auto);gap:10px;align-items:center;padding:3px 4px;font:500 11.5px var(--sans);color:var(--ink-2);border-radius:6px}
+.hbl__row:not(.hbl__axis):not(.hbl__tot):hover{background:rgba(10,10,10,.035)}
+.hbl__lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbl__track{position:relative;height:14px}
+.hbl__track b{position:absolute;top:-4px;bottom:-4px;width:1px;background:rgba(10,10,10,.07)}
+.hbl__track i{position:absolute;left:0;top:2px;height:10px;border-radius:5px}
+.hbl__track i.g{background:#e8dcc8}
+.hbl__track i.v{background:linear-gradient(90deg,#c9a878,#53381c);min-width:1px}
+.hbl__track em{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--neg);border-radius:1px}
+.hbl__val{text-align:right;font:600 11.5px var(--mono);color:var(--ink);white-space:nowrap}
+.hbl__val small{font:500 9.5px var(--mono);color:var(--ink-mute);margin-left:6px}
+.hbl__axis{position:sticky;top:0;z-index:2;background:var(--surface-2);box-shadow:inset 0 -1px 0 var(--hairline);font:500 8.5px var(--sans);text-transform:uppercase;letter-spacing:1px;color:var(--ink-mute);border-radius:0}
+.hbl__ticks{position:relative;height:14px}
+.hbl__ticks span{position:absolute;top:1px;transform:translateX(-50%);font:500 9px var(--mono);letter-spacing:0;text-transform:none}
+.hbl__ticks span:first-child{transform:none}.hbl__ticks span:last-child{transform:translateX(-100%)}
+.hbl__tot{position:sticky;bottom:0;z-index:2;background:var(--surface-2);box-shadow:inset 0 1px 0 rgba(10,10,10,.15);font-weight:600;border-radius:0}
+.hbl__legend{display:flex;gap:14px;flex-wrap:wrap;font:500 10.5px var(--sans);color:var(--ink-3);margin-bottom:8px}
+.hbl__legend i{display:inline-block;width:12px;height:8px;border-radius:3px;margin-right:5px;vertical-align:0}
+.hbl__legend .lg-v{background:linear-gradient(90deg,#c9a878,#53381c)}.hbl__legend .lg-g{background:#e8dcc8}.hbl__legend .lg-m{width:3px;height:11px;background:var(--neg);vertical-align:-2px}
+.vb{cursor:default}.vb:hover rect:last-child{filter:brightness(1.18)}
+.chartfoot{font:400 10.5px var(--meta);color:var(--ink-mute);margin-top:4px}
+.ctip{position:fixed;z-index:300;display:none;background:#1c1a17;color:#fafaf6;font:500 11.5px/1.4 var(--sans);padding:7px 10px;border-radius:8px;pointer-events:none;max-width:340px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+@media (max-width:700px){.hbl__row{grid-template-columns:minmax(60px,96px) minmax(60px,1fr) auto;gap:8px}}
+/* planner grid: scrolls both ways, week header + totals row + block column stay put */
+.plangridwrap{overflow:auto;max-height:min(640px,calc(100vh - 200px));overscroll-behavior:contain}
+.plangrid thead th{position:sticky;top:0;z-index:3;background:var(--surface-2);padding-top:7px}
+.plangrid thead .pgblockth{left:0;z-index:4}
+.plangrid tfoot td{position:sticky;bottom:0;z-index:2;background:var(--surface-2)}
+.plangrid tfoot td.pgblock{z-index:3}
 </style></head><body>
 <aside class="sidebar" id="sidebar">
   <a class="sidebar__logo" href="/app" title="Back to Desk"><img alt="Upande" src="data:image/png;base64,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"/></a>
@@ -810,7 +859,7 @@ body.sb-collapsed{--sbw:64px}
         <div class="figs" id="cmp-block-figs"></div>
       </div>
       <div class="card card--padded">
-        <div class="card__head"><h3>Blocks</h3><div class="meta">ranked by actual received (or forecast, or budget, where nothing's been received yet) · bar note reads budget &middot; forecast &middot; actual</div></div>
+        <div class="card__head"><h3>Blocks</h3><div class="meta">every block · dark bar = actual, light bar = forecast, red tick = budget · hover a block for its figures</div></div>
         <div id="cmp-block-chart"></div>
       </div>
     </div>
@@ -870,7 +919,10 @@ body.sb-collapsed{--sbw:64px}
     </div>
     <div class="card card--padded">
       <div class="card__head"><h3>Drying Tables</h3><div class="meta" id="d-tabmeta"></div></div>
-      <div class="tilegrid" id="d-tables"></div>
+      <div class="ogbar"><select id="d-tfilter" style="flex:none;border:1px solid var(--hairline);border-radius:999px;padding:8px 12px;font:500 12px var(--sans);background:var(--surface-2)">
+        <option value="occupied">Occupied</option><option value="ready">Ready (≤14%)</option><option value="wet">Wet (≥30%)</option><option value="noread">Occupied, no reading</option><option value="all">All tables</option></select>
+        <input type="search" id="d-tsearch" placeholder="Search table, batch or type"></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Table</th><th>Batch</th><th>Type</th><th class="num">Debes</th><th class="num">Moisture %</th><th>Last read</th><th>State</th></tr></thead><tbody id="d-tables"></tbody></table></div>
     </div>
     <div class="card card--padded">
       <div class="card__head"><h3>Record Moisture</h3><div class="meta">logs a Quality Inspection</div></div>
@@ -1316,45 +1368,123 @@ function chartWidth(el, fallback) {
   return Math.max(260, Math.round(w));
 }
 
-/* vertical rounded gradient bars — Weekly Packout style */
-// More than 8 categories (e.g. 71 blocks) cannot share one row of vertical bars:
-// they become a ranked horizontal list that scrolls, one row per category.
-function barChart(el, labels, values, height) {
-  remember(el, barChart, [el, labels, values, height]);
+/* ── charts: one functional bar component ───────────────────────────────────
+   Every bar chart states its unit, starts its scale at 0 with round tick
+   values, shows the exact figure and share of total on each bar (hover or
+   tap for the tooltip), and scrolls instead of dropping categories.        */
+function niceMax(v) { return niceScale(v).max; }
+/* a scale top and the number of equal divisions that keep every tick round */
+function niceScale(v) {
+  if (!(v > 0)) return { max: 1, div: 4 };
+  var p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+  var steps = [[1, 4], [1.2, 4], [1.5, 3], [2, 4], [2.5, 5], [3, 3], [4, 4], [5, 5], [6, 3], [8, 4], [10, 5]];
+  for (var i = 0; i < steps.length; i++) if (f <= steps[i][0] + 1e-9) return { max: steps[i][0] * p, div: steps[i][1] };
+  return { max: 10 * p, div: 5 };
+}
+function shortNum(v) {
+  var a = Math.abs(v);
+  if (a >= 1e6) return (v / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
+  if (a >= 1e3) return (v / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(/\.0$/, "") + "k";
+  return n(v);
+}
+/* rows: {label, value, ghost?, mark?, note?, tip?}
+   opts: {unit, ghostLabel, markLabel, valueLabel, share (default true), total (default true), height} */
+function hbarList(rows, opts) {
+  opts = opts || {};
+  if (!rows.length) return '<div class="emptybox">No data in this range.</div>';
+  var unit = opts.unit || "";
+  var sc = niceScale(Math.max.apply(null, rows.map(function (r) { return Math.max(r.value || 0, r.ghost || 0, r.mark || 0); }).concat(0)));
+  var top = sc.max, ks = [];
+  for (var q = 0; q <= sc.div; q++) ks.push(q / sc.div);
+  var tot = sum(rows.map(function (r) { return r.value || 0; }));
+  var share = opts.share !== false && tot > 0;
+  var pct = function (v) { return Math.max(0, Math.min(100, (v || 0) / top * 100)).toFixed(2) + "%"; };
+  var ticks = ks.map(function (k) {
+    return '<span style="left:' + (k * 100) + '%">' + shortNum(top * k) + "</span>";
+  }).join("");
+  var grid = ks.slice(1, -1).map(function (k) { return '<b style="left:' + (k * 100) + '%"></b>'; }).join("");
+  var legend = (opts.ghostLabel || opts.markLabel)
+    ? '<div class="hbl__legend"><span><i class="lg-v"></i>' + esc(opts.valueLabel || "Value") + "</span>" +
+      (opts.ghostLabel ? '<span><i class="lg-g"></i>' + esc(opts.ghostLabel) + "</span>" : "") +
+      (opts.markLabel ? '<span><i class="lg-m"></i>' + esc(opts.markLabel) + "</span>" : "") + "</div>" : "";
+  var body = rows.map(function (r) {
+    var s = share ? (r.value || 0) / tot * 100 : null;
+    var tip = r.tip || (r.label + ": " + n(r.value) + " " + unit + (s != null ? " (" + s.toFixed(1) + "% of total)" : "") +
+      (r.ghost != null ? " · " + (opts.ghostLabel || "") + " " + n(r.ghost) : "") + (r.mark != null ? " · " + (opts.markLabel || "") + " " + n(r.mark) : ""));
+    return '<div class="hbl__row" data-tip="' + esc(tip) + '"><span class="hbl__lbl">' + esc(r.label) + '</span><span class="hbl__track">' + grid +
+      (r.ghost ? '<i class="g" style="width:' + pct(r.ghost) + '"></i>' : "") +
+      '<i class="v" style="width:' + pct(r.value) + '"></i>' +
+      (r.mark ? '<em style="left:' + pct(r.mark) + '"></em>' : "") +
+      '</span><span class="hbl__val">' + (r.note != null ? r.note : n(r.value)) +
+      (s != null ? "<small>" + s.toFixed(1) + "%</small>" : "") + "</span></div>";
+  }).join("");
+  var foot = opts.total !== false ? '<div class="hbl__row hbl__tot"><span class="hbl__lbl">Total · ' + rows.length + '</span><span></span><span class="hbl__val">' +
+    n(tot) + (share ? "<small>100%</small>" : "") + "</span></div>" : "";
+  return legend + '<div class="hbl" style="max-height:' + (opts.height || 380) + 'px"><div class="hbl__row hbl__axis"><span class="hbl__lbl">' +
+    esc(unit) + '</span><span class="hbl__ticks">' + ticks + "</span><span></span></div>" + body + foot + "</div>";
+}
+
+/* vertical bars for a few categories, horizontal list for many */
+function barChart(el, labels, values, height, unit) {
+  remember(el, barChart, [el, labels, values, height, unit]);
   if (!values.length) { el.innerHTML = '<div class="emptybox">No data in this range.</div>'; return; }
   if (values.length > 8) {
-    var top = Math.max.apply(null, values.concat(1));
-    el.innerHTML = '<div class="hbars">' + values.map(function (v, i) {
-      return '<div class="hbar" title="' + esc(labels[i]) + ": " + n(v) + '"><span class="hbar__lbl">' + esc(labels[i]) +
-        '</span><span class="hbar__track"><i style="width:' + Math.max(1, (v / top) * 100).toFixed(1) + '%"></i></span><b class="hbar__val">' +
-        n(v) + "</b></div>";
-    }).join("") + "</div>";
+    el.innerHTML = hbarList(labels.map(function (l, i) { return { label: l, value: values[i] }; }), { unit: unit });
     return;
   }
-  var W = chartWidth(el, 480), H = height || 280, T = 30, B = H - 40, XL = 48;
-  var mx = Math.max.apply(null, values.concat(1)) * 1.12;
+  var W = chartWidth(el, 480), H = height || 260, T = 22, B = H - 44, XL = 54;
+  var sc = niceScale(Math.max.apply(null, values.concat(0))), mx = sc.max;
+  var tot = sum(values);
   var gid = "bg" + (++uid);
   var gap = (W - XL - 8) / values.length;
   var bw = Math.min(46, gap * 0.56);
+  var maxChars = Math.max(4, Math.floor(gap / 6.2));
   var bars = "", xl = "";
   values.forEach(function (v, i) {
-    var h = (v / mx) * (B - T);
+    var h = Math.max(v > 0 ? 1.5 : 0, (v / mx) * (B - T));
     var x = XL + i * gap + (gap - bw) / 2;
-    bars += '<rect x="' + x.toFixed(1) + '" y="' + (B - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) +
-      '" rx="6" fill="url(#' + gid + ')"><title>' + esc(labels[i]) + ": " + n(v) + "</title></rect>";
-    bars += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (B - h - 7).toFixed(1) +
-      '" text-anchor="middle" font-family="Poppins" font-size="10.5" font-weight="600" fill="#3a3a34">' + n(v) + "</text>";
-    xl += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (B + 20) + '" text-anchor="middle" font-family="Poppins" font-size="10.5" fill="#9a9a92">' + esc(labels[i]) + "</text>";
+    var s = tot ? (v / tot * 100).toFixed(1) + "%" : "";
+    var tip = labels[i] + ": " + n(v) + " " + (unit || "") + (s ? " (" + s + " of total)" : "");
+    bars += '<g class="vb" data-tip="' + esc(tip) + '"><rect x="' + (XL + i * gap).toFixed(1) + '" y="' + T + '" width="' + gap.toFixed(1) + '" height="' + (B - T) +
+      '" fill="transparent"/><rect x="' + x.toFixed(1) + '" y="' + (B - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) +
+      '" rx="5" fill="url(#' + gid + ')"/></g>';
+    bars += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (B - h - 6).toFixed(1) +
+      '" text-anchor="middle" font-family="Poppins" font-size="10.5" font-weight="600" fill="#3a3a34">' + shortNum(v) + "</text>";
+    var lab = String(labels[i]); if (lab.length > maxChars) lab = lab.slice(0, maxChars - 1) + "…";
+    xl += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (B + 16) + '" text-anchor="middle" font-family="Poppins" font-size="10.5" fill="#6b6b63">' + esc(lab) + "</text>" +
+      (s ? '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (B + 30) + '" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#9a9a92">' + s + "</text>" : "");
   });
-  var ticks = [1, 2, 3].map(function (k) {
-    var y = B - (k / 3) * (B - T);
-    return '<line x1="' + XL + '" y1="' + y + '" x2="' + (W - 8) + '" y2="' + y + '" stroke="rgba(10,10,10,0.06)"/>' +
-      '<text x="' + (XL - 8) + '" y="' + (y + 4) + '" text-anchor="end" font-family="Poppins" font-size="10.5" fill="#9a9a92">' + n(Math.round((mx * k) / 3)) + "</text>";
+  var ticks = Array.apply(null, { length: sc.div + 1 }).map(function (_, k) {
+    var y = B - (k / sc.div) * (B - T);
+    return '<line x1="' + XL + '" y1="' + y + '" x2="' + (W - 8) + '" y2="' + y + '" stroke="' + (k ? "rgba(10,10,10,0.06)" : "rgba(10,10,10,0.25)") + '"/>' +
+      '<text x="' + (XL - 8) + '" y="' + (y + 4) + '" text-anchor="end" font-family="JetBrains Mono" font-size="9.5" fill="#9a9a92">' + shortNum(mx * k / sc.div) + "</text>";
   }).join("");
+  var yl = unit ? '<text x="12" y="' + ((T + B) / 2) + '" transform="rotate(-90 12 ' + ((T + B) / 2) + ')" text-anchor="middle" font-family="Poppins" font-size="9.5" fill="#9a9a92">' + esc(unit) + "</text>" : "";
   el.innerHTML = '<svg class="chart-sm" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" style="max-width:100%">' +
     '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a8824d"/><stop offset="100%" stop-color="#53381c"/></linearGradient></defs>' +
-    ticks + bars + xl + "</svg>";
+    ticks + yl + bars + xl + "</svg>" +
+    '<div class="chartfoot">Total ' + n(tot) + " " + esc(unit || "") + " · " + values.length + " categories · hover a bar for the exact figure</div>";
 }
+
+/* one tooltip for every chart: hover on desktop, tap on a phone */
+(function () {
+  var tip = document.createElement("div"); tip.className = "ctip"; document.body.appendChild(tip);
+  function show(t, x, y) {
+    tip.textContent = t; tip.style.display = "block";
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.min(window.innerWidth - w - 8, Math.max(8, x + 14)) + "px";
+    tip.style.top = Math.max(8, y - h - 12) + "px";
+  }
+  document.addEventListener("mousemove", function (e) {
+    var t = e.target.closest && e.target.closest("[data-tip]");
+    if (t) show(t.getAttribute("data-tip"), e.clientX, e.clientY); else tip.style.display = "none";
+  });
+  document.addEventListener("touchstart", function (e) {
+    var t = e.target.closest && e.target.closest("[data-tip]");
+    if (t) { var p = e.touches[0]; show(t.getAttribute("data-tip"), p.clientX, p.clientY); } else tip.style.display = "none";
+  }, { passive: true });
+  document.addEventListener("scroll", function () { tip.style.display = "none"; }, true);
+})();
 
 /* ranking list — Top Blocks style */
 function rankList(el, rows) {
@@ -1370,7 +1500,7 @@ function rankList(el, rows) {
 function typeChips(r) {
   var types = (r.parchment_types && r.parchment_types.length) ? r.parchment_types
     : String(r.parchment_type || "—").split(", ");
-  return types.map(function (t) { return chip("", types.length > 1 ? t.replace(/^Coffee Parchment-/, "") : t); }).join(" ");
+  return types.map(function (t) { return chip("", String(t).replace(/^Coffee Parchment-/, "")); }).join(" ");
 }
 function chip(cls, text) { return '<span class="pill pill--' + (cls || "measured") + '">' + esc(text) + "</span>"; }
 function stChip(state) {
@@ -1442,7 +1572,7 @@ function loadHarvested() {
       kpiCard("Labour", n(k.total_payments), "KES paid", "avg " + n(k.avg_rate) + "/bucket", "flat") +
       kpiCard("Harvest Days", n(k.harvest_days), k.active_blocks + " active blocks", null);
     barChart($("h-blocks"), (d.by_block || []).map(function (r) { return (r.block || "—").split(" - ")[0]; }),
-      (d.by_block || []).map(function (r) { return r.buckets || 0; }));
+      (d.by_block || []).map(function (r) { return r.buckets || 0; }), null, "buckets");
     rankList($("h-top"), (d.by_harvester || []).slice(0, 8).map(function (r) {
       return { name: r.harvester_id || "Unknown", meta: "harvester", qty: n(r.buckets), sub: "buckets" };
     }));
@@ -1460,6 +1590,29 @@ function loadHarvested() {
   }).catch(function (e) { $("h-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
+var DT = { rows: [] };
+function renderDryingTables() {
+  var f = $("d-tfilter").value, q = ($("d-tsearch").value || "").toLowerCase();
+  var rows = DT.rows.filter(function (r) {
+    var p = r.moisture;
+    if (f === "occupied" && !(r.debes > 0)) return false;
+    if (f === "ready" && !(p != null && p <= 14 && r.debes > 0)) return false;
+    if (f === "wet" && !(p != null && p >= 30 && r.debes > 0)) return false;
+    if (f === "noread" && !(r.debes > 0 && p == null)) return false;
+    return !q || [r.name, r.batch, r.type].join(" ").toLowerCase().indexOf(q) !== -1;
+  });
+  var occ = DT.rows.filter(function (r) { return r.debes > 0; }).length;
+  $("d-tabmeta").textContent = DT.rows.length + " tables · " + occ + " occupied · showing " + rows.length;
+  $("d-tables").innerHTML = rows.map(function (r) {
+    var p = r.moisture;
+    var st = !(r.debes > 0) ? chip("typed", "Free") : p == null ? chip("warn", "No reading") : p <= 14 ? chip("", "Ready") : p >= 30 ? chip("neg", "Wet") : chip("warn", "Drying");
+    return "<tr><td>" + esc(r.name) + "</td><td>" + esc(r.batch || "—") + "</td><td>" + esc(r.type || "—") + '</td><td class="num">' + (r.debes ? n(r.debes) : "—") +
+      '</td><td class="num">' + (p == null ? "—" : n(p, 1)) + "</td><td>" + fd(r.read) + "</td><td>" + st + "</td></tr>";
+  }).join("") + (rows.length ? '<tr class="total"><td>Total · ' + rows.length + '</td><td></td><td></td><td class="num">' + n(sum(rows.map(function (r) { return r.debes; }))) + "</td><td></td><td></td><td></td></tr>"
+    : '<tr><td colspan="7"><div class="emptybox">No tables match.</div></td></tr>');
+}
+$("d-tfilter") && $("d-tfilter").addEventListener("change", renderDryingTables);
+$("d-tsearch") && $("d-tsearch").addEventListener("input", renderDryingTables);
 function loadDrying() {
   $("d-err").innerHTML = "";
   api("get_drying", ranges()).then(function (d) {
@@ -1471,20 +1624,13 @@ function loadDrying() {
         k.high + " tables ≥30%", k.high ? "down" : "flat") +
       kpiCard("Active Batches", n(k.active_assignments), "drying in progress", null);
     barChart($("d-types"), (d.by_type || []).map(function (r) { return r.type; }),
-      (d.by_type || []).map(function (r) { return r.debes || 0; }), 220);
-    $("d-tabmeta").textContent = (d.tables || []).length + " tables";
-    $("d-tables").innerHTML = (d.tables || []).map(function (t) {
+      (d.by_type || []).map(function (r) { return r.debes || 0; }), 240, "debes");
+    DT.rows = (d.tables || []).map(function (t) {
       var m = (d.latest_moisture || {})[t.name] || {};
-      var p = m.moisture_percentage;
-      var cls = p == null ? "warn" : p <= 14 ? "" : p >= 30 ? "neg" : "warn";
-      var lbl = p == null ? "No reading" : n(p, 1) + "%";
-      return '<div class="tile"><div class="tile__head"><div class="tile__name">' + esc(t.name) +
-        "</div>" + chip(cls, lbl) + '</div><div class="tile__stats">' +
-        "<div><small>Batch</small><b>" + esc(t.current_batch || "—") + "</b></div>" +
-        "<div><small>Type</small><b>" + esc(t.current_coffee_type || "—") + "</b></div>" +
-        "<div><small>Debes</small><b>" + n(t.current_debes) + "</b></div>" +
-        "<div><small>Last read</small><b>" + fd(m.reading_date) + "</b></div></div></div>";
-    }).join("") || '<div class="emptybox">No drying tables.</div>';
+      return { name: t.name, batch: t.current_batch, type: t.current_coffee_type, debes: t.current_debes || 0,
+        moisture: m.moisture_percentage, read: m.reading_date };
+    }).sort(function (a, b) { return (b.debes > 0) - (a.debes > 0) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }); });
+    renderDryingTables();
     $("d-rdgcnt").textContent = (d.moisture || []).length + " readings";
     $("d-rdg").innerHTML = (d.moisture || []).map(function (r) {
       return "<tr><td>" + fd(r.reading_date) + "</td><td>" + esc(r.drying_table) + "</td><td>" + esc(r.batch) +
@@ -1523,7 +1669,7 @@ function loadMilled() {
         n(r.net_weight, 1) + "</td><td>" + fd(r.booking_date) + "</td><td>" + stChip(r.status) + "</td></tr>";
     }).join("") || '<tr><td colspan="7"><div class="emptybox">No bookings.</div></td></tr>';
     barChart($("m-types"), (d.by_type || []).map(function (r) { return r.type; }),
-      (d.by_type || []).map(function (r) { return Math.round(r.output_kg || 0); }), 260);
+      (d.by_type || []).map(function (r) { return Math.round(r.output_kg || 0); }), 260, "kg clean");
     $("m-outcnt").textContent = (d.outturns || []).length + " statements";
     $("m-out").innerHTML = (d.outturns || []).map(function (r) {
       return "<tr><td>" + esc(r.name) + "</td><td>" + esc(r.grower) + '</td><td class="num">' + n(r.parchment_weight, 1) +
@@ -1556,7 +1702,7 @@ function loadDispatch() {
         Math.max(3, Math.round((r.total_kg / mx) * 100)) + '%"></div></div><div class="hb__pct">' + n(r.total_kg) + "</div></div>";
     }).join("") : '<div class="emptybox">No customer data.</div>';
     barChart($("dp-monthly"), (d.monthly || []).map(function (r) { return r.month; }),
-      (d.monthly || []).map(function (r) { return Math.round(r.total_kg || 0); }), 220);
+      (d.monthly || []).map(function (r) { return Math.round(r.total_kg || 0); }), 240, "kg dispatched");
   }).catch(function (e) { $("dp-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
@@ -1715,14 +1861,12 @@ function renderBlockView(d) {
     el.innerHTML = '<div class="emptybox">No block has a budget, forecast or receipt yet this season.</div>';
     return;
   }
-  var chart = rankBars(rows.slice(0, 12).map(function (r) {
-    return {
-      label: (r.block || "").split(" - ")[0],
-      value: r.actual_kg || r.forecast_kg || r.budget_kg,
-      note: n(r.budget_kg) + " · " + n(r.forecast_kg) + " · " + n(r.actual_kg) + " kg"
-    };
-  }));
-  el.innerHTML = chart + (rows.length > 12 ? "<div class='rankfoot'>Top 12 of " + rows.length + " blocks</div>" : "");
+  el.innerHTML = rankBars(rows.map(function (r) {
+    var p = r.budget_kg ? " · " + ((r.actual_kg || 0) / r.budget_kg * 100).toFixed(0) + "% of budget" : "";
+    return { label: (r.block || "").split(" - ")[0], value: r.actual_kg || 0, ghost: r.forecast_kg || 0, mark: r.budget_kg || 0,
+      note: n(r.actual_kg || 0) + "<small>" + (r.budget_kg ? "of " + n(r.budget_kg) : "no budget") + "</small>",
+      tip: (r.block || "") + ": budget " + n(r.budget_kg) + " kg · forecast " + n(r.forecast_kg) + " kg · actual " + n(r.actual_kg) + " kg" + p };
+  }), { unit: "kg cherry", valueLabel: "Actual", ghostLabel: "Forecast", markLabel: "Budget", share: false, height: 460 });
 }
 
 function renderWeekView(d) {
@@ -1835,21 +1979,10 @@ function loadWorkplan() {
 // Ranked bars, biggest first, drawn against the biggest — same technique as
 // avocado-production's rankBars(): inline SVG, no library, 720-wide viewBox
 // the CSS scales to the card.
-function rankBars(items) {
-  var W = 720, H = 21, LAB = 150, VAL = 210, track = W - LAB - VAL;
-  var max = Math.max.apply(null, items.map(function (i) { return i.value; }).concat([1]));
-  return '<svg class="rank" viewBox="0 0 ' + W + " " + (items.length * H) + '" role="img">' +
-    items.map(function (it, i) {
-      var y = i * H, w = it.value > 0 ? Math.max(it.value / max * track, 2) : 0;
-      var lab = it.label.length > 20 ? it.label.slice(0, 19) + "…" : it.label;
-      return '<text class="rk-l" x="0" y="' + (y + 14) + '"><title>' + esc(it.label) + "</title>" +
-        esc(lab) + "</text>" +
-        '<rect class="rk-t" x="' + LAB + '" y="' + (y + 5) + '" width="' + track +
-          '" height="9" rx="4.5"/>' +
-        (w ? '<rect class="rk-b" x="' + LAB + '" y="' + (y + 5) + '" width="' + w.toFixed(1) +
-             '" height="9" rx="4.5"/>' : "") +
-        '<text class="rk-v" x="' + W + '" y="' + (y + 14) + '">' + esc(it.note) + "</text>";
-    }).join("") + "</svg>";
+function rankBars(items, opts) {
+  return hbarList(items.map(function (it) {
+    return { label: it.label, value: it.value, ghost: it.ghost, mark: it.mark, note: it.note, tip: it.tip };
+  }), opts);
 }
 
 // Budget vs this window's plan — mirrors avocado-production's renderBudget().
@@ -1943,11 +2076,12 @@ function renderBlocksChart(d) {
     el.innerHTML = "<div class='emptybox'>No block has a revised forecast set in this window yet.</div>";
     return;
   }
-  var chart = rankBars(rows.slice(0, 12).map(function (r) {
-    return { label: (r.block || "").split(" - ")[0], value: r.fc,
-      note: n(r.fc) + " kg" + (r.ac != null ? " · " + n(r.ac) + " in" : "") };
-  }));
-  el.innerHTML = chart + (rows.length > 12 ? "<div class='rankfoot'>Top 12 of " + rows.length + " forecasting blocks</div>" : "");
+  el.innerHTML = rankBars(rows.map(function (r) {
+    var p = r.ac != null && r.fc ? " (" + (r.ac / r.fc * 100).toFixed(0) + "% of forecast)" : "";
+    return { label: (r.block || "").split(" - ")[0], value: r.ac || 0, ghost: r.fc,
+      note: n(r.ac || 0) + " / " + n(r.fc),
+      tip: (r.block || "") + ": forecast " + n(r.fc) + " kg, received " + (r.ac != null ? n(r.ac) + " kg" + p : "nothing yet") };
+  }), { unit: "kg cherry", valueLabel: "Received", ghostLabel: "Forecast", share: false, height: 340 });
 }
 
 function renderLabourChart(d) {
@@ -1959,11 +2093,11 @@ function renderLabourChart(d) {
     el.innerHTML = "<div class='emptybox'>No labour has been computed for this window — set a revised forecast on a block to see workers needed.</div>";
     return;
   }
-  var chart = rankBars(rows.slice(0, 12).map(function (r) {
-    return { label: (r.block || "").split(" - ")[0], value: r.workers,
-      note: Math.round(r.workers) + " workers · " + n(Math.round(r.rate)) + " kg/wk" };
-  }));
-  el.innerHTML = chart + (rows.length > 12 ? "<div class='rankfoot'>Top 12 of " + rows.length + " blocks needing labour</div>" : "");
+  el.innerHTML = rankBars(rows.map(function (r) {
+    return { label: (r.block || "").split(" - ")[0], value: Math.round(r.workers),
+      note: Math.round(r.workers) + "<small>" + n(Math.round(r.rate)) + " kg/wk</small>",
+      tip: (r.block || "") + ": " + Math.round(r.workers) + " workers needed · " + n(Math.round(r.rate)) + " kg per worker-week" };
+  }), { unit: "workers", share: false, height: 340 });
 }
 
 // The calendar-header strip: a dark, KPI-weight card — the tab's one bold
@@ -2901,15 +3035,7 @@ $("ml-go").addEventListener("click", function () {
 /* ── Transfers ───────────────────────────────────────────────────────────── */
 /* ── Stock ───────────────────────────────────────────────────────────────── */
 function _stBars(el, rows, key) {
-  rows = rows || [];
-  if (!rows.length) { el.innerHTML = '<div class="emptybox">Nothing on hand.</div>'; return; }
-  var mx = rows.reduce(function (m, r) { return Math.max(m, r.kg); }, 0) || 1;
-  el.innerHTML = rows.map(function (r, i) {
-    var p = Math.max(3, Math.round(r.kg / mx * 100));
-    return '<div class="hb"><div class="hb__name">' + esc(r[key]) + '</div><div class="hb__lane">' +
-      '<div class="hb__est" style="width:100%"></div><div class="hb__act high" style="width:' + p + '%"></div></div>' +
-      '<div class="hb__pct">' + n(r.kg, 1) + '</div></div>';
-  }).join("");
+  el.innerHTML = hbarList((rows || []).map(function (r) { return { label: r[key], value: r.kg }; }), { unit: "kg" });
 }
 function stageCards(stages) {
   return (stages || []).map(function (r) { return kpiCard(esc(r.stage), n(r.kg), "kg", null); }).join("");
@@ -2920,7 +3046,8 @@ function sheetTable(el, sheet) {
   el.innerHTML = "<thead><tr>" + cols.map(function (c, i) {
     return "<th" + (i ? ' class="num"' : "") + ">" + esc(c.label) + "</th>"; }).join("") + "</tr></thead><tbody>" +
     sheet.rows.map(function (r) {
-      return "<tr" + (r.bold ? ' style="font-weight:600"' : "") + ">" + cols.map(function (c, i) {
+      var isTot = String(r[cols[0].fieldname] || "").toUpperCase() === "TOTAL";
+      return "<tr" + (isTot ? ' class="total"' : (r.bold ? ' style="font-weight:600"' : "")) + ">" + cols.map(function (c, i) {
         var v = r[c.fieldname];
         return i ? '<td class="num">' + (v ? n(v) : "—") + "</td>" : "<td>" + esc(v || "") + "</td>";
       }).join("") + "</tr>";
@@ -3079,7 +3206,7 @@ function loadOverviewSections() {
       return '<tr class="click" data-og="' + esc(r.name) + '"><td>' + esc(r.customer_name) + '</td><td class="num">' + n(r.booked_kg) +
         '</td><td class="num">' + n(r.received_kg) + '</td><td class="num">' + n(r.at_mill_kg) + '</td><td class="num">' +
         n(r.in_store_kg) + '</td><td class="num">' + n(r.dispatched_kg) + "</td></tr>";
-    }).join("") + (rows.length ? '<tr style="font-weight:600"><td>All outgrowers</td><td class="num">' + n(t.booked_kg) + '</td><td class="num">' +
+    }).join("") + (rows.length ? '<tr class="total"><td>All outgrowers</td><td class="num">' + n(t.booked_kg) + '</td><td class="num">' +
       n(t.received_kg) + '</td><td class="num">' + n(t.at_mill_kg) + '</td><td class="num">' + n(t.in_store_kg) + '</td><td class="num">' +
       n(t.dispatched_kg) + "</td></tr>" : '<tr><td colspan="6"><div class="emptybox">No outgrower coffee yet.</div></td></tr>');
     bindOg($("ov-og"));
@@ -3095,12 +3222,12 @@ function gradeTable(el, rows) {
   rows = rows || [];
   if (!rows.length) { el.innerHTML = '<div class="emptybox">No clean coffee yet.</div>'; return; }
   var tot = sum(rows.map(function (r) { return r.kg; })) || 1;
-  el.innerHTML = '<table class="tbl"><thead><tr><th>Grade</th><th class="num">kg</th><th class="num">% of total</th><th style="width:40%"></th></tr></thead><tbody>' +
+  el.innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr><th>Grade</th><th class="num">kg</th><th class="num">% of total</th><th style="width:40%"></th></tr></thead><tbody>' +
     rows.map(function (r) {
       var p = r.kg / tot * 100;
       return "<tr><td>" + esc(r.grade) + '</td><td class="num">' + n(r.kg, 1) + '</td><td class="num">' + n(p, 1) +
         '%</td><td><div class="hb__lane" style="height:10px"><div class="hb__act high" style="top:0;width:' + Math.max(2, p) + '%"></div></div></td></tr>';
-    }).join("") + '<tr style="font-weight:600"><td>Total</td><td class="num">' + n(tot, 1) + '</td><td class="num">100%</td><td></td></tr></tbody></table>';
+    }).join("") + '<tr class="total"><td>Total</td><td class="num">' + n(tot, 1) + '</td><td class="num">100%</td><td></td></tr></tbody></table></div>';
 }
 
 /* ── payments: receivables and payables ─────────────────────────────────── */
