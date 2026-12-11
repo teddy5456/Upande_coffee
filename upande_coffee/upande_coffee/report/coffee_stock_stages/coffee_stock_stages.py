@@ -28,7 +28,7 @@ def execute(filters=None):
 	tables = s.get("drying_tables_warehouse")
 
 	def bal(item, wh):
-		return flt(get_stock_balance(item, wh, to_date)) if item and wh else 0
+		return balance(item, wh, to_date) if item and wh else 0
 
 	rows = []
 	for ptype in frappe.get_all("Parchment Type", order_by="creation asc", pluck="name"):
@@ -123,10 +123,20 @@ def _cherry_picked(from_date, to_date):
 	)[0][0])
 
 
+def balance(item, wh, on_date):
+	"""Stock on a date. Today (the dashboard): everything recorded so far,
+	straight from the Bin, so a count or a move shows the moment it is saved,
+	whatever time it was dated. A past date: the balance at the end of that
+	day, the same figure as ERPNext's Stock Balance report."""
+	if getdate(on_date) >= getdate(today()):
+		return flt(frappe.db.get_value("Bin", {"item_code": item, "warehouse": wh}, "actual_qty"))
+	return flt(get_stock_balance(item, wh, on_date, "23:59:59"))
+
+
 def _clean_by_grade(store, to_date):
 	out = {}
 	for item in frappe.get_all("Item", filters={"item_group": "Coffee-Grades"}, pluck="name", order_by="name"):
-		kg = flt(get_stock_balance(item, store, to_date))
+		kg = balance(item, store, to_date)
 		if kg:
 			out[item.replace("Coffee Grade ", "")] = kg
 	return out
