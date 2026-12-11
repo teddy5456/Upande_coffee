@@ -467,6 +467,25 @@ def create_coffee_custom_fields():
 					"module": "Upande Coffee",
 				},
 			],
+			# Outgrower details kept from the coffee dashboard's Outgrowers page
+			"Customer": [
+				{
+					"fieldname": "custom_outgrower_location",
+					"fieldtype": "Data",
+					"label": "Coffee Outgrower Location",
+					"insert_after": "customer_group",
+					"depends_on": "eval:doc.customer_group=='Outgrower'",
+					"module": "Upande Coffee",
+				},
+				{
+					"fieldname": "custom_outgrower_farm",
+					"fieldtype": "Data",
+					"label": "Coffee Outgrower Farm",
+					"insert_after": "custom_outgrower_location",
+					"depends_on": "eval:doc.customer_group=='Outgrower'",
+					"module": "Upande Coffee",
+				},
+			],
 		},
 		ignore_validate=True,
 	)

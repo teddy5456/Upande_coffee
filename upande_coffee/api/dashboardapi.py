@@ -208,7 +208,82 @@ def get_overview(from_date=None, to_date=None, season=None):
 		},
 		"dispatch": {"total_weight_kg": dispatch_kg, "shipments": shipments},
 		"invoices": {"total_billed": billed, "outstanding": outstanding},
+		"clean_split": _clean_split(ot),
+		"invoiced_kg": _invoiced_kg(from_date, to_date, dispatch_kg),
+		"bins": _bin_stock(),
 	}
+
+
+def _clean_split(ot_filters):
+	"""Clean kg milled in the range: the estate's own vs outgrowers', by the
+	order each Outturn Statement milled (an internal customer = the estate)."""
+	internal = set(frappe.get_all("Customer", filters={"is_internal_customer": 1}, pluck="name"))
+	rows = frappe.get_all("Outturn Statement", filters=ot_filters,
+		fields=["custom_source_sales_order", "output_weight"], limit_page_length=0)
+	cust = dict(frappe.get_all("Sales Order",
+		filters={"name": ["in", list({r.custom_source_sales_order for r in rows if r.custom_source_sales_order}) or [""]]},
+		fields=["name", "customer"], as_list=True))
+	estate = outgrowers = 0
+	for r in rows:
+		c = cust.get(r.custom_source_sales_order)
+		if c and c not in internal:
+			outgrowers += flt(r.output_weight)
+		else:
+			estate += flt(r.output_weight)
+	return {"estate_kg": estate, "outgrower_kg": outgrowers}
+
+
+def _invoiced_kg(from_date, to_date, dispatched_kg):
+	"""kg billed in the range. The estate's own coffee = clean grades sold;
+	outgrowers' = kg milled on their milling-charge lines (billed per tonne)."""
+	from upande_coffee.api.outgrowerapi import _kg
+
+	settings = frappe.get_cached_doc("Coffee Settings")
+	milling = settings.get("endebess_milling_item")
+	grades = list(_grade_items().keys())
+	cond, vals = ["si.docstatus = 1"], {"g": tuple(grades) or ("",), "m": milling or ""}
+	if from_date:
+		cond.append("si.posting_date >= %(f)s")
+		vals["f"] = from_date
+	if to_date:
+		cond.append("si.posting_date <= %(t)s")
+		vals["t"] = to_date
+	rows = frappe.db.sql(
+		"""SELECT sii.item_code, sii.qty, sii.uom, sii.stock_qty, si.name
+		FROM `tabSales Invoice Item` sii JOIN `tabSales Invoice` si ON si.name = sii.parent
+		WHERE {0} AND (sii.item_code IN %(g)s OR sii.item_code = %(m)s)""".format(" AND ".join(cond)), vals, as_dict=True)
+	estate = sum(flt(r.stock_qty or r.qty) for r in rows if r.item_code in grades)
+	outg = sum(_kg(r.qty, r.uom) for r in rows if r.item_code == milling)
+	return {
+		"estate_kg": estate, "outgrower_kg": outg, "total_kg": estate + outg,
+		"estate_invoices": len({r.name for r in rows if r.item_code in grades}),
+		"outgrower_invoices": len({r.name for r in rows if r.item_code == milling}),
+		"dispatched_kg": flt(dispatched_kg),
+		# dispatched but not yet billed (estate coffee only: outgrowers are billed for milling, not for the coffee)
+		"not_invoiced_kg": max(0, flt(dispatched_kg) - estate),
+	}
+
+
+def _bin_stock():
+	"""Parchment in each bin now, with the types in it."""
+	from upande_coffee import parchment
+
+	pt_item = parchment.type_items()
+	bins = parchment.bin_warehouses()
+	rows = frappe.get_all("Bin",
+		filters={"warehouse": ["in", bins or [""]], "item_code": ["in", list(pt_item) or [""]], "actual_qty": ["!=", 0]},
+		fields=["warehouse", "item_code", "actual_qty"], limit_page_length=0)
+	out = {b: {"bin": b.rsplit(" - ", 1)[0], "warehouse": b, "kg": 0, "types": {}} for b in bins}
+	for r in rows:
+		o = out[r.warehouse]
+		o["kg"] += flt(r.actual_qty)
+		t = pt_item.get(r.item_code, r.item_code)
+		t = "Untyped" if r.item_code == frappe.get_cached_doc("Coffee Settings").parchment_item else t
+		o["types"][t] = o["types"].get(t, 0) + flt(r.actual_qty)
+	res = sorted(out.values(), key=lambda x: (len(x["bin"]), x["bin"]))
+	for o in res:
+		o["types"] = [{"type": k, "kg": v} for k, v in sorted(o["types"].items(), key=lambda x: -x[1])]
+	return {"rows": res, "total_kg": sum(o["kg"] for o in res)}
 
 
 def _paid_out(from_date, to_date):
@@ -850,7 +925,10 @@ def get_stock():
 
 	return {
 		"stages": [{"stage": k, "kg": v} for k, v in stages.items()],
-		"sheet": {"columns": [{"label": c["label"], "fieldname": c["fieldname"]} for c in columns], "rows": rows},
+		# the dashboard's Stock by Stage leaves out Tables Kgs, Issue to Mill,
+		# Dry Mill Now and Appx Clean (they stay on the desk report)
+		"sheet": {"columns": [{"label": c["label"], "fieldname": c["fieldname"]} for c in columns
+			if c["fieldname"] not in ("tables_kg", "issued_kg", "dry_mill_kg", "appx_clean_kg")], "rows": rows},
 		"ownership": _stock_by_owner(settings, list(pt_item.keys()) + list(grade_of.keys()), pt_item, grade_of),
 		"parchment": {
 			"total_kg": parchment_total,

@@ -524,12 +524,99 @@ body.sb-collapsed{--sbw:64px}
   .card{box-shadow:none;border:1px solid var(--hairline);break-inside:avoid}
   .kpi{box-shadow:none;border:1px solid var(--hairline)}
 }
+
+/* ── booking calendar ── */
+.calbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.calbar h2{font:600 20px var(--sans);margin:0 8px 0 4px;min-width:170px;letter-spacing:-.3px}
+.calbar select{width:auto;flex:none;max-width:260px;border:1px solid var(--hairline);background:var(--surface-2);border-radius:999px;padding:8px 14px;font:500 12px var(--sans);color:var(--ink);box-shadow:var(--shadow-card)}
+.calbar .combo{width:260px;flex:none}
+@media (max-width:700px){.calbar .combo{width:100%}}
+.calegend{display:flex;gap:12px;flex-wrap:wrap;margin-left:auto;font:500 10.5px var(--sans);color:var(--ink-mute)}
+.calegend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:0}
+.calegend i.st-Draft{background:#9a978c}.calegend i.st-Booked{background:#d9962e}.calegend i.st-AtMill{background:#3c5a78}.calegend i.st-Milled{background:#3f8f4f}.calegend i.st-Invoiced{background:var(--acc-600)}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.caldow{font:600 9px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute);padding:0 6px 4px}
+.calday{background:var(--surface-2);border-radius:10px;min-height:112px;padding:7px 7px 8px;box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:4px;cursor:pointer;transition:outline-color .1s;outline:2px solid transparent}
+.calday:hover{outline-color:var(--acc-200)}
+.calday.out{opacity:.45}
+.calday.today{outline-color:var(--acc-500)}
+.calday.drop{outline-color:var(--pos);background:#f3f9f4}
+.calday__n{display:flex;justify-content:space-between;font:600 11px var(--sans);color:var(--ink-3)}
+.calday__n small{font:500 9.5px var(--mono);color:var(--ink-mute)}
+.bchip{display:block;border-radius:6px;padding:4px 6px;font:500 10.5px/1.25 var(--sans);color:var(--ink);background:var(--acc-100);border-left:3px solid var(--acc-500);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bchip b{font-weight:600}
+.bchip span{color:var(--ink-mute);font-family:var(--mono);font-size:9.5px}
+.bchip:hover{filter:brightness(.96)}
+.bchip[draggable=true]{cursor:grab}
+.st-Draft{background:#f0efe9;border-left-color:#9a978c}
+.st-Booked{background:#fbf0dc;border-left-color:#d9962e}
+.st-AtMill{background:#eef2f7;border-left-color:#3c5a78}
+.st-Milled{background:#e9f3ec;border-left-color:#3f8f4f}
+.st-Invoiced{background:var(--acc-100);border-left-color:var(--acc-600)}
+.calmore{font:600 10px var(--sans);color:var(--acc-600);padding:0 4px}
+@media (max-width:900px){.calday{min-height:70px}.bchip span{display:none}}
+/* two-week strip on the overview */
+.strip{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:5px}
+.strip__d{background:var(--surface);border-radius:9px;padding:8px 6px;text-align:center;cursor:pointer;border:1px solid transparent}
+.strip__d:hover{border-color:var(--acc-300)}
+.strip__d.today{border-color:var(--acc-500)}
+.strip__dow{font:600 8.5px var(--sans);text-transform:uppercase;letter-spacing:1px;color:var(--ink-mute)}
+.strip__dt{font:600 15px var(--sans);color:var(--ink);margin:2px 0 4px}
+.strip__c{font:600 10px var(--sans);color:var(--acc-600)}
+.strip__kg{font:500 9.5px var(--mono);color:var(--ink-mute)}
+@media (max-width:900px){.strip{grid-template-columns:repeat(7,minmax(0,1fr))}}
+/* side panel */
+.drawer-bg{position:fixed;inset:0;background:rgba(10,10,10,.28);z-index:80;display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100vw);background:var(--surface);z-index:81;box-shadow:-10px 0 40px rgba(10,10,10,.18);transform:translateX(105%);transition:transform .2s ease;display:flex;flex-direction:column}
+.drawer.on{transform:none}
+.drawer-bg.on{display:block}
+.drawer__head{display:flex;align-items:flex-start;gap:12px;padding:20px 22px 14px;border-bottom:1px solid var(--hairline);background:var(--surface-2)}
+.drawer__head h2{margin:2px 0 0;font:600 20px var(--sans);letter-spacing:-.3px}
+.drawer__head .eyebrow{font:500 9.5px var(--sans);text-transform:uppercase;letter-spacing:1.8px;color:var(--ink-mute)}
+.drawer__x{margin-left:auto;flex:none}
+.drawer__body{overflow-y:auto;padding:18px 22px 40px;flex:1}
+.drawer__body h4{font:600 10px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute);margin:20px 0 8px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.figs div{background:var(--surface-2);border-radius:10px;padding:10px 12px;box-shadow:var(--shadow-card)}
+.figs b{display:block;font:600 17px var(--sans);color:var(--ink);font-variant-numeric:tabular-nums}
+.figs span{font:500 9px var(--sans);text-transform:uppercase;letter-spacing:1.1px;color:var(--ink-mute)}
+.steps{display:flex;gap:0;margin:4px 0 2px}
+.steps div{flex:1;text-align:center;font:600 9.5px var(--sans);color:var(--ink-mute);position:relative;padding-top:18px}
+.steps div:before{content:"";position:absolute;top:4px;left:50%;width:10px;height:10px;border-radius:50%;background:#e4e2da;transform:translateX(-50%);z-index:1}
+.steps div:after{content:"";position:absolute;top:8px;left:-50%;width:100%;height:2px;background:#e4e2da}
+.steps div:first-child:after{display:none}
+.steps div.done{color:var(--acc-700)}
+.steps div.done:before,.steps div.done:after{background:var(--acc-500)}
+.dlinks{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.dlinks a{text-decoration:none}
+.minitbl{width:100%;border-collapse:collapse;font:400 12px var(--meta)}
+.minitbl th{text-align:left;font:500 8.5px var(--sans);text-transform:uppercase;letter-spacing:1px;color:var(--ink-mute);padding:0 6px 6px}
+.minitbl td{padding:6px;border-top:1px solid var(--hairline)}
+.minitbl .num{text-align:right;font-family:var(--mono);font-size:11.5px}
+.minitbl tr.click{cursor:pointer}.minitbl tr.click:hover td{background:rgba(10,10,10,.03)}
+.minitbl a{color:var(--acc-600);text-decoration:none}
+.note{background:#f6f1e7;border-radius:10px;padding:10px 12px;font:400 12px var(--meta);color:var(--ink-3);margin-top:10px}
+/* outgrowers */
+.ogbar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.ogbar input{flex:1;min-width:200px;border:1px solid var(--hairline);background:var(--surface-2);border-radius:999px;padding:9px 16px;font:500 12.5px var(--sans);outline:none}
+.tbl tr.click{cursor:pointer}
+.tbl .sub{display:block;font:400 10.5px var(--meta);color:var(--ink-mute)}
+/* bin card */
+.binlist{margin-top:10px;display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center;font:500 10.5px var(--sans)}
+.binlist .bn{color:var(--ink-3);font-weight:600}
+.binlist .bt{color:var(--ink-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9.5px}
+.binlist .bk{font-family:var(--mono);color:var(--ink);text-align:right}
+.split{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.split span{font:500 10.5px var(--sans);background:rgba(10,10,10,.04);border-radius:999px;padding:4px 10px;color:var(--ink-3)}
+.split b{color:var(--ink);font-weight:600}
 </style></head><body>
 <aside class="sidebar" id="sidebar">
   <a class="sidebar__logo" href="/app" title="Back to Desk"><img alt="Upande" src="data:image/png;base64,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"/></a>
   <nav class="sidebar__nav">
     <button class="snav on" data-view="dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg><span>Dashboard</span></button>
     <button class="snav" data-view="bookings"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>Bookings</span></button>
+    <button class="snav" data-view="calendar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Booking Calendar</span></button>
+    <button class="snav" data-view="outgrowers"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Outgrowers</span></button>
     <a class="snav" href="/coffee-weighbridge"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M5 7l7-4 7 4"/><path d="M2 13l3-6 3 6a3 3 0 0 1-6 0z"/><path d="M16 13l3-6 3 6a3 3 0 0 1-6 0z"/></svg><span>Weighbridge</span></a>
     <button class="snav" data-view="weighbridge" title="Type pickup weights by hand when the weighbridge is down"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Pickup Weights</span></button>
     <button class="snav" data-view="dryingops"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg><span>Drying Ops</span></button>
@@ -595,6 +682,14 @@ body.sb-collapsed{--sbw:64px}
     <div class="kpi-grid" id="ov-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
     <div class="card__head" style="margin-top:4px"><h3>Stock Now</h3><div class="meta">where the coffee is today · <a href="#" id="ov-stocklink">see the stock table</a></div></div>
     <div class="kpi-grid" id="ov-stock"></div>
+    <div class="card card--padded">
+      <div class="card__head"><h3>Bookings · Next Two Weeks</h3><div class="meta">booked parchment due at the mill · <a href="#" data-goto="calendar">open the calendar</a></div></div>
+      <div class="strip" id="ov-strip"><div class="loading"><div class="spin"></div>Loading…</div></div>
+    </div>
+    <div class="card card--padded">
+      <div class="card__head"><h3>Outgrower Stock</h3><div class="meta">received, at the mill and clean in store, per grower · <a href="#" data-goto="outgrowers">manage outgrowers</a></div></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Outgrower</th><th class="num">Booked kg</th><th class="num">Received kg</th><th class="num">At mill kg</th><th class="num">Clean in store</th><th class="num">Dispatched</th></tr></thead><tbody id="ov-og"></tbody></table></div>
+    </div>
   </div>
 
   <!-- PRODUCTION -->
@@ -667,6 +762,18 @@ body.sb-collapsed{--sbw:64px}
   <!-- PAYMENTS -->
   <div class="panel" id="p-payments">
     <div id="pay-err"></div>
+    <div class="kpi-grid" id="fin-kpis"></div>
+    <div class="row-2-eq">
+      <div class="card card--padded">
+        <div class="card__head"><h3>Receivables</h3><div class="meta">unpaid coffee invoices · milling, handling, transport and coffee sales</div></div>
+        <div class="tblwrap tblwrap--scroll" style="max-height:380px"><table class="tbl"><thead><tr><th>Customer</th><th>Invoice</th><th>For</th><th>Due</th><th class="num">Outstanding</th></tr></thead><tbody id="fin-rec"></tbody></table></div>
+      </div>
+      <div class="card card--padded">
+        <div class="card__head"><h3>Payables</h3><div class="meta">harvesters not yet paid · unpaid Endebess supplier invoices (transport and others)</div></div>
+        <div class="tblwrap tblwrap--scroll" style="max-height:380px"><table class="tbl"><thead><tr><th>Owed to</th><th>For</th><th class="num">Items</th><th>Oldest</th><th class="num">KES</th></tr></thead><tbody id="fin-pay"></tbody></table></div>
+      </div>
+    </div>
+    <div class="card__head" style="margin-top:4px"><h3>Harvester Pay</h3><div class="meta">this range</div></div>
     <div class="kpi-grid" id="pay-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
     <div class="card card--padded">
       <div class="card__head"><h3>By Pay Day</h3><div class="meta">backdated = buckets picked on an earlier day, paid out on this one</div></div>
@@ -870,6 +977,42 @@ body.sb-collapsed{--sbw:64px}
     </div>
   </div>
 </div>
+
+<div class="view" id="v-calendar">
+  <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Milling</div>
+  <h1 class="pagehead__title">Booking Calendar</h1><p class="pagehead__sub">Every booking on the day it is due at the mill · click one for the full story, click a day to book, drag a draft to move it</p></div></div>
+  <div id="cal-err"></div>
+  <div class="calbar">
+    <button class="iconbtn" id="cal-prev" title="Previous month" aria-label="Previous month"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg></button>
+    <h2 id="cal-title">—</h2>
+    <button class="iconbtn" id="cal-next" title="Next month" aria-label="Next month"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></button>
+    <button class="btn btn--ghost btn--sm" id="cal-today">Today</button>
+    <select id="cal-grower" data-blank=""><option value="">All growers</option></select>
+    <div class="calegend"><span><i class="st-Draft"></i>Draft</span><span><i class="st-Booked"></i>Booked</span><span><i class="st-AtMill"></i>At mill</span><span><i class="st-Milled"></i>Milled</span><span><i class="st-Invoiced"></i>Invoiced</span></div>
+  </div>
+  <div class="kpi-grid" id="cal-kpis"></div>
+  <div class="calgrid" id="cal-dow"></div>
+  <div class="calgrid" id="cal-grid"><div class="loading"><div class="spin"></div>Loading…</div></div>
+</div>
+
+<div class="view" id="v-outgrowers">
+  <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Milling</div>
+  <h1 class="pagehead__title">Outgrowers</h1><p class="pagehead__sub">Growers who bring parchment to the mill · their details, bookings, coffee at the mill and what they owe</p></div>
+  <div class="pagehead__tools"><button class="btn" id="og-add">+ Add outgrower</button></div></div>
+  <div id="og-err"></div>
+  <div class="kpi-grid" id="og-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
+  <div class="card card--padded">
+    <div class="ogbar"><input type="search" id="og-search" placeholder="Search by name, code, phone or location"></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Outgrower</th><th>Contact</th><th class="num">Bookings</th><th class="num">Booked kg</th><th class="num">Received kg</th><th class="num">At mill kg</th><th class="num">Clean in store</th><th class="num">Dispatched</th><th class="num">Outstanding</th><th>Last booking</th></tr></thead><tbody id="og-body"></tbody></table></div>
+  </div>
+</div>
+
+<div class="drawer-bg" id="drawer-bg"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer__head"><div><div class="eyebrow" id="dr-eyebrow"></div><h2 id="dr-title"></h2><div id="dr-sub"></div></div>
+  <button class="iconbtn drawer__x" id="dr-close" title="Close" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+  <div class="drawer__body" id="dr-body"></div>
+</aside>
 
 <div class="view" id="v-weighbridge">
   <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Field</div>
@@ -1253,6 +1396,7 @@ function dailyCard(rows) {
 function loadOverview() {
   $("ov-err").innerHTML = "";
   loadStockNow();
+  loadOverviewSections();
   api("get_overview", ranges()).then(function (d) {
     var h = d.harvest, dr = d.drying, est = d.estimate, pay = d.payments || {};
     // clean coffee estimates are cherry ÷ Coffee Settings.cherry_to_clean_ratio (7)
@@ -1269,16 +1413,18 @@ function loadOverview() {
         " kg clean (÷ " + n(ratio, 1).replace(/\.0$/, "") + ")" : ""),
         "↑ " + n(h.today_buckets) + " <small>buckets today</small>", "up",
         (h.daily_buckets || []).map(function (r) { return r.count || 0; })) +
-      dailyCard(h.daily_buckets || []) +
+      binsCard(d.bins || {}) +
       kpiCard("Paid Out", n(pay.total_paid), "KES to pickers · " + n(pay.count) + " payment" + (pay.count === 1 ? "" : "s"),
         n(pay.debes) + " <small>debes paid</small>", "flat") +
       kpiCard("On Drying Tables", n(dr.total_debes), "debes across types",
         (dr.readiness.ready || 0) + " tables ready", dr.readiness.ready ? "up" : "flat") +
-      kpiCard("Clean Coffee", n(d.clean.output_kg), "kg milled output" +
-        (d.clean.estimated_kg ? " · est. " + n(d.clean.estimated_kg) + " kg this season" : ""), null) +
+      splitCard("Clean Coffee", n(d.clean.output_kg), "kg milled output" +
+        (d.clean.estimated_kg ? " · est. " + n(d.clean.estimated_kg) + " kg this season" : ""),
+        [["Endebess", (d.clean_split || {}).estate_kg], ["Outgrowers", (d.clean_split || {}).outgrower_kg]]) +
       kpiCard("Dispatched", n(d.dispatch.total_weight_kg), "kg · " + d.dispatch.shipments + " shipments",
         "KES " + n(d.invoices.total_billed) + " <small>invoiced</small>",
-        d.invoices.outstanding > 0 ? "flat" : "up");
+        d.invoices.outstanding > 0 ? "flat" : "up") +
+      invoicedCard(d.invoiced_kg || {});
   }).catch(function (e) { $("ov-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
@@ -1500,6 +1646,7 @@ function loadPlanner() {
 
 function loadPayments() {
   $("pay-err").innerHTML = "";
+  loadFinance();
   api("get_payments", ranges()).then(function (d) {
     var k = d.kpis;
     $("pay-kpis").innerHTML =
@@ -2409,7 +2556,7 @@ function upgradeSelects() {
 /* ── view router ─────────────────────────────────────────────────────────── */
 var VIEW_LOADERS = { bookings: loadBookings, weighbridge: loadWeighbridge,
                      dryingops: loadDryingOps, transfers: loadTransfers, milling: loadMilling,
-                     stock: loadStock };
+                     stock: loadStock, calendar: loadCalendar, outgrowers: loadOutgrowers };
 var viewLoaded = {};
 document.querySelectorAll(".snav[data-view]").forEach(function (b) {
   b.addEventListener("click", function () {
@@ -2423,11 +2570,12 @@ document.querySelectorAll(".snav[data-view]").forEach(function (b) {
 });
 
 // open straight onto a view: /coffee-dashboard?view=stock (links from the other coffee pages)
-(function () {
+// deferred: views added further down (calendar, outgrowers) must be defined first
+setTimeout(function () {
   var v = new URLSearchParams(location.search).get("view");
   var b = v && document.querySelector('.snav[data-view="' + v.replace(/[^a-z]/g, "") + '"]');
   if (b) b.click();
-})();
+}, 0);
 
 /* ── Bookings ────────────────────────────────────────────────────────────── */
 var BK = { types: [], bins: [] };
@@ -2805,7 +2953,7 @@ function loadStock() {
         "</td><td>" + esc(r.order || "—") + "</td><td>" + esc(r.outturn || "—") + '</td><td class="num">' + n(r.kg, 1) + "</td></tr>";
     }).join("") || '<tr><td colspan="5"><div class="emptybox">No coffee in the dry mill or the clean store.</div></td></tr>';
     _stBars($("st-ptype"), p.by_type, "type");
-    _stBars($("st-grade"), c.by_grade, "grade");
+    gradeTable($("st-grade"), c.by_grade);
     $("st-pwh").innerHTML = (p.by_warehouse || []).map(function (r) {
       return "<tr><td>" + esc(r.warehouse) + '</td><td class="num">' + n(r.kg, 1) + "</td></tr>";
     }).join("") || '<tr><td colspan="2"><div class="emptybox">No parchment in stores.</div></td></tr>';
@@ -2876,6 +3024,379 @@ $("tr-go").addEventListener("click", function () {
   }).then(function (r) { toast("Transfer " + r.stock_entry + " created."); refreshTransferStock(); refreshRecentTransfers(); })
     .catch(function (e) { toast(e.message); });
 });
+
+/* ── overview: bins, clean split, invoiced kg ───────────────────────────── */
+function binsCard(b) {
+  var rows = (b.rows || []);
+  var list = rows.map(function (r) {
+    var t = (r.types || []).map(function (x) { return x.type; }).join(", ") || "empty";
+    return '<span class="bn">' + esc(r.bin) + '</span><span class="bt" title="' + esc(t) + '">' + esc(t) +
+      '</span><span class="bk">' + n(r.kg) + "</span>";
+  }).join("");
+  return '<div class="kpi"><div class="kpi__label">Stock in Bins</div><div class="kpi__value">' + n(b.total_kg) +
+    '</div><div class="kpi__unit">kg parchment · ' + rows.length + " bins</div>" +
+    (list ? '<div class="binlist">' + list + "</div>" : "") + "</div>";
+}
+function splitCard(label, value, unit, parts) {
+  return '<div class="kpi"><div class="kpi__label">' + label + '</div><div class="kpi__value">' + value +
+    '</div><div class="kpi__unit">' + unit + '</div><div class="split">' + parts.map(function (p) {
+      return "<span>" + esc(p[0]) + " <b>" + n(p[1] || 0) + "</b> kg</span>";
+    }).join("") + "</div></div>";
+}
+function invoicedCard(v) {
+  var gap = v.not_invoiced_kg || 0;
+  return '<div class="kpi"><div class="kpi__label">Invoiced</div><div class="kpi__value">' + n(v.total_kg || 0) +
+    '</div><div class="kpi__unit">kg billed · Endebess = clean coffee sold, outgrowers = kg milled for them</div>' +
+    '<div class="split"><span>Endebess <b>' + n(v.estate_kg || 0) + "</b> kg</span><span>Outgrowers <b>" +
+    n(v.outgrower_kg || 0) + "</b> kg</span></div>" +
+    '<div class="split"><span>Dispatched <b>' + n(v.dispatched_kg || 0) + "</b> kg</span><span" +
+    (gap > 0 ? ' style="background:#fbf0dc;color:#8a5b12"' : "") + ">Dispatched, not invoiced <b>" + n(gap) +
+    "</b> kg</span></div></div>";
+}
+function loadOverviewSections() {
+  var start = new Date(); start.setHours(0, 0, 0, 0);
+  api("outgrowerapi.get_calendar", { start: toISO(start), end: toISO(addDays(start, 13)) }).then(function (d) {
+    var byDay = {};
+    (d.bookings || []).forEach(function (b) { var k = String(b.date).slice(0, 10); (byDay[k] = byDay[k] || []).push(b); });
+    var html = "";
+    for (var i = 0; i < 14; i++) {
+      var dt = addDays(start, i), k = toISO(dt), bs = byDay[k] || [];
+      html += '<div class="strip__d' + (i === 0 ? " today" : "") + '" data-day="' + k + '"><div class="strip__dow">' +
+        dt.toLocaleDateString("en-GB", { weekday: "short" }) + '</div><div class="strip__dt">' + dt.getDate() + "</div>" +
+        (bs.length ? '<div class="strip__c">' + bs.length + " booking" + (bs.length > 1 ? "s" : "") + '</div><div class="strip__kg">' +
+          n(sum(bs.map(function (b) { return b.kg; }))) + " kg</div>" : '<div class="strip__kg">—</div>') + "</div>";
+    }
+    $("ov-strip").innerHTML = html;
+    $("ov-strip").querySelectorAll("[data-day]").forEach(function (el) {
+      el.addEventListener("click", function () { CAL.month = new Date(el.dataset.day + "T00:00:00"); CAL.month.setDate(1); goView("calendar"); });
+    });
+  }).catch(function () { $("ov-strip").innerHTML = '<div class="emptybox">Could not load bookings.</div>'; });
+  api("outgrowerapi.list_outgrowers").then(function (d) {
+    var rows = (d.outgrowers || []).filter(function (r) { return r.booked_kg || r.received_kg || r.in_store_kg; })
+      .sort(function (a, b) { return (b.at_mill_kg + b.in_store_kg) - (a.at_mill_kg + a.in_store_kg) || b.booked_kg - a.booked_kg; });
+    var t = d.totals || {};
+    $("ov-og").innerHTML = rows.slice(0, 10).map(function (r) {
+      return '<tr class="click" data-og="' + esc(r.name) + '"><td>' + esc(r.customer_name) + '</td><td class="num">' + n(r.booked_kg) +
+        '</td><td class="num">' + n(r.received_kg) + '</td><td class="num">' + n(r.at_mill_kg) + '</td><td class="num">' +
+        n(r.in_store_kg) + '</td><td class="num">' + n(r.dispatched_kg) + "</td></tr>";
+    }).join("") + (rows.length ? '<tr style="font-weight:600"><td>All outgrowers</td><td class="num">' + n(t.booked_kg) + '</td><td class="num">' +
+      n(t.received_kg) + '</td><td class="num">' + n(t.at_mill_kg) + '</td><td class="num">' + n(t.in_store_kg) + '</td><td class="num">' +
+      n(t.dispatched_kg) + "</td></tr>" : '<tr><td colspan="6"><div class="emptybox">No outgrower coffee yet.</div></td></tr>');
+    bindOg($("ov-og"));
+  }).catch(function () {});
+}
+document.querySelectorAll("[data-goto]").forEach(function (a) {
+  a.addEventListener("click", function (e) { e.preventDefault(); goView(a.dataset.goto); });
+});
+function goView(v) { var b = document.querySelector('.snav[data-view="' + v + '"]'); if (b) b.click(); window.scrollTo(0, 0); }
+
+/* ── stock: clean coffee by grade with total and share ──────────────────── */
+function gradeTable(el, rows) {
+  rows = rows || [];
+  if (!rows.length) { el.innerHTML = '<div class="emptybox">No clean coffee yet.</div>'; return; }
+  var tot = sum(rows.map(function (r) { return r.kg; })) || 1;
+  el.innerHTML = '<table class="tbl"><thead><tr><th>Grade</th><th class="num">kg</th><th class="num">% of total</th><th style="width:40%"></th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      var p = r.kg / tot * 100;
+      return "<tr><td>" + esc(r.grade) + '</td><td class="num">' + n(r.kg, 1) + '</td><td class="num">' + n(p, 1) +
+        '%</td><td><div class="hb__lane" style="height:10px"><div class="hb__act high" style="top:0;width:' + Math.max(2, p) + '%"></div></div></td></tr>';
+    }).join("") + '<tr style="font-weight:600"><td>Total</td><td class="num">' + n(tot, 1) + '</td><td class="num">100%</td><td></td></tr></tbody></table>';
+}
+
+/* ── payments: receivables and payables ─────────────────────────────────── */
+function loadFinance() {
+  api("outgrowerapi.get_finance").then(function (f) {
+    var rec = f.receivables || [], pay = f.payables || [];
+    var overdue = rec.filter(function (r) { return r.overdue_days > 0; });
+    var hv = pay.filter(function (p) { return p.party === "Harvesters"; })[0] || {};
+    $("fin-kpis").innerHTML =
+      kpiCard("Owed to Us", n(f.receivable_kes), "KES · " + rec.length + " unpaid invoice" + (rec.length === 1 ? "" : "s"),
+        overdue.length ? overdue.length + " <small>overdue</small>" : null, overdue.length ? "down" : "flat") +
+      kpiCard("We Owe", n(f.payable_kes), "KES · harvesters + suppliers", null) +
+      kpiCard("Harvesters Unpaid", n(hv.amount_kes || 0), "KES · " + (hv.count || 0) + " submitted, not marked paid",
+        (f.harvester_drafts || {}).count ? n(f.harvester_drafts.amount) + " <small>KES in " + f.harvester_drafts.count + " drafts</small>" : null, "flat") +
+      kpiCard("Net Position", n(f.receivable_kes - f.payable_kes), "KES · owed to us less we owe", null,
+        f.receivable_kes >= f.payable_kes ? "up" : "down");
+    $("fin-rec").innerHTML = rec.map(function (r) {
+      return "<tr><td>" + (r.estate ? chip("", "Endebess") : esc(r.customer)) + '</td><td><a href="/app/sales-invoice/' + encodeURIComponent(r.invoice) +
+        '" target="_blank" style="color:var(--acc-600);text-decoration:none">' + esc(r.invoice) + "</a></td><td>" +
+        (r.kinds || []).map(function (k) { return chip("typed", k); }).join(" ") + "</td><td>" + fd(r.due_date) +
+        (r.overdue_days ? ' <span class="pill pill--neg">' + r.overdue_days + "d late</span>" : "") +
+        '</td><td class="num">' + esc(r.currency) + " " + n(r.outstanding) + "</td></tr>";
+    }).join("") || '<tr><td colspan="5"><div class="emptybox">Nothing owed to us.</div></td></tr>';
+    $("fin-pay").innerHTML = pay.map(function (p) {
+      return "<tr><td>" + esc(p.party) + "</td><td>" + chip("typed", p.kind) + '</td><td class="num">' + n(p.count) + "</td><td>" + fd(p.oldest) +
+        '</td><td class="num">' + n(p.amount_kes) + "</td></tr>";
+    }).join("") || '<tr><td colspan="5"><div class="emptybox">Nothing owed.</div></td></tr>';
+  }).catch(function (e) { $("fin-kpis").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+
+/* ── side panel ─────────────────────────────────────────────────────────── */
+function openDrawer(eyebrow, title, sub, body) {
+  $("dr-eyebrow").textContent = eyebrow || "";
+  $("dr-title").textContent = title || "";
+  $("dr-sub").innerHTML = sub || "";
+  $("dr-body").innerHTML = body || '<div class="loading"><div class="spin"></div>Loading…</div>';
+  $("drawer").classList.add("on"); $("drawer-bg").classList.add("on");
+  $("drawer").setAttribute("aria-hidden", "false");
+}
+function closeDrawer() {
+  $("drawer").classList.remove("on"); $("drawer-bg").classList.remove("on");
+  $("drawer").setAttribute("aria-hidden", "true");
+}
+$("dr-close").addEventListener("click", closeDrawer);
+$("drawer-bg").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDrawer(); });
+function deskLink(dt, name, label) {
+  return '<a href="/app/' + dt + "/" + encodeURIComponent(name) + '" target="_blank">' + esc(label || name) + "</a>";
+}
+function figs(items) {
+  return '<div class="figs">' + items.map(function (i) { return "<div><b>" + i[1] + "</b><span>" + i[0] + "</span></div>"; }).join("") + "</div>";
+}
+var STEPS = ["Draft", "Booked", "At Mill", "Milled", "Invoiced"];
+function steps(status) {
+  var at = STEPS.indexOf(status);
+  return '<div class="steps">' + STEPS.map(function (s, i) { return '<div class="' + (i <= at ? "done" : "") + '">' + s + "</div>"; }).join("") + "</div>";
+}
+function stClass(status) { return "st-" + String(status || "Draft").replace(/\s/g, ""); }
+
+function openBooking(name) {
+  openDrawer("Booking", name, "");
+  api("outgrowerapi.get_booking", { name: name }).then(function (b) {
+    $("dr-eyebrow").textContent = (b.estate ? "Endebess estate" : "Outgrower") + " booking · " + b.name;
+    $("dr-title").textContent = b.outturn || b.name;
+    $("dr-sub").innerHTML = '<span class="pill ' + stClass(b.status) + '" style="color:var(--ink)">' + esc(b.status) + "</span> " +
+      (b.estate ? chip("", "Endebess Coffee Estate") : '<a href="#" id="dr-og" style="font:600 13px var(--sans);color:var(--acc-600);text-decoration:none">' + esc(b.customer_name) + "</a>");
+    var cur = esc(b.currency || "");
+    var html = steps(b.status) +
+      "<h4>Coffee</h4>" + figs([["Booked kg", n(b.kg)], ["Bags", n(b.bags)], ["Received at mill", n(b.received_kg)],
+        ["Milled (parchment)", n(b.milled_kg)], ["Clean coffee", n(b.clean_kg)], ["Dispatched", n(b.dispatched_kg)]]) +
+      "<h4>Dates</h4>" + figs([["Due at mill", fd(b.delivery_date)], ["Booked on", fd(b.booking_date)], ["Harvest date", fd(b.harvest_date)]]) +
+      "<h4>Parchment types</h4>" + (b.types.length ? '<table class="minitbl"><thead><tr><th>Type</th><th class="num">Bags</th><th class="num">kg</th><th>From</th></tr></thead><tbody>' +
+        b.types.map(function (t) { return "<tr><td>" + esc(t.type) + '</td><td class="num">' + n(t.bags) + '</td><td class="num">' + n(t.kg) + "</td><td>" + esc(t.source || "—") + "</td></tr>"; }).join("") +
+        "</tbody></table>" : '<div class="emptybox">No types.</div>') +
+      "<h4>Charges</h4>" + (b.charges.length ? '<table class="minitbl"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Amount</th></tr></thead><tbody>' +
+        b.charges.map(function (c) { return "<tr><td>" + esc(c.item) + '</td><td class="num">' + n(c.qty, 2) + " " + esc(c.uom) + '</td><td class="num">' + cur + " " + n(c.amount, 2) + "</td></tr>"; }).join("") +
+        '<tr style="font-weight:600"><td>Total' + (b.transport ? " (with transport)" : "") + '</td><td></td><td class="num">' + cur + " " + n(b.grand_total, 2) + "</td></tr></tbody></table>" : '<div class="emptybox">No charges.</div>') +
+      "<h4>Received at the mill</h4>" + listOr(b.intakes, function (i) { return "<tr><td>" + deskLink("coffee-intake", i.name) + "</td><td>" + fd(i.date) + '</td><td class="num">' + n(i.kg) + " kg</td></tr>"; }, "Not received yet.") +
+      "<h4>Outturns</h4>" + listOr(b.outturns, function (o) { return "<tr><td>" + deskLink("outturn-statement", o.name) + "</td><td>" + fd(o.date) + '</td><td class="num">' + n(o.parchment_kg) + " → " + n(o.clean_kg) + " kg</td></tr>"; }, "Not milled yet.") +
+      "<h4>Invoices</h4>" + listOr(b.invoices, function (i) { return "<tr><td>" + deskLink("sales-invoice", i.name) + "</td><td>" + fd(i.date) + '</td><td class="num">' + esc(i.currency) + " " + n(i.amount, 2) + (i.outstanding ? ' <span class="pill pill--warn">' + n(i.outstanding, 2) + " due</span>" : ' <span class="pill pill--measured">paid</span>') + "</td></tr>"; }, "Not invoiced yet.") +
+      '<div class="dlinks"><a class="btn btn--sm" href="/app/sales-order/' + encodeURIComponent(b.name) + '" target="_blank">Open order</a>' +
+      (b.docstatus === 0 ? '<button class="btn btn--ghost btn--sm" id="dr-submit">Submit booking</button>' : "") + "</div>" +
+      (b.docstatus === 0 ? '<div class="note">Draft: drag it to another day on the calendar to change when it is due.</div>' : "");
+    $("dr-body").innerHTML = html;
+    var og = $("dr-og"); if (og) og.addEventListener("click", function (e) { e.preventDefault(); openOutgrower(b.customer); });
+    var sb = $("dr-submit"); if (sb) sb.addEventListener("click", function () {
+      sb.disabled = true;
+      post("bookingapi.submit_booking", { name: b.name }).then(function () { toast("Booking submitted."); openBooking(b.name); refreshCalendar(); })
+        .catch(function (e) { sb.disabled = false; toast(e.message); });
+    });
+  }).catch(function (e) { $("dr-body").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+function listOr(rows, fn, empty) {
+  return rows && rows.length ? '<table class="minitbl"><tbody>' + rows.map(fn).join("") + "</tbody></table>" : '<div class="emptybox" style="padding:10px">' + empty + "</div>";
+}
+
+/* ── booking calendar ───────────────────────────────────────────────────── */
+var CAL = { month: null, growersLoaded: false };
+function loadCalendar() {
+  if (!CAL.month) { CAL.month = new Date(); CAL.month.setDate(1); CAL.month.setHours(0, 0, 0, 0); }
+  if (!CAL.growersLoaded) {
+    $("cal-dow").innerHTML = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(function (d) { return '<div class="caldow">' + d + "</div>"; }).join("");
+    api("outgrowerapi.list_outgrowers").then(function (d) {
+      CAL.growersLoaded = true;
+      var sel = $("cal-grower"), keep = sel.value;
+      sel.innerHTML = '<option value="">All growers</option>' + (d.outgrowers || []).map(function (r) {
+        return '<option value="' + esc(r.name) + '">' + esc(r.customer_name) + "</option>"; }).join("");
+      sel.value = keep;
+    });
+  }
+  refreshCalendar();
+}
+function refreshCalendar() {
+  if (!CAL.month) return;
+  var first = new Date(CAL.month), lead = (first.getDay() + 6) % 7;
+  var start = addDays(first, -lead);
+  var last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+  var cells = Math.ceil((lead + last.getDate()) / 7) * 7;
+  var end = addDays(start, cells - 1);
+  $("cal-title").textContent = first.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  $("cal-err").innerHTML = "";
+  api("outgrowerapi.get_calendar", { start: toISO(start), end: toISO(end), grower: $("cal-grower").value }).then(function (d) {
+    var byDay = {}, inMonth = [];
+    (d.bookings || []).forEach(function (b) {
+      var k = String(b.date).slice(0, 10); (byDay[k] = byDay[k] || []).push(b);
+      if (k.slice(0, 7) === toISO(first).slice(0, 7)) inMonth.push(b);
+    });
+    var cnt = function (st) { return inMonth.filter(function (b) { return b.status === st; }).length; };
+    $("cal-kpis").innerHTML =
+      kpiCard("Bookings", n(inMonth.length), "due this month · " + cnt("Draft") + " still draft", null) +
+      kpiCard("Booked", n(sum(inMonth.map(function (b) { return b.kg; }))), "kg parchment", null) +
+      kpiCard("Received", n(sum(inMonth.map(function (b) { return b.received_kg; }))), "kg at the mill · " + (cnt("At Mill") + cnt("Milled") + cnt("Invoiced")) + " bookings", null) +
+      kpiCard("Milled", n(cnt("Milled") + cnt("Invoiced")), "bookings · " + n(sum(inMonth.map(function (b) { return b.clean_kg; }))) + " kg clean", null);
+    var today = toISO(new Date()), html = "";
+    for (var i = 0; i < cells; i++) {
+      var dt = addDays(start, i), k = toISO(dt), bs = byDay[k] || [];
+      var out = dt.getMonth() !== first.getMonth();
+      var kg = sum(bs.map(function (b) { return b.kg; }));
+      html += '<div class="calday' + (out ? " out" : "") + (k === today ? " today" : "") + '" data-day="' + k + '" title="Click to book on ' + fd(k) + '">' +
+        '<div class="calday__n"><span>' + dt.getDate() + "</span>" + (kg ? "<small>" + n(kg) + " kg</small>" : "") + "</div>" +
+        bs.slice(0, 4).map(function (b) {
+          return '<div class="bchip ' + stClass(b.status) + '" data-bk="' + esc(b.name) + '"' + (b.status === "Draft" ? ' draggable="true"' : "") +
+            ' title="' + esc(b.customer_name + " · " + b.outturn + " · " + b.status + " · " + n(b.kg) + " kg " + b.types.join("/")) + '"><b>' +
+            esc(b.estate ? "Endebess" : b.customer_name) + "</b> <span>" + n(b.kg) + "kg " + esc(b.types.join("/")) + "</span></div>";
+        }).join("") + (bs.length > 4 ? '<div class="calmore" data-more="' + k + '">+' + (bs.length - 4) + " more</div>" : "") + "</div>";
+    }
+    $("cal-grid").innerHTML = html;
+    CAL.byDay = byDay;
+    bindCalendar();
+  }).catch(function (e) { $("cal-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+function bindCalendar() {
+  var grid = $("cal-grid");
+  grid.querySelectorAll(".bchip").forEach(function (c) {
+    c.addEventListener("click", function (e) { e.stopPropagation(); openBooking(c.dataset.bk); });
+    c.addEventListener("dragstart", function (e) { e.dataTransfer.setData("text/plain", c.dataset.bk); });
+  });
+  grid.querySelectorAll(".calmore").forEach(function (m) {
+    m.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var bs = CAL.byDay[m.dataset.more] || [];
+      openDrawer("Bookings", fd(m.dataset.more), bs.length + " bookings due",
+        '<table class="minitbl"><tbody>' + bs.map(function (b) {
+          return '<tr class="click" data-bk="' + esc(b.name) + '"><td>' + esc(b.outturn) + "</td><td>" + esc(b.customer_name) + '</td><td class="num">' + n(b.kg) + ' kg</td><td><span class="pill ' + stClass(b.status) + '" style="color:var(--ink)">' + esc(b.status) + "</span></td></tr>";
+        }).join("") + "</tbody></table>");
+      $("dr-body").querySelectorAll("[data-bk]").forEach(function (r) { r.addEventListener("click", function () { openBooking(r.dataset.bk); }); });
+    });
+  });
+  grid.querySelectorAll(".calday").forEach(function (d) {
+    d.addEventListener("click", function () {
+      goView("bookings");
+      $("bk-date").value = d.dataset.day;
+      var g = $("cal-grower").value;
+      if (g) setTimeout(function () { $("bk-grower").value = g; }, 400);
+      toast("New booking for " + fd(d.dataset.day) + " — fill in the grower and types.");
+    });
+    d.addEventListener("dragover", function (e) { e.preventDefault(); d.classList.add("drop"); });
+    d.addEventListener("dragleave", function () { d.classList.remove("drop"); });
+    d.addEventListener("drop", function (e) {
+      e.preventDefault(); d.classList.remove("drop");
+      var name = e.dataTransfer.getData("text/plain");
+      if (!name) return;
+      post("outgrowerapi.move_booking", { name: name, date: d.dataset.day })
+        .then(function () { toast(name + " moved to " + fd(d.dataset.day) + "."); refreshCalendar(); })
+        .catch(function (err) { toast(err.message); });
+    });
+  });
+}
+$("cal-prev").addEventListener("click", function () { CAL.month.setMonth(CAL.month.getMonth() - 1); refreshCalendar(); });
+$("cal-next").addEventListener("click", function () { CAL.month.setMonth(CAL.month.getMonth() + 1); refreshCalendar(); });
+$("cal-today").addEventListener("click", function () { CAL.month = new Date(); CAL.month.setDate(1); CAL.month.setHours(0, 0, 0, 0); refreshCalendar(); });
+$("cal-grower").addEventListener("change", refreshCalendar);
+
+/* ── outgrowers ─────────────────────────────────────────────────────────── */
+var OG = { rows: [] };
+function loadOutgrowers() {
+  $("og-err").innerHTML = "";
+  api("outgrowerapi.list_outgrowers").then(function (d) {
+    OG.rows = d.outgrowers || [];
+    var t = d.totals || {};
+    $("og-kpis").innerHTML =
+      kpiCard("Outgrowers", n(OG.rows.length), OG.rows.filter(function (r) { return r.open_bookings; }).length + " with open bookings", null) +
+      kpiCard("Booked", n(t.booked_kg), "kg parchment · " + n(t.bookings) + " bookings", null) +
+      kpiCard("At the Mill", n(t.at_mill_kg), "kg received, not milled yet", null) +
+      kpiCard("Clean in Store", n(t.in_store_kg), "kg milled for them, not dispatched", null);
+    renderOutgrowers();
+  }).catch(function (e) { $("og-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+function renderOutgrowers() {
+  var q = ($("og-search").value || "").toLowerCase();
+  var rows = OG.rows.filter(function (r) {
+    return !q || [r.customer_name, r.custom_grower_code, r.mobile_no, r.email_id, r.custom_outgrower_location, r.custom_outgrower_farm]
+      .join(" ").toLowerCase().indexOf(q) !== -1;
+  });
+  $("og-body").innerHTML = rows.map(function (r) {
+    var sub = [r.custom_grower_code, r.custom_outgrower_location, r.custom_outgrower_farm].filter(Boolean).join(" · ");
+    var tag = r.customer_group === "Outgrower" ? "" : ' <span class="pill pill--typed" title="Not in the Outgrower group yet">' + esc(r.customer_group || "no group") + "</span>";
+    return '<tr class="click" data-og="' + esc(r.name) + '"><td><b style="font-weight:600">' + esc(r.customer_name) + "</b>" + tag + (sub ? '<span class="sub">' + esc(sub) + "</span>" : "") +
+      "</td><td>" + esc(r.mobile_no || "—") + (r.email_id ? '<span class="sub">' + esc(r.email_id) + "</span>" : "") +
+      '</td><td class="num">' + n(r.bookings || 0) + (r.open_bookings ? '<span class="sub">' + r.open_bookings + " open</span>" : "") +
+      '</td><td class="num">' + n(r.booked_kg || 0) + '</td><td class="num">' + n(r.received_kg || 0) + '</td><td class="num">' + n(r.at_mill_kg || 0) +
+      '</td><td class="num">' + n(r.in_store_kg || 0) + '</td><td class="num">' + n(r.dispatched_kg || 0) + '</td><td class="num">' +
+      (r.outstanding ? esc(r.default_currency || "") + " " + n(r.outstanding, 2) : "—") + "</td><td>" + fd(r.last_booking) + "</td></tr>";
+  }).join("") || '<tr><td colspan="10"><div class="emptybox">No outgrowers match.</div></td></tr>';
+  bindOg($("og-body"));
+}
+function bindOg(el) {
+  el.querySelectorAll("[data-og]").forEach(function (r) { r.addEventListener("click", function () { openOutgrower(r.dataset.og); }); });
+}
+$("og-search").addEventListener("input", renderOutgrowers);
+$("og-add").addEventListener("click", function () { openOutgrowerForm(null, {}); });
+
+function ogForm(o) {
+  var f = function (id, label, v, type) {
+    return '<div class="field"><label>' + label + '</label><input type="' + (type || "text") + '" id="' + id + '" value="' + (v ? esc(v) : "") + '"></div>';
+  };
+  return f("og-f-name", "Name", o.customer_name) +
+    '<div class="formgrid">' + f("og-f-code", "Grower code", o.grower_code) + f("og-f-phone", "Phone", o.mobile_no, "tel") + "</div>" +
+    f("og-f-email", "E-mail", o.email_id, "email") +
+    '<div class="formgrid">' + f("og-f-loc", "Location", o.location) + f("og-f-farm", "Farm", o.farm) + "</div>" +
+    '<button class="btn" id="og-f-save">' + (o.name ? "Save changes" : "Add outgrower") + "</button>";
+}
+function bindOgForm(name) {
+  $("og-f-save").addEventListener("click", function () {
+    var btn = $("og-f-save"); btn.disabled = true;
+    post("outgrowerapi.save_outgrower", {
+      name: name || "", customer_name: $("og-f-name").value, grower_code: $("og-f-code").value, mobile_no: $("og-f-phone").value,
+      email_id: $("og-f-email").value, location: $("og-f-loc").value, farm: $("og-f-farm").value,
+    }).then(function (r) {
+      toast(name ? "Outgrower saved." : "Outgrower added.");
+      CAL.growersLoaded = false;
+      loadOutgrowers(); openOutgrower(r.name);
+    }).catch(function (e) { btn.disabled = false; toast(e.message); });
+  });
+}
+function openOutgrowerForm(name, o) {
+  openDrawer("Outgrower", name ? "Edit " + o.customer_name : "New outgrower", "", ogForm(o));
+  bindOgForm(name);
+}
+function openOutgrower(name) {
+  openDrawer("Outgrower", "", "");
+  api("outgrowerapi.get_outgrower", { name: name }).then(function (o) {
+    var s = o.summary || {};
+    $("dr-eyebrow").textContent = "Outgrower" + (o.grower_code ? " · " + o.grower_code : "");
+    $("dr-title").textContent = o.customer_name;
+    $("dr-sub").innerHTML = [o.mobile_no, o.email_id, o.location, o.farm].filter(Boolean).map(esc).join(" · ") +
+      (o.customer_group !== "Outgrower" ? ' <button class="btn btn--ghost btn--sm" id="og-mark" style="margin-left:6px">Put in Outgrower group</button>' : "");
+    var cur = esc(o.currency || "");
+    $("dr-body").innerHTML =
+      figs([["Bookings", n(s.bookings || 0)], ["Booked kg", n(s.booked_kg || 0)], ["Received kg", n(s.received_kg || 0)],
+        ["At the mill", n(s.at_mill_kg || 0)], ["Clean in store", n(s.in_store_kg || 0)], ["Dispatched", n(s.dispatched_kg || 0)],
+        ["Clean milled", n(s.clean_kg || 0)], ["Invoiced", cur + " " + n(s.invoiced || 0)], ["Outstanding", cur + " " + n(s.outstanding || 0, 2)]]) +
+      '<div class="note">The outgrower virtual bin (bags, kg and type P1/P2/P3 held for them) comes in the next round, on this page.</div>' +
+      "<h4>Bookings</h4>" + (o.bookings.length ? '<table class="minitbl"><thead><tr><th>Outturn</th><th>Due</th><th>Types</th><th class="num">Booked</th><th class="num">Received</th><th class="num">Clean</th><th>Status</th></tr></thead><tbody>' +
+        o.bookings.map(function (b) {
+          return '<tr class="click" data-bk="' + esc(b.name) + '"><td>' + esc(b.outturn) + "</td><td>" + fd(b.date) + "</td><td>" + esc(b.types.join("/")) +
+            '</td><td class="num">' + n(b.kg) + '</td><td class="num">' + n(b.received_kg) + '</td><td class="num">' + n(b.clean_kg) +
+            '</td><td><span class="pill ' + stClass(b.status) + '" style="color:var(--ink)">' + esc(b.status) + "</span></td></tr>";
+        }).join("") + "</tbody></table>" : '<div class="emptybox">No bookings yet.</div>') +
+      "<h4>Received at the mill</h4>" + listOr(o.intakes, function (i) { return "<tr><td>" + deskLink("coffee-intake", i.name) + "</td><td>" + esc(i.outturn) + "</td><td>" + fd(i.date) + '</td><td class="num">' + n(i.kg) + " kg</td></tr>"; }, "Nothing received yet.") +
+      "<h4>Outturns</h4>" + listOr(o.outturns, function (t) { return "<tr><td>" + deskLink("outturn-statement", t.name) + "</td><td>" + esc(t.outturn) + '</td><td class="num">' + n(t.parchment_kg) + " → " + n(t.clean_kg) + " kg</td></tr>"; }, "Nothing milled yet.") +
+      "<h4>Invoices</h4>" + listOr(o.invoices, function (i) { return "<tr><td>" + deskLink("sales-invoice", i.name) + "</td><td>" + fd(i.posting_date) + '</td><td class="num">' + esc(i.currency) + " " + n(i.grand_total, 2) + "</td><td>" + stChip(i.status) + "</td></tr>"; }, "No invoices yet.") +
+      "<h4>Details</h4>" + ogForm(o) +
+      '<div class="dlinks"><a class="btn btn--ghost btn--sm" href="/app/customer/' + encodeURIComponent(o.name) + '" target="_blank">Open customer</a>' +
+      '<button class="btn btn--ghost btn--sm" id="og-book">New booking</button></div>';
+    bindOgForm(o.name);
+    $("dr-body").querySelectorAll("[data-bk]").forEach(function (r) { r.addEventListener("click", function () { openBooking(r.dataset.bk); }); });
+    $("og-book").addEventListener("click", function () {
+      closeDrawer(); goView("bookings"); setTimeout(function () { $("bk-grower").value = o.name; }, 400);
+    });
+    var mk = $("og-mark"); if (mk) mk.addEventListener("click", function () {
+      post("outgrowerapi.mark_outgrower", { name: o.name }).then(function () { toast("Moved to the Outgrower group."); loadOutgrowers(); openOutgrower(o.name); })
+        .catch(function (e) { toast(e.message); });
+    });
+  }).catch(function (e) { $("dr-body").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
 
 /* ── who am i (sidebar) ──────────────────────────────────────────────────── */
 fetch("/api/method/frappe.auth.get_logged_user", { credentials: "same-origin", headers: { Accept: "application/json" } })
