@@ -731,14 +731,6 @@ body.sb-collapsed{--sbw:64px}
     <div class="kpi-grid" id="ov-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
     <div class="card__head" style="margin-top:4px"><h3>Stock Now</h3><div class="meta">where the coffee is today · <a href="#" id="ov-stocklink">see the stock table</a></div></div>
     <div class="kpi-grid" id="ov-stock"></div>
-    <div class="card card--padded">
-      <div class="card__head"><h3>Bookings · Next Two Weeks</h3><div class="meta">booked parchment due at the mill · <a href="#" data-goto="calendar">open the calendar</a></div></div>
-      <div class="strip" id="ov-strip"><div class="loading"><div class="spin"></div>Loading…</div></div>
-    </div>
-    <div class="card card--padded">
-      <div class="card__head"><h3>Outgrower Stock</h3><div class="meta">received, at the mill and clean in store, per grower · <a href="#" data-goto="outgrowers">manage outgrowers</a></div></div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Outgrower</th><th class="num">Booked kg</th><th class="num">Received kg</th><th class="num">At mill kg</th><th class="num">Clean in store</th><th class="num">Dispatched</th></tr></thead><tbody id="ov-og"></tbody></table></div>
-    </div>
   </div>
 
   <!-- PRODUCTION -->
@@ -1536,7 +1528,6 @@ function dailyCard(rows) {
 function loadOverview() {
   $("ov-err").innerHTML = "";
   loadStockNow();
-  loadOverviewSections();
   api("get_overview", ranges()).then(function (d) {
     var h = d.harvest, dr = d.drying, est = d.estimate, pay = d.payments || {};
     // clean coffee estimates are cherry ÷ Coffee Settings.cherry_to_clean_ratio (7)
@@ -3331,38 +3322,6 @@ function invoicedCard(v) {
     '<div class="split"><span>Dispatched <b>' + n(v.dispatched_kg || 0) + "</b> kg</span><span" +
     (gap > 0 ? ' style="background:#fbf0dc;color:#8a5b12"' : "") + ">Dispatched, not invoiced <b>" + n(gap) +
     "</b> kg</span></div></div>";
-}
-function loadOverviewSections() {
-  var start = new Date(); start.setHours(0, 0, 0, 0);
-  api("outgrowerapi.get_calendar", { start: toISO(start), end: toISO(addDays(start, 13)) }).then(function (d) {
-    var byDay = {};
-    (d.bookings || []).forEach(function (b) { var k = String(b.date).slice(0, 10); (byDay[k] = byDay[k] || []).push(b); });
-    var html = "";
-    for (var i = 0; i < 14; i++) {
-      var dt = addDays(start, i), k = toISO(dt), bs = byDay[k] || [];
-      html += '<div class="strip__d' + (i === 0 ? " today" : "") + '" data-day="' + k + '"><div class="strip__dow">' +
-        dt.toLocaleDateString("en-GB", { weekday: "short" }) + '</div><div class="strip__dt">' + dt.getDate() + "</div>" +
-        (bs.length ? '<div class="strip__c">' + bs.length + " booking" + (bs.length > 1 ? "s" : "") + '</div><div class="strip__kg">' +
-          n(sum(bs.map(function (b) { return b.kg; }))) + " kg</div>" : '<div class="strip__kg">—</div>') + "</div>";
-    }
-    $("ov-strip").innerHTML = html;
-    $("ov-strip").querySelectorAll("[data-day]").forEach(function (el) {
-      el.addEventListener("click", function () { CAL.month = new Date(el.dataset.day + "T00:00:00"); CAL.month.setDate(1); goView("calendar"); });
-    });
-  }).catch(function () { $("ov-strip").innerHTML = '<div class="emptybox">Could not load bookings.</div>'; });
-  api("outgrowerapi.list_outgrowers").then(function (d) {
-    var rows = (d.outgrowers || []).filter(function (r) { return r.booked_kg || r.received_kg || r.in_store_kg; })
-      .sort(function (a, b) { return (b.at_mill_kg + b.in_store_kg) - (a.at_mill_kg + a.in_store_kg) || b.booked_kg - a.booked_kg; });
-    var t = d.totals || {};
-    $("ov-og").innerHTML = rows.slice(0, 10).map(function (r) {
-      return '<tr class="click" data-og="' + esc(r.name) + '"><td>' + esc(r.customer_name) + '</td><td class="num">' + n(r.booked_kg) +
-        '</td><td class="num">' + n(r.received_kg) + '</td><td class="num">' + n(r.at_mill_kg) + '</td><td class="num">' +
-        n(r.in_store_kg) + '</td><td class="num">' + n(r.dispatched_kg) + "</td></tr>";
-    }).join("") + (rows.length ? '<tr class="total"><td>All outgrowers</td><td class="num">' + n(t.booked_kg) + '</td><td class="num">' +
-      n(t.received_kg) + '</td><td class="num">' + n(t.at_mill_kg) + '</td><td class="num">' + n(t.in_store_kg) + '</td><td class="num">' +
-      n(t.dispatched_kg) + "</td></tr>" : '<tr><td colspan="6"><div class="emptybox">No outgrower coffee yet.</div></td></tr>');
-    bindOg($("ov-og"));
-  }).catch(function () {});
 }
 document.querySelectorAll("[data-goto]").forEach(function (a) {
   a.addEventListener("click", function (e) { e.preventDefault(); goView(a.dataset.goto); });
