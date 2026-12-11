@@ -10,7 +10,7 @@ non-internal customer that has booked coffee for milling.
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, flt, getdate, nowdate
+from frappe.utils import add_days, cint, flt, getdate, nowdate, nowtime
 
 OUTGROWER_GROUP = "Outgrower"
 TONNE_UOMS = {"tonne", "tonnes", "ton", "tons", "mt", "metric ton"}
@@ -469,3 +469,157 @@ def get_finance():
 		"harvester_unpaid": [dict(r) for r in unpaid_pay[:200]],
 		"harvester_drafts": {"count": cint(drafts.cnt), "amount": flt(drafts.amt)},
 	}
+
+
+# ── the shared outgrower virtual bin ─────────────────────────────────────────
+
+
+def short_type(item_code):
+	"""P1 / P2 / ... for a parchment item (outgrower -OG variants included)."""
+	t = (item_code or "").replace("Coffee Parchment-", "").replace("Coffee Parchment ", "")
+	suffix = frappe.db.get_single_value("Coffee Settings", "endebess_og_suffix") or "-OG"
+	return t[: -len(suffix)] if suffix and t.endswith(suffix) else t
+
+
+def _og_bin():
+	return frappe.db.get_single_value("Coffee Settings", "outgrower_bin_warehouse")
+
+
+@frappe.whitelist()
+def get_outgrower_bin():
+	"""Every outgrower intake still in the virtual bin: outturn, grower, type, bags, kg."""
+	wh = _og_bin()
+	if not wh:
+		return {"warehouse": None, "rows": [], "types": [], "total_kg": 0, "total_bags": 0}
+	intakes = frappe.get_all("Coffee Intake",
+		filters={"docstatus": 1, "received_into": wh, "mill_stock_entry": ["is", "not set"]},
+		fields=["name", "sales_order", "outturn_number", "customer", "posting_date"],
+		order_by="posting_date asc, creation asc", limit_page_length=0)
+	items = frappe.get_all("Coffee Intake Item", filters={"parent": ["in", [i.name for i in intakes] or [""]]},
+		fields=["parent", "parchment_type", "bags", "qty_kg", "net_kg"], limit_page_length=0)
+	by = {}
+	for it in items:
+		by.setdefault(it.parent, []).append(it)
+	rows, types = [], {}
+	for i in intakes:
+		lines = []
+		for it in by.get(i.name, []):
+			kg = flt(it.net_kg) if flt(it.net_kg) > 0 else flt(it.qty_kg)
+			t = short_type(it.parchment_type)
+			lines.append({"type": t, "bags": cint(it.bags), "kg": kg})
+			tt = types.setdefault(t, {"type": t, "bags": 0, "kg": 0})
+			tt["bags"] += cint(it.bags)
+			tt["kg"] += kg
+		rows.append({"intake": i.name, "sales_order": i.sales_order, "outturn": i.outturn_number,
+			"grower": i.customer, "date": i.posting_date, "lines": lines,
+			"bags": sum(x["bags"] for x in lines), "kg": sum(x["kg"] for x in lines)})
+	held = flt(frappe.db.sql("select coalesce(sum(actual_qty),0) from tabBin where warehouse=%s", wh)[0][0])
+	return {"warehouse": wh, "rows": rows, "types": sorted(types.values(), key=lambda x: x["type"]),
+		"total_kg": sum(r["kg"] for r in rows), "total_bags": sum(r["bags"] for r in rows), "held_kg": held}
+
+
+@frappe.whitelist(methods=["POST"])
+def send_to_mill(intake, posting_date=None):
+	"""Move one outturn's coffee from the outgrower bin to the dry mill, batch
+	by batch (outturn-type), so the outturn mills it as before."""
+	from upande_coffee.stock import apply_coffee_defaults
+
+	frappe.has_permission("Stock Entry", "create", throw=True)
+	doc = frappe.get_doc("Coffee Intake", intake)
+	wh, mill = _og_bin(), frappe.db.get_single_value("Coffee Settings", "dry_mill_warehouse")
+	if doc.docstatus != 1 or not doc.intake_stock_entry:
+		frappe.throw(_("{0} is not a received intake.").format(intake))
+	if doc.mill_stock_entry:
+		frappe.throw(_("{0} already went to the mill ({1}).").format(intake, doc.mill_stock_entry))
+	if not doc.received_into or doc.received_into == mill:
+		frappe.throw(_("{0} was received straight into the dry mill.").format(intake))
+	src = frappe.get_all("Stock Entry Detail", filters={"parent": doc.intake_stock_entry, "t_warehouse": doc.received_into},
+		fields=["item_code", "qty", "batch_no", "uom", "stock_uom", "conversion_factor"], order_by="idx")
+	if not src:
+		frappe.throw(_("Nothing from {0} is in {1}.").format(intake, doc.received_into))
+	se = frappe.new_doc("Stock Entry")
+	se.stock_entry_type = "Material Transfer"
+	se.company = doc.company or frappe.db.get_value("Warehouse", mill, "company")
+	se.posting_date = posting_date or nowdate()
+	se.set_posting_time = 1
+	se.posting_time = nowtime()
+	se.remarks = _("Outturn {0} ({1}, {2}): outgrower bin to dry mill.").format(
+		doc.outturn_number or "?", doc.customer, doc.sales_order)
+	for r in src:
+		row = {"item_code": r.item_code, "qty": r.qty, "s_warehouse": doc.received_into, "t_warehouse": mill,
+			"uom": r.uom or "Kg", "stock_uom": r.stock_uom or "Kg", "conversion_factor": r.conversion_factor or 1,
+			"allow_zero_valuation_rate": 1}
+		if r.batch_no:
+			row.update(batch_no=r.batch_no, use_serial_batch_fields=1)
+		se.append("items", row)
+	apply_coffee_defaults(se)
+	se.insert(ignore_permissions=True)
+	se.submit()
+	doc.db_set("mill_stock_entry", se.name, update_modified=False)
+	return {"stock_entry": se.name, "kg": flt(sum(flt(r.qty) for r in src), 2), "outturn": doc.outturn_number}
+
+
+# ── estate outturns: allocate the clean coffee to a buyer's sales order ─────
+
+
+@frappe.whitelist()
+def estate_outturns():
+	"""Submitted outturns of estate (internal-customer) orders, with their grades and allocation."""
+	internal = _internal_customers()
+	ots = frappe.db.sql("""select os.name, os.outturn_number, os.output_weight, os.parchment_weight, os.modified,
+			os.custom_source_sales_order so, so.customer, os.custom_allocated_customer, os.custom_allocated_sales_order
+		from `tabOutturn Statement` os left join `tabSales Order` so on so.name = os.custom_source_sales_order
+		where os.docstatus = 1 order by os.modified desc limit 300""", as_dict=True) \
+		if frappe.db.has_column("Outturn Statement", "custom_allocated_customer") else []
+	ots = [o for o in ots if o.customer in internal or not o.customer]
+	grades = {}
+	for g in frappe.get_all("Outturn Details", filters={"parent": ["in", [o.name for o in ots] or [""]]},
+			fields=["parent", "grade", "net_weight", "no_of_bags"], limit_page_length=0):
+		grades.setdefault(g.parent, []).append({"grade": (g.grade or "").replace("Coffee Grade ", ""), "kg": flt(g.net_weight), "bags": cint(g.no_of_bags)})
+	return [{"name": o.name, "outturn": o.outturn_number, "clean_kg": flt(o.output_weight),
+		"parchment_kg": flt(o.parchment_weight), "date": o.modified, "source_so": o.so,
+		"customer": o.custom_allocated_customer, "sales_order": o.custom_allocated_sales_order,
+		"grades": grades.get(o.name, [])} for o in ots]
+
+
+@frappe.whitelist()
+def buyer_orders(customer):
+	"""Open (submitted, not fully delivered) sales orders of a buyer."""
+	return frappe.get_all("Sales Order",
+		filters={"customer": customer, "docstatus": 1, "status": ["not in", ["Closed", "Completed"]]},
+		fields=["name", "transaction_date", "delivery_date", "grand_total", "currency", "per_delivered"],
+		order_by="transaction_date desc", limit_page_length=50)
+
+
+@frappe.whitelist(methods=["POST"])
+def allocate_outturn(outturn, customer=None, sales_order=None):
+	"""Allocate an estate outturn's clean coffee to a buyer and their sales order (blank both to clear)."""
+	frappe.has_permission("Outturn Statement", "write", outturn, throw=True)
+	if sales_order:
+		so_customer, so_doc = frappe.db.get_value("Sales Order", sales_order, ["customer", "docstatus"])
+		if so_doc != 1:
+			frappe.throw(_("{0} is not a submitted sales order.").format(sales_order))
+		if customer and so_customer != customer:
+			frappe.throw(_("{0} belongs to {1}, not {2}.").format(sales_order, so_customer, customer))
+		customer = so_customer
+	if customer and frappe.db.get_value("Customer", customer, "is_internal_customer"):
+		frappe.throw(_("{0} is the estate itself: choose the buyer.").format(customer))
+	doc = frappe.get_doc("Outturn Statement", outturn)
+	if doc.docstatus != 1:
+		frappe.throw(_("Submit outturn {0} first.").format(outturn))
+	grower = doc.get("custom_source_sales_order") and frappe.db.get_value(
+		"Sales Order", doc.custom_source_sales_order, "customer")
+	if grower and grower not in _internal_customers():
+		frappe.throw(_("Outturn {0} is {1}'s coffee, not the estate's.").format(outturn, grower))
+	doc.db_set({"custom_allocated_customer": customer or None, "custom_allocated_sales_order": sales_order or None})
+	doc.add_comment("Info", _("Allocated to {0}{1}").format(customer or _("nobody"),
+		f" / {sales_order}" if sales_order else ""))
+	return {"customer": customer, "sales_order": sales_order}
+
+
+@frappe.whitelist()
+def list_buyers():
+	"""Customers who can buy estate coffee: everyone but the estate itself and the outgrowers."""
+	return frappe.get_all("Customer",
+		filters={"disabled": 0, "is_internal_customer": 0, "customer_group": ["!=", "Outgrower"]},
+		fields=["name", "customer_name"], order_by="customer_name asc", limit_page_length=0)

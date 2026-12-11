@@ -49,6 +49,7 @@ def _debes_on_table(drying_table, exclude_assignment=None):
               AND dte.parenttype = 'Drying Assignment'
               AND da.docstatus < 2
               AND da.drying_status != 'Completed'
+              AND IFNULL(dte.moved_to_bin, 0) = 0
               AND da.name != %(exclude)s
             """,
             {"table": drying_table, "exclude": exclude_assignment or ""},
@@ -58,6 +59,7 @@ def _debes_on_table(drying_table, exclude_assignment=None):
 
 class DryingAssignment(Document):
     def validate(self):
+        self._check_moved_tables()
         self._validate_tables()
         self._calculate_totals()
         if self.drying_status == "Completed":
@@ -115,7 +117,34 @@ class DryingAssignment(Document):
                     )
                 )
 
+    def moved_tables(self):
+        return {r.drying_table for r in self.get("early_removals") or [] if r.stock_entry}
+
+    def _check_moved_tables(self):
+        """A table already taken off to the bins keeps the rows it was moved
+        with: its wet kg has left the tables in a posted stock entry."""
+        # an amended copy (or a cancelled move) keeps no early rows: their
+        # stock entry is no longer live, the coffee is back on the table
+        live = [r for r in self.get("early_removals") or []
+            if r.stock_entry and frappe.db.get_value("Stock Entry", r.stock_entry, "docstatus") == 1]
+        if len(live) != len(self.get("early_removals") or []):
+            self.set("early_removals", live)
+        moved = {}
+        for r in live:
+            moved[r.drying_table] = flt(moved.get(r.drying_table, 0) + flt(r.wet_kg), 3)
+        now = {}
+        for row in self.table_assignments:
+            row.moved_to_bin = 1 if row.drying_table in moved else 0
+            if row.drying_table in moved:
+                now[row.drying_table] = flt(now.get(row.drying_table, 0) + flt(row.initial_weight_kg), 3)
+        for table, kg in moved.items():
+            if abs(now.get(table, 0) - kg) > 0.01:
+                frappe.throw(_("Drying Table {0} was already moved to the bins with {1} kg on it. "
+                    "Undo that move (Coffee dashboard → Drying) before changing its rows.").format(table, kg))
+
     def _validate_completion(self):
+        if not self.remaining_rows():
+            return  # every table already went to the bins early
         if not self.removal_mode:
             frappe.throw(_("Please select a Removal Mode on the 'Remove Batch' tab before marking as Completed."))
         if self.removal_mode == "Full Batch":
@@ -191,10 +220,18 @@ class DryingAssignment(Document):
 
     # ── what is on the tables / what comes off ─────────────────────────────
 
-    def loaded_by_item(self):
-        """{parchment item: wet kg} this assignment put on the tables."""
+    def remaining_rows(self):
+        moved = self.moved_tables()
+        return [r for r in self.table_assignments if r.drying_table not in moved and flt(r.debes_quantity) > 0]
+
+    def loaded_by_item(self, remaining=False):
+        """{parchment item: wet kg} this assignment put on the tables (with
+        remaining=True: still on them, leaving out tables moved early)."""
         out = {}
+        moved = self.moved_tables() if remaining else set()
         for row in self.table_assignments:
+            if row.drying_table in moved:
+                continue
             if row.coffee_type and flt(row.initial_weight_kg) > 0:
                 item = parchment.item_for_type(parchment.parchment_type_for(row.coffee_type))
                 out[item] = flt(out.get(item, 0) + flt(row.initial_weight_kg), 3)
@@ -237,7 +274,11 @@ class DryingAssignment(Document):
                 rows.append((self._single_type(_("Full Batch")), self.full_batch_target_bin,
                     flt(self.full_batch_final_weight)))
         elif self.removal_mode == "Per Table":
+            moved = self.moved_tables()
             for r in self.table_removals or []:
+                if r.drying_table in moved and flt(r.final_weight_kg) > 0:
+                    frappe.throw(_("Per-Table Removal row {0}: {1} already went to the bins early.").format(
+                        r.idx, r.drying_table))
                 if flt(r.final_weight_kg) > 0 and r.target_bin:
                     ctype = r.get("coffee_type") or self._table_type(r.drying_table, r.idx)
                     rows.append((ctype, r.target_bin, flt(r.final_weight_kg)))
@@ -286,6 +327,11 @@ class DryingAssignment(Document):
         if self.tables_loaded and not self.load_stock_entry:
             return  # placed before go-live: covered by the opening stock
         want = self.loaded_by_item()
+        if self.load_stock_entry and self.moved_tables():
+            if _targets(self.load_stock_entry) != want:
+                frappe.throw(_("Some tables of this batch were already moved to the bins, so its loading "
+                    "can no longer change. Undo those moves first."))
+            return
         if self.load_stock_entry:
             if _targets(self.load_stock_entry) == want and routes.loaded_from(self) == routes.source_warehouse(self):
                 return
@@ -328,6 +374,8 @@ class DryingAssignment(Document):
         self._update_drying_table_status()
 
     def on_trash(self):
+        for r in reversed(self.get("early_removals") or []):
+            _cancel_entry(r.stock_entry)
         if self.load_stock_entry:
             _cancel_entry(self.load_stock_entry)
 
@@ -418,8 +466,13 @@ def on_submit_create_repack(doc, method):
     if not doc.tables_loaded:
         doc.sync_tables_stock()  # a draft from before loading existed
 
-    taken = doc.loaded_by_item()
+    taken = doc.loaded_by_item(remaining=True)
     to_bins = doc.removal_by_item_bin()
+    if not taken and not to_bins and doc.moved_tables():
+        # every table already went to the bins early: nothing left to move
+        for drying_table in {r.drying_table for r in doc.table_assignments if r.drying_table}:
+            _refresh_drying_table(drying_table)
+        return
     if not taken:
         frappe.throw(_("No debes on this assignment's tables. Cannot move anything to the bins."))
     if not to_bins:
@@ -465,6 +518,8 @@ def on_submit_create_repack(doc, method):
 def on_cancel_reverse_repack(doc, method):
     """Cancel undoes both moves: bins back to tables, tables back to cherry."""
     _cancel_entry(doc.linked_repack_entry)
+    for r in reversed(doc.get("early_removals") or []):
+        _cancel_entry(r.stock_entry)
     _cancel_entry(doc.load_stock_entry)
     anaerobic.refresh(routes.container_of(doc))
     frappe.db.set_value(
@@ -496,6 +551,7 @@ def _refresh_drying_table(drying_table):
           AND dte.parenttype = 'Drying Assignment'
           AND da.docstatus < 2
           AND da.drying_status != 'Completed'
+          AND IFNULL(dte.moved_to_bin, 0) = 0
         ORDER BY da.start_date ASC
         """,
         drying_table,
@@ -606,3 +662,133 @@ def get_tables_by_batch(batch):
         as_dict=True,
     )
     return assignments
+
+
+# ── early removal: one table -> bins while the batch is still drying ────
+
+
+@frappe.whitelist(methods=["POST"])
+def move_table_to_bin(assignment, drying_table, outputs, moisture_pct=None, posting_date=None):
+    """Take one table of a batch that is still drying off to the bins now.
+
+    outputs = [{"coffee_type", "final_weight_kg", "target_bin"}], one per type
+    on the table. Posts a Repack: the table's wet kg (by type) out of the
+    drying tables warehouse, the weighed dry kg into the bins. The table is
+    freed for new coffee; the batch stays open and is completed as before for
+    the tables still drying."""
+    import json
+
+    frappe.has_permission("Drying Assignment", "write", assignment, throw=True)
+    doc = frappe.get_doc("Drying Assignment", assignment)
+    if doc.docstatus != 0 or doc.drying_status == "Completed":
+        frappe.throw(_("{0} is already completed: use its removal instead.").format(assignment))
+    if drying_table in doc.moved_tables():
+        frappe.throw(_("{0} already went to the bins.").format(drying_table))
+    rows = [r for r in doc.table_assignments if r.drying_table == drying_table and flt(r.debes_quantity) > 0]
+    if not rows:
+        frappe.throw(_("{0} has no coffee from {1}.").format(drying_table, assignment))
+    if not doc.load_stock_entry:
+        doc.sync_tables_stock()
+        doc.reload()
+        rows = [r for r in doc.table_assignments if r.drying_table == drying_table and flt(r.debes_quantity) > 0]
+
+    if isinstance(outputs, str):
+        outputs = json.loads(outputs)
+    wet = {}  # coffee type -> wet kg
+    for r in rows:
+        wet[r.coffee_type] = flt(wet.get(r.coffee_type, 0) + flt(r.initial_weight_kg), 3)
+    dry = {}
+    for o in outputs or []:
+        kg, ctype, target = flt(o.get("final_weight_kg")), o.get("coffee_type"), o.get("target_bin")
+        if kg <= 0:
+            continue
+        if ctype not in wet:
+            frappe.throw(_("{0} has no {1} on it.").format(drying_table, ctype))
+        if not target:
+            frappe.throw(_("Choose the bin for the {0}.").format(ctype))
+        dry[(ctype, target)] = flt(dry.get((ctype, target), 0) + kg, 3)
+    missing = [t for t in wet if not any(k[0] == t for k in dry)]
+    if missing:
+        frappe.throw(_("Weigh the {0} off {1} too: the whole table goes at once.").format(", ".join(missing), drying_table))
+
+    by_item_bin = {}
+    for (ctype, target), kg in dry.items():
+        key = (parchment.item_for_type(parchment.parchment_type_for(ctype)), target)
+        by_item_bin[key] = flt(by_item_bin.get(key, 0) + kg, 3)
+    bins.check_targets(by_item_bin)
+
+    settings = _settings()
+    day = posting_date or frappe.utils.today()
+    se = _new_entry("Repack", day, f"Drying Assignment {doc.name}: table {drying_table} -> bins (early)",
+        _company(settings), posting_time="14:00:00")
+    for ctype, kg in wet.items():
+        se.append("items", {
+            "item_code": parchment.item_for_type(parchment.parchment_type_for(ctype)), "qty": kg, "uom": "Kilogram",
+            "s_warehouse": settings.drying_tables_warehouse, "allow_zero_valuation_rate": 1,
+        })
+    for (item, target), kg in by_item_bin.items():
+        se.append("items", _parchment_row(item, kg, t_warehouse=target))
+    apply_coffee_defaults(se)
+    se.insert(ignore_permissions=True)
+    se.submit()
+
+    for (ctype, target), kg in dry.items():
+        doc.append("early_removals", {
+            "drying_table": drying_table, "coffee_type": ctype, "wet_kg": wet[ctype],
+            "final_weight_kg": kg, "target_bin": target, "moisture_pct": flt(moisture_pct) or None,
+            "posting_date": day, "stock_entry": se.name,
+        })
+        wet[ctype] = 0  # wet kg counted once per type, on its first bin row
+    for r in rows:
+        r.moved_to_bin = 1
+    doc.flags.ignore_permissions = True
+    doc.save()
+    _refresh_drying_table(drying_table)
+    return {"stock_entry": se.name, "dry_kg": flt(sum(dry.values()), 2), "wet_kg": flt(sum(r.initial_weight_kg or 0 for r in rows), 2)}
+
+
+@frappe.whitelist(methods=["POST"])
+def undo_table_move(assignment, drying_table):
+    """Put an early-moved table back: cancel its stock entry, the coffee is on the table again."""
+    frappe.has_permission("Drying Assignment", "write", assignment, throw=True)
+    doc = frappe.get_doc("Drying Assignment", assignment)
+    if doc.docstatus != 0:
+        frappe.throw(_("{0} is submitted: cancel it instead.").format(assignment))
+    gone = [r for r in doc.get("early_removals") or [] if r.drying_table == drying_table]
+    if not gone:
+        frappe.throw(_("{0} was not moved early.").format(drying_table))
+    for se in {r.stock_entry for r in gone if r.stock_entry}:
+        _cancel_entry(se)
+    doc.set("early_removals", [r for r in doc.early_removals if r.drying_table != drying_table])
+    for r in doc.table_assignments:
+        if r.drying_table == drying_table:
+            r.moved_to_bin = 0
+    doc.flags.ignore_permissions = True
+    doc.save()
+    _refresh_drying_table(drying_table)
+    return {"ok": 1}
+
+
+@frappe.whitelist()
+def table_contents(drying_table):
+    """What is on a table now, per open assignment and type, for the move-to-bin form."""
+    rows = frappe.db.sql(
+        """SELECT da.name AS assignment, da.batch, da.start_date, dte.coffee_type,
+            SUM(dte.debes_quantity) AS debes, SUM(dte.initial_weight_kg) AS wet_kg
+        FROM `tabDrying Table Entry` dte JOIN `tabDrying Assignment` da ON da.name = dte.parent
+        WHERE dte.drying_table = %s AND dte.parenttype = 'Drying Assignment' AND da.docstatus = 0
+          AND da.drying_status != 'Completed' AND IFNULL(dte.moved_to_bin, 0) = 0 AND dte.debes_quantity > 0
+        GROUP BY da.name, da.batch, da.start_date, dte.coffee_type ORDER BY da.start_date, da.name""",
+        drying_table, as_dict=True)
+    out = {}
+    for r in rows:
+        a = out.setdefault(r.assignment, {"assignment": r.assignment, "batch": r.batch, "start_date": r.start_date, "types": []})
+        a["types"].append({"coffee_type": r.coffee_type, "debes": flt(r.debes), "wet_kg": flt(r.wet_kg, 2),
+            "parchment_type": parchment.parchment_type_for(r.coffee_type)})
+    moved = frappe.db.sql(
+        """SELECT er.parent AS assignment, er.coffee_type, er.final_weight_kg, er.target_bin, er.posting_date, er.stock_entry
+        FROM `tabDrying Early Removal` er JOIN `tabDrying Assignment` da ON da.name = er.parent
+        WHERE er.drying_table = %s AND da.docstatus = 0 ORDER BY er.posting_date DESC""", drying_table, as_dict=True)
+    return {"table": drying_table, "assignments": list(out.values()), "moved": moved,
+        "bins": [dict(b, held_kg=flt(sum(bins.held_kg(b.warehouse).values()), 1)) for b in bins.bin_rows()]
+            or [{"warehouse": w, "parchment_type": None, "capacity_kg": 0, "held_kg": None} for w in parchment.bin_warehouses()]}

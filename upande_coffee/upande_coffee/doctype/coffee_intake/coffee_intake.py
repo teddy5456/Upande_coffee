@@ -71,6 +71,10 @@ class CoffeeIntake(Document):
 
 		settings = frappe.get_cached_doc("Coffee Settings")
 		target = settings.get("dry_mill_warehouse")
+		if not self.is_internal and settings.get("outgrower_bin_warehouse"):
+			# one shared virtual bin: the grower's coffee waits there, by
+			# outturn batch, until it is sent to the dry mill
+			target = settings.outgrower_bin_warehouse
 		if not target:
 			frappe.throw(_(
 				"Set the <b>Dry Mill Warehouse</b> in Coffee Settings before posting a coffee intake."
@@ -157,7 +161,7 @@ class CoffeeIntake(Document):
 		se.insert(ignore_permissions=True)
 		se.submit()
 
-		self.db_set("intake_stock_entry", se.name, update_modified=False)
+		self.db_set({"intake_stock_entry": se.name, "received_into": target}, update_modified=False)
 
 		frappe.msgprint(
 			_("Coffee intake posted: Stock Entry <a href='/app/stock-entry/{0}'>{0}</a> "
@@ -215,6 +219,11 @@ class CoffeeIntake(Document):
 		return batch.name
 
 	def _cancel_stock_entry(self):
+		if self.get("mill_stock_entry") and frappe.db.exists("Stock Entry", self.mill_stock_entry):
+			sent = frappe.get_doc("Stock Entry", self.mill_stock_entry)
+			if sent.docstatus == 1:
+				sent.cancel()
+			self.db_set("mill_stock_entry", None, update_modified=False)
 		if not self.intake_stock_entry:
 			return
 		if not frappe.db.exists("Stock Entry", self.intake_stock_entry):

@@ -922,7 +922,7 @@ body.sb-collapsed{--sbw:64px}
       <div class="ogbar"><select id="d-tfilter" style="flex:none;border:1px solid var(--hairline);border-radius:999px;padding:8px 12px;font:500 12px var(--sans);background:var(--surface-2)">
         <option value="occupied">Occupied</option><option value="ready">Ready (≤14%)</option><option value="wet">Wet (≥30%)</option><option value="noread">Occupied, no reading</option><option value="all">All tables</option></select>
         <input type="search" id="d-tsearch" placeholder="Search table, batch or type"></div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Table</th><th>Batch</th><th>Type</th><th class="num">Debes</th><th class="num">Moisture %</th><th>Last read</th><th>State</th></tr></thead><tbody id="d-tables"></tbody></table></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Table</th><th>Batch</th><th>Type</th><th class="num">Debes</th><th class="num">Moisture %</th><th>Last read</th><th>State</th><th></th></tr></thead><tbody id="d-tables"></tbody></table></div>
     </div>
     <div class="card card--padded">
       <div class="card__head"><h3>Record Moisture</h3><div class="meta">logs a Quality Inspection</div></div>
@@ -966,6 +966,10 @@ body.sb-collapsed{--sbw:64px}
     <div class="card card--padded">
       <div class="card__head"><h3>Outturn Statements</h3><div class="meta" id="m-outcnt"></div></div>
       <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Grower</th><th class="num">Parchment kg</th><th class="num">Output kg</th><th class="num">Loss %</th><th>Status</th></tr></thead><tbody id="m-out"></tbody></table></div>
+    </div>
+    <div class="card card--padded">
+      <div class="card__head"><h3>Estate Outturns · Allocate to Buyer</h3><div class="meta" id="m-alcnt"></div></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Milled</th><th class="num">Clean kg</th><th>Grades</th><th>Buyer</th><th>Sales Order</th><th></th></tr></thead><tbody id="m-alloc"></tbody></table></div>
     </div>
   </div>
 
@@ -1141,10 +1145,16 @@ body.sb-collapsed{--sbw:64px}
       <div class="card__head"><h3>How the Queue Works</h3></div>
       <p style="font:400 13px var(--sans);color:var(--ink-4);line-height:1.7">
         <b>Outgrower bookings</b> (grower filled) arrive from outside — the button books a
-        <b>Material Receipt straight into the dry mill</b>, batch named by the outturn.<br>
+        <b>Material Receipt into the outgrower bin</b> (straight into the dry mill when no outgrower bin is set),
+        batch named outturn-type. <b>Send to Mill</b> below then moves that outturn to the dry mill.<br>
         <b>Estate bookings</b> (grower blank) move Endebess parchment from its store bin —
         a <b>Material Transfer</b> with FIFO batch allocation.</p>
     </div>
+  </div>
+  <div class="card card--padded">
+    <div class="card__head"><h3>Outgrower Bin</h3><div class="meta" id="ob-meta"></div></div>
+    <div id="ob-types" class="figs" style="margin-bottom:12px"></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Grower</th><th>Received</th><th>Types</th><th class="num">Bags</th><th class="num">kg</th><th></th></tr></thead><tbody id="ob-body"></tbody></table></div>
   </div>
   <div class="row-2">
     <div class="card card--padded">
@@ -1607,9 +1617,71 @@ function renderDryingTables() {
     var p = r.moisture;
     var st = !(r.debes > 0) ? chip("typed", "Free") : p == null ? chip("warn", "No reading") : p <= 14 ? chip("", "Ready") : p >= 30 ? chip("neg", "Wet") : chip("warn", "Drying");
     return "<tr><td>" + esc(r.name) + "</td><td>" + esc(r.batch || "—") + "</td><td>" + esc(r.type || "—") + '</td><td class="num">' + (r.debes ? n(r.debes) : "—") +
-      '</td><td class="num">' + (p == null ? "—" : n(p, 1)) + "</td><td>" + fd(r.read) + "</td><td>" + st + "</td></tr>";
-  }).join("") + (rows.length ? '<tr class="total"><td>Total · ' + rows.length + '</td><td></td><td></td><td class="num">' + n(sum(rows.map(function (r) { return r.debes; }))) + "</td><td></td><td></td><td></td></tr>"
-    : '<tr><td colspan="7"><div class="emptybox">No tables match.</div></td></tr>');
+      '</td><td class="num">' + (p == null ? "—" : n(p, 1)) + "</td><td>" + fd(r.read) + "</td><td>" + st + "</td><td>" +
+      (r.debes > 0 ? '<button class="btn btn--ghost btn--sm" data-tb="' + esc(r.name) + '">To bin</button>' : "") + "</td></tr>";
+  }).join("") + (rows.length ? '<tr class="total"><td>Total · ' + rows.length + '</td><td></td><td></td><td class="num">' + n(sum(rows.map(function (r) { return r.debes; }))) + "</td><td></td><td></td><td></td><td></td></tr>"
+    : '<tr><td colspan="8"><div class="emptybox">No tables match.</div></td></tr>');
+  $("d-tables").querySelectorAll("[data-tb]").forEach(function (b) {
+    b.addEventListener("click", function () { openTableMove(b.dataset.tb); });
+  });
+}
+/* one table off to the bins before its batch is finished */
+function binLabel(b) {
+  return String(b.warehouse).replace(/ - [^-]+$/, "") + (b.parchment_type ? " · " + b.parchment_type + " only" : " · any type") +
+    (b.held_kg != null ? " · " + n(b.held_kg) + " kg in" : "");
+}
+function openTableMove(table) {
+  var row = DT.rows.filter(function (r) { return r.name === table; })[0] || {};
+  openDrawer("Drying table", "Table " + table, "Weigh the dry coffee off this table and put it in a bin now. The batch stays open for its other tables.");
+  api("stockflowapi.table_contents", { drying_table: table }).then(function (d) {
+    var bins = (d.bins || []).slice().sort(function (a, b) { return String(a.warehouse).localeCompare(String(b.warehouse), undefined, { numeric: true }); });
+    var binOpts = function (ptype) {
+      var fit = bins.filter(function (b) { return !b.parchment_type || b.parchment_type === ptype; });
+      return '<option value=""></option>' + fit.map(function (b) { return '<option value="' + esc(b.warehouse) + '">' + esc(binLabel(b)) + "</option>"; }).join("");
+    };
+    var html = "";
+    if (!(d.assignments || []).length) html += '<div class="emptybox">Nothing on this table from an open batch.</div>';
+    (d.assignments || []).forEach(function (a, ai) {
+      html += '<h4>' + esc(a.batch || a.assignment) + " · " + deskLink("drying-assignment", a.assignment) + " · loaded " + fd(a.start_date) + "</h4>" +
+        '<table class="minitbl" data-asg="' + esc(a.assignment) + '"><thead><tr><th>Type</th><th class="num">Debes</th><th class="num">Wet kg</th><th class="num">Dry kg</th><th>Bin</th></tr></thead><tbody>' +
+        a.types.map(function (t) {
+          return '<tr data-ct="' + esc(t.coffee_type) + '"><td>' + esc(t.coffee_type) + '</td><td class="num">' + n(t.debes) + '</td><td class="num">' + n(t.wet_kg, 1) +
+            '</td><td class="num"><input type="number" class="mv-kg" min="0" step="0.1" style="width:90px"></td><td><select class="mv-bin" style="max-width:220px">' + binOpts(t.parchment_type) + "</select></td></tr>";
+        }).join("") + "</tbody></table>" +
+        '<div style="display:flex;gap:8px;align-items:center;margin-top:10px"><label style="font:500 11px var(--sans)">Moisture %</label><input type="number" class="mv-moist" step="0.1" style="width:80px" value="' +
+        (row.moisture != null ? row.moisture : "") + '"><button class="btn btn--sm" data-go="' + esc(a.assignment) + '">Move to bin</button></div>';
+    });
+    if ((d.moved || []).length) {
+      html += "<h4>Already moved early (batch still open)</h4><table class=\"minitbl\"><thead><tr><th>Batch doc</th><th>Type</th><th class=\"num\">Dry kg</th><th>Bin</th><th>On</th><th></th></tr></thead><tbody>" +
+        d.moved.map(function (m) {
+          return "<tr><td>" + deskLink("drying-assignment", m.assignment) + "</td><td>" + esc(m.coffee_type) + '</td><td class="num">' + n(m.final_weight_kg, 1) + "</td><td>" + esc(m.target_bin) +
+            "</td><td>" + fd(m.posting_date) + '</td><td><button class="btn btn--ghost btn--sm" data-undo="' + esc(m.assignment) + '">Undo</button></td></tr>';
+        }).join("") + "</tbody></table>";
+    }
+    html += '<div class="note">Each type goes in as its own item, so a bin can hold several types and still read by type. A bin set to one type in Coffee Settings → Bins only offers that type. The wet kg leaves the tables and the dry kg enters the bin in one Repack entry; the difference is the drying loss.</div>';
+    $("dr-body").innerHTML = html;
+    $("dr-body").querySelectorAll("[data-go]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var tbl = $("dr-body").querySelector('table[data-asg="' + b.dataset.go + '"]');
+        var outs = Array.prototype.map.call(tbl.querySelectorAll("tr[data-ct]"), function (tr) {
+          return { coffee_type: tr.dataset.ct, final_weight_kg: tr.querySelector(".mv-kg").value, target_bin: tr.querySelector(".mv-bin").value };
+        });
+        b.disabled = true;
+        post("stockflowapi.move_table_to_bin", { assignment: b.dataset.go, drying_table: table, outputs: JSON.stringify(outs),
+          moisture_pct: b.parentNode.querySelector(".mv-moist").value })
+          .then(function (r) { toast("Table " + table + ": " + n(r.dry_kg, 1) + " kg to the bins (" + r.stock_entry + ")."); closeDrawer(); loadDrying(); })
+          .catch(function (e) { b.disabled = false; toast(e.message); });
+      });
+    });
+    $("dr-body").querySelectorAll("[data-undo]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (!confirm("Put the coffee back on table " + table + "? The bin entry is cancelled.")) return;
+        post("stockflowapi.undo_table_move", { assignment: b.dataset.undo, drying_table: table })
+          .then(function () { toast("Table " + table + " is back on the tables."); closeDrawer(); loadDrying(); })
+          .catch(function (e) { toast(e.message); });
+      });
+    });
+  }).catch(function (e) { $("dr-body").innerHTML = '<div class="emptybox">' + esc(e.message) + "</div>"; });
 }
 $("d-tfilter") && $("d-tfilter").addEventListener("change", renderDryingTables);
 $("d-tsearch") && $("d-tsearch").addEventListener("input", renderDryingTables);
@@ -1645,7 +1717,52 @@ function loadDrying() {
   }).catch(function (e) { $("d-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
+function loadAllocations() {
+  api("outgrowerapi.estate_outturns").then(function (rows) {
+    var open = rows.filter(function (r) { return !r.sales_order; }).length;
+    $("m-alcnt").textContent = rows.length + " estate outturns · " + open + " not allocated";
+    $("m-alloc").innerHTML = rows.map(function (r) {
+      return "<tr><td>" + deskLink("outturn-statement", r.name, r.outturn || r.name) + "</td><td>" + fd(r.date) + '</td><td class="num">' + n(r.clean_kg) + "</td><td>" +
+        (r.grades || []).map(function (g) { return chip("", g.grade + " " + n(g.kg)); }).join(" ") + "</td><td>" + (r.customer ? esc(r.customer) : '<span style="color:var(--ink-mute)">—</span>') +
+        "</td><td>" + (r.sales_order ? deskLink("sales-order", r.sales_order) : "—") + '</td><td><button class="btn btn--sm' + (r.sales_order ? " btn--ghost" : "") + '" data-al="' + esc(r.name) + '">' +
+        (r.sales_order ? "Change" : "Allocate") + "</button></td></tr>";
+    }).join("") || '<tr><td colspan="7"><div class="emptybox">No submitted estate outturns yet.</div></td></tr>';
+    $("m-alloc").querySelectorAll("[data-al]").forEach(function (b) {
+      b.addEventListener("click", function () { openAllocate(rows.filter(function (r) { return r.name === b.dataset.al; })[0]); });
+    });
+  }).catch(function (e) { $("m-alloc").innerHTML = '<tr><td colspan="7"><div class="emptybox">' + esc(e.message) + "</div></td></tr>"; });
+}
+function openAllocate(r) {
+  openDrawer("Estate outturn", "Outturn " + (r.outturn || r.name), n(r.clean_kg) + " kg clean · choose the buyer, then their sales order");
+  api("outgrowerapi.list_buyers").then(function (buyers) {
+    $("dr-body").innerHTML = figs((r.grades || []).map(function (g) { return [g.grade + " · " + n(g.bags) + " bags", n(g.kg) + " kg"]; })) +
+      '<div class="formgrid"><div class="field"><label>Buyer</label><select id="al-cust"><option value=""></option>' +
+      buyers.map(function (b) { return '<option value="' + esc(b.name) + '"' + (b.name === r.customer ? " selected" : "") + ">" + esc(b.customer_name || b.name) + "</option>"; }).join("") +
+      '</select></div><div class="field"><label>Sales Order</label><select id="al-so"><option value=""></option></select></div></div>' +
+      '<div style="display:flex;gap:8px"><button class="btn" id="al-go">Save allocation</button>' + (r.customer ? '<button class="btn btn--ghost" id="al-clear">Clear</button>' : "") + "</div>" +
+      '<div class="note">Sets the buyer and sales order on the outturn statement, so the clean coffee of this outturn (batches ' + esc((r.outturn || "") + "-grade") + ') is known to be theirs when it is dispatched.</div>';
+    var loadSOs = function () {
+      var c = $("al-cust").value, sel = $("al-so");
+      sel.innerHTML = '<option value=""></option>';
+      if (!c) return;
+      api("outgrowerapi.buyer_orders", { customer: c }).then(function (sos) {
+        sel.innerHTML = '<option value="">(no sales order yet)</option>' + sos.map(function (o) {
+          return '<option value="' + esc(o.name) + '"' + (o.name === r.sales_order ? " selected" : "") + ">" + esc(o.name + " · " + fd(o.transaction_date) + " · " + (o.currency || "") + " " + n(o.grand_total)) + "</option>";
+        }).join("");
+      });
+    };
+    $("al-cust").addEventListener("change", loadSOs); loadSOs();
+    var save = function (c, so) {
+      post("outgrowerapi.allocate_outturn", { outturn: r.name, customer: c, sales_order: so })
+        .then(function () { toast(c ? "Outturn " + (r.outturn || r.name) + " allocated to " + c + "." : "Allocation cleared."); closeDrawer(); loadAllocations(); })
+        .catch(function (e) { toast(e.message); });
+    };
+    $("al-go").addEventListener("click", function () { if (!$("al-cust").value) { toast("Choose the buyer."); return; } save($("al-cust").value, $("al-so").value); });
+    if ($("al-clear")) $("al-clear").addEventListener("click", function () { save("", ""); });
+  });
+}
 function loadMilled() {
+  loadAllocations();
   $("m-err").innerHTML = "";
   api("get_milling", ranges()).then(function (d) {
     var k = d.kpis;
@@ -3099,6 +3216,35 @@ function loadTransfers() {
   });
   refreshTransferQueue();
   refreshRecentTransfers();
+  refreshOutgrowerBin();
+}
+function refreshOutgrowerBin() {
+  api("outgrowerapi.get_outgrower_bin").then(function (d) {
+    if (!d.warehouse) {
+      $("ob-meta").textContent = "not set up";
+      $("ob-types").innerHTML = "";
+      $("ob-body").innerHTML = '<tr><td colspan="7"><div class="emptybox">No outgrower bin yet: set Coffee Settings → Outgrower Bin. Until then outgrower coffee is received straight into the dry mill.</div></td></tr>';
+      return;
+    }
+    $("ob-meta").textContent = d.warehouse + " · " + d.rows.length + " outturn" + (d.rows.length === 1 ? "" : "s") + " waiting";
+    $("ob-types").innerHTML = [["Total kg", n(d.total_kg)], ["Bags", n(d.total_bags)]].concat((d.types || []).map(function (t) {
+      return [t.type + " · " + n(t.bags) + " bags", n(t.kg) + " kg"];
+    })).map(function (i) { return "<div><b>" + i[1] + "</b><span>" + esc(i[0]) + "</span></div>"; }).join("");
+    $("ob-body").innerHTML = d.rows.map(function (r) {
+      return "<tr><td>" + esc(r.outturn || "—") + "</td><td>" + esc(r.grower) + "</td><td>" + fd(r.date) + "</td><td>" +
+        r.lines.map(function (l) { return chip("", l.type + " " + n(l.kg)); }).join(" ") + '</td><td class="num">' + n(r.bags) + '</td><td class="num">' + n(r.kg) +
+        '</td><td><button class="btn btn--sm" data-send="' + esc(r.intake) + '">Send to Mill</button></td></tr>';
+    }).join("") + (d.rows.length ? '<tr class="total"><td>Total</td><td></td><td></td><td></td><td class="num">' + n(d.total_bags) + '</td><td class="num">' + n(d.total_kg) + "</td><td></td></tr>"
+      : '<tr><td colspan="7"><div class="emptybox">The outgrower bin is empty.</div></td></tr>');
+    $("ob-body").querySelectorAll("[data-send]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        b.disabled = true;
+        post("outgrowerapi.send_to_mill", { intake: b.dataset.send })
+          .then(function (r) { toast("Outturn " + (r.outturn || "") + ": " + n(r.kg) + " kg to the dry mill (" + r.stock_entry + ")."); refreshOutgrowerBin(); refreshRecentTransfers(); })
+          .catch(function (e) { b.disabled = false; toast(e.message); });
+      });
+    });
+  });
 }
 function refreshTransferQueue() {
   api("bookingapi.pending_transfers").then(function (rows) {
@@ -3107,7 +3253,7 @@ function refreshTransferQueue() {
       var outgrower = !!r.grower;
       var short = !outgrower && r.source_bin && (r.net_weight || 0) > (r.current_bin_stock || 0);
       var binCell = outgrower
-        ? '<span style="font:500 12px var(--sans);color:var(--ink-mute)">arrives at mill</span>'
+        ? '<span style="font:500 12px var(--sans);color:var(--ink-mute)">from the grower</span>'
         : (r.source_bin ? esc(r.source_bin)
           : '<select class="tq-bin" style="max-width:150px;border:1px solid var(--hairline);border-radius:8px;padding:5px 8px;font:500 12px var(--sans)">' +
             Array.prototype.map.call($("tr-from").options, function (o) { return '<option value="' + o.value + '">' + o.textContent + "</option>"; }).join("") + "</select>");
@@ -3115,13 +3261,13 @@ function refreshTransferQueue() {
         '</td><td class="num">' + n(r.net_weight) + "</td><td>" + binCell +
         '</td><td class="num">' + (outgrower ? "—" : (short ? '<span style="color:var(--neg);font-weight:600">' + n(r.current_bin_stock) + "</span>" : n(r.current_bin_stock))) +
         '</td><td><button class="btn btn--sm' + (short ? " btn--ghost" : "") + '" data-mill="' + r.name + '">' +
-        (outgrower ? "Receive at Mill" : "Transfer to Mill") + "</button></td></tr>";
+        (outgrower ? "Receive" : "Transfer to Mill") + "</button></td></tr>";
     }).join("") || '<tr><td colspan="7"><div class="emptybox">Nothing waiting — all booked parchment is at the mill.</div></td></tr>';
     $("tq-body").querySelectorAll("[data-mill]").forEach(function (b) {
       b.addEventListener("click", function () {
         var sel = b.closest("tr").querySelector(".tq-bin");
         post("bookingapi.transfer_to_mill", { name: b.dataset.mill, source_bin: sel ? sel.value : "" })
-          .then(function (r) { toast(r.name + " → mill (" + r.stock_entry + ")."); refreshTransferQueue(); refreshRecentTransfers(); })
+          .then(function (r) { toast(r.name + " received (" + r.stock_entry + ")."); refreshTransferQueue(); refreshRecentTransfers(); refreshOutgrowerBin(); })
           .catch(function (e) { toast(e.message); });
       });
     });
@@ -3160,8 +3306,14 @@ function binsCard(b) {
     return '<span class="bn">' + esc(r.bin) + '</span><span class="bt" title="' + esc(t) + '">' + esc(t) +
       '</span><span class="bk">' + n(r.kg) + "</span>";
   }).join("");
+  var og = b.outgrower;
+  if (og) {
+    var ot = (og.types || []).map(function (x) { return x.type; }).join(", ") || "empty";
+    list += '<span class="bn" style="color:var(--acc-600)">' + esc(og.bin) + '</span><span class="bt" title="growers\' coffee, not counted in the total">' + esc(ot) +
+      ' · growers\'</span><span class="bk">' + n(og.kg) + "</span>";
+  }
   return '<div class="kpi"><div class="kpi__label">Stock in Bins</div><div class="kpi__value">' + n(b.total_kg) +
-    '</div><div class="kpi__unit">kg parchment · ' + rows.length + " bins</div>" +
+    '</div><div class="kpi__unit">kg estate parchment · ' + rows.length + " bins" + (og ? " · outgrower bin listed apart" : "") + "</div>" +
     (list ? '<div class="binlist">' + list + "</div>" : "") + "</div>";
 }
 function splitCard(label, value, unit, parts) {
@@ -3500,7 +3652,7 @@ function openOutgrower(name) {
       figs([["Bookings", n(s.bookings || 0)], ["Booked kg", n(s.booked_kg || 0)], ["Received kg", n(s.received_kg || 0)],
         ["At the mill", n(s.at_mill_kg || 0)], ["Clean in store", n(s.in_store_kg || 0)], ["Dispatched", n(s.dispatched_kg || 0)],
         ["Clean milled", n(s.clean_kg || 0)], ["Invoiced", cur + " " + n(s.invoiced || 0)], ["Outstanding", cur + " " + n(s.outstanding || 0, 2)]]) +
-      '<div class="note">The outgrower virtual bin (bags, kg and type P1/P2/P3 held for them) comes in the next round, on this page.</div>' +
+      '<div id="og-binrows"></div>' +
       "<h4>Bookings</h4>" + (o.bookings.length ? '<table class="minitbl"><thead><tr><th>Outturn</th><th>Due</th><th>Types</th><th class="num">Booked</th><th class="num">Received</th><th class="num">Clean</th><th>Status</th></tr></thead><tbody>' +
         o.bookings.map(function (b) {
           return '<tr class="click" data-bk="' + esc(b.name) + '"><td>' + esc(b.outturn) + "</td><td>" + fd(b.date) + "</td><td>" + esc(b.types.join("/")) +
@@ -3517,6 +3669,17 @@ function openOutgrower(name) {
     $("dr-body").querySelectorAll("[data-bk]").forEach(function (r) { r.addEventListener("click", function () { openBooking(r.dataset.bk); }); });
     $("og-book").addEventListener("click", function () {
       closeDrawer(); goView("bookings"); setTimeout(function () { $("bk-grower").value = o.name; }, 400);
+    });
+    api("outgrowerapi.get_outgrower_bin").then(function (b) {
+      var mine = (b.rows || []).filter(function (r) { return r.grower === o.name; });
+      if (!b.warehouse || !$("og-binrows")) return;
+      $("og-binrows").innerHTML = "<h4>In the outgrower bin</h4>" + (mine.length ? '<table class="minitbl"><thead><tr><th>Outturn</th><th>Received</th><th>Type</th><th class="num">Bags</th><th class="num">kg</th></tr></thead><tbody>' +
+        mine.map(function (r) {
+          return r.lines.map(function (l) {
+            return "<tr><td>" + esc(r.outturn || "—") + "</td><td>" + fd(r.date) + "</td><td>" + esc(l.type) + '</td><td class="num">' + n(l.bags) + '</td><td class="num">' + n(l.kg) + "</td></tr>";
+          }).join("");
+        }).join("") + '</tbody></table><div class="note">Sent to the dry mill from Transfers → Outgrower Bin.</div>'
+        : '<div class="note">Nothing of theirs waiting in ' + esc(b.warehouse) + ".</div>");
     });
     var mk = $("og-mark"); if (mk) mk.addEventListener("click", function () {
       post("outgrowerapi.mark_outgrower", { name: o.name }).then(function () { toast("Moved to the Outgrower group."); loadOutgrowers(); openOutgrower(o.name); })

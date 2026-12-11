@@ -20,6 +20,8 @@
   "items",
   "section_break_result",
   "intake_stock_entry",
+  "received_into",
+  "mill_stock_entry",
   "gain_loss_stock_entry",
   "column_break_result",
   "amended_from",
@@ -108,7 +110,7 @@
    "label": "Items",
    "options": "Coffee Intake Item",
    "reqd": 1,
-   "description": "One row per parchment type. Auto-populated from the SO's parchment types on Sales Order selection — adjust actual qty received before submit."
+   "description": "One row per parchment type. Auto-populated from the SO's parchment types on Sales Order selection \u2014 adjust actual qty received before submit."
   },
   {
    "fieldname": "section_break_result",
@@ -121,7 +123,25 @@
    "label": "Intake Stock Entry",
    "options": "Stock Entry",
    "read_only": 1,
-   "description": "Populated on submit — the Material Receipt (outgrower) or Material Transfer (internal) that moved parchment into the dry mill."
+   "description": "Populated on submit \u2014 the Material Receipt (outgrower) or Material Transfer (internal) that moved parchment into the dry mill."
+  },
+  {
+   "fieldname": "received_into",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "label": "Received Into",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "The outgrower bin when Coffee Settings \u2192 Outgrower Bin is set, else the dry mill."
+  },
+  {
+   "fieldname": "mill_stock_entry",
+   "fieldtype": "Link",
+   "options": "Stock Entry",
+   "label": "Sent to Mill",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Transfer from the outgrower bin to the dry mill."
   },
   {
    "fieldname": "gain_loss_stock_entry",
@@ -178,7 +198,7 @@
    "label": "Stock Entry"
   }
  ],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-11 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Intake",

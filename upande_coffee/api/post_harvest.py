@@ -92,7 +92,8 @@ def _open_rows():
 		"""select e.drying_table, e.coffee_type, e.route, e.anaerobic_container, e.debes_quantity debes,
 			da.name assignment, da.batch, da.start_date, da.drying_status
 		from `tabDrying Table Entry` e join `tabDrying Assignment` da on da.name = e.parent
-		where e.parenttype = 'Drying Assignment' and da.docstatus = 0 and e.debes_quantity > 0""",
+		where e.parenttype = 'Drying Assignment' and da.docstatus = 0 and e.debes_quantity > 0
+			and ifnull(e.moved_to_bin, 0) = 0""",
 		as_dict=True,
 	)
 

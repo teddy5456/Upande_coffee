@@ -423,6 +423,11 @@ def on_submit_create_milled_stock(doc, method):
                 },
             )
 
+    # Milling is costed to the mill: Coffee Settings → Milling Cost Centre /
+    # Milling Cost Account (Kaitet: Mill - KL, 50101205 - Milling Costs - KL).
+    for row in se.items:
+        row.cost_center = settings.get("milling_cost_center") or row.get("cost_center")
+        row.expense_account = settings.get("milling_expense_account") or row.get("expense_account")
     apply_coffee_defaults(se)
     se.insert(ignore_permissions=True)
     se.submit()

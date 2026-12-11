@@ -1,11 +1,13 @@
 # Copyright (c) 2026, Upande and contributors
 # For license information, please see license.txt
 
-"""Bins hold one parchment type each (Coffee Settings → Bins).
+"""Bins in Coffee Settings → Bins.
 
 With the table empty nothing is checked (as before). Once it has rows, dry
-coffee off the tables may only go to an in-use bin of its own type and within
-the bin's capacity."""
+coffee off the tables may only go to an in-use bin, within its capacity, and,
+when the bin is given a parchment type, only coffee of that type. A bin with
+no type is a mixed bin: each type is still its own item in it, so the bin's
+stock reads by type."""
 
 import frappe
 from frappe import _
@@ -78,12 +80,12 @@ def suggest(parchment_type, kg=0):
 	"""In-use bins of this type, most room first."""
 	out = []
 	for r in bin_rows():
-		if r.parchment_type != parchment_type:
+		if r.parchment_type and r.parchment_type != parchment_type:
 			continue
 		held = flt(sum(held_kg(r.warehouse).values()), 3)
 		room = _room(r)
 		out.append({"warehouse": r.warehouse, "held_kg": held, "room_kg": room,
-			"fits": room is None or room + 0.001 >= flt(kg)})
+			"fits": room is None or room + 0.001 >= flt(kg), "mixed": not r.parchment_type})
 	out.sort(key=lambda x: (not x["fits"], -(x["room_kg"] if x["room_kg"] is not None else 1e12)))
 	return out
 
@@ -99,8 +101,6 @@ def check_settings(settings):
 		if r.warehouse in seen:
 			frappe.throw(_("Bins row {0}: {1} is listed twice.").format(r.idx, r.warehouse))
 		seen.add(r.warehouse)
-		if r.active and not r.parchment_type:
-			frappe.throw(_("Bins row {0}: give {1} its parchment type.").format(r.idx, r.warehouse))
 		held = held_by_type(r.warehouse)
 		was = before.get(r.warehouse)
 		if was and r.parchment_type != was and flt(held.get(was)) > 0:

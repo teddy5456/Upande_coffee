@@ -37,6 +37,7 @@
   "column_break_removal",
   "table_removals",
   "type_removals",
+  "early_removals",
   "stock_tab",
   "stock_section",
   "repack_created",
@@ -223,6 +224,16 @@
    "options": "Drying Type Removal"
   },
   {
+   "fieldname": "early_removals",
+   "fieldtype": "Table",
+   "label": "Tables Already Moved to Bins",
+   "options": "Drying Early Removal",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:(doc.early_removals||[]).length",
+   "description": "Tables taken off before the batch finished (Coffee dashboard \u2192 Drying). Their coffee is already in the bins; the removal above covers the rest."
+  },
+  {
    "fieldname": "stock_tab",
    "fieldtype": "Tab Break",
    "label": "Stock Movement"
@@ -237,7 +248,8 @@
    "fieldname": "repack_created",
    "fieldtype": "Check",
    "label": "Repack Entry Created",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "tables_loaded",
@@ -260,7 +272,8 @@
    "fieldtype": "Link",
    "label": "Linked Repack Entry",
    "options": "Stock Entry",
-   "read_only": 1
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "column_break_stock",
@@ -282,7 +295,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-01 21:00:00.000000",
+ "modified": "2026-12-11 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Drying Assignment",

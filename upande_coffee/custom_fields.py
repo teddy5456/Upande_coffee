@@ -217,6 +217,27 @@ def create_coffee_custom_fields():
 					"description": "Coffee SO this outturn was milled for. Setting this fetches the outturn number and pins the audit chain SO → Coffee Intake → Outturn.",
 					"module": "Upande Coffee",
 				},
+				{
+					"fieldname": "custom_allocated_customer",
+					"fieldtype": "Link",
+					"label": "Allocated to Buyer",
+					"options": "Customer",
+					"insert_after": "custom_source_sales_order",
+					"allow_on_submit": 1,
+					"read_only": 1,
+					"description": "Estate outturns: the buyer this clean coffee is set aside for (Coffee dashboard → Milled).",
+					"module": "Upande Coffee",
+				},
+				{
+					"fieldname": "custom_allocated_sales_order",
+					"fieldtype": "Link",
+					"label": "Buyer's Sales Order",
+					"options": "Sales Order",
+					"insert_after": "custom_allocated_customer",
+					"allow_on_submit": 1,
+					"read_only": 1,
+					"module": "Upande Coffee",
+				},
 			],
 			# ── Delivery Note Item (row-level: same grade may repeat across
 			#    rows, each row tied to its own outturn) ───────────────────────

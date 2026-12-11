@@ -26,7 +26,7 @@
    "options": "Parchment Type",
    "in_list_view": 1,
    "columns": 2,
-   "description": "The one type this bin holds."
+   "description": "Blank = the bin takes any type (mixed bin). Set it to keep the bin to one type."
   },
   {
    "fieldname": "capacity_kg",
@@ -46,7 +46,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-11 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Bin Setting",

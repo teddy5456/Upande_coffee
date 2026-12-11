@@ -23,7 +23,7 @@ def set_latest(drying_table):
 def open_assignment(drying_table):
 	rows = frappe.db.sql("""select da.name from `tabDrying Assignment` da
 		join `tabDrying Table Entry` e on e.parent = da.name and e.parenttype = 'Drying Assignment'
-		where e.drying_table = %s and da.docstatus = 0 and e.debes_quantity > 0
+		where e.drying_table = %s and da.docstatus = 0 and e.debes_quantity > 0 and ifnull(e.moved_to_bin, 0) = 0
 		order by da.start_date desc, da.creation desc limit 1""", drying_table)
 	return rows[0][0] if rows else None
 

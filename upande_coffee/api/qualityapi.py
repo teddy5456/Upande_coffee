@@ -326,6 +326,7 @@ def get_drying_tables():
 		JOIN `tabDrying Assignment` da ON da.name = dte.parent
 		WHERE dte.parenttype = 'Drying Assignment' AND da.docstatus < 2
 		  AND da.drying_status != 'Completed' AND IFNULL(da.batch, '') != ''
+		  AND IFNULL(dte.moved_to_bin, 0) = 0
 		GROUP BY dte.drying_table, da.batch, dte.coffee_type""",
 		as_dict=True,
 	)

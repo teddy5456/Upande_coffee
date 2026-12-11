@@ -1,0 +1,95 @@
+{
+ "actions": [],
+ "creation": "2026-12-11 16:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "drying_table",
+  "coffee_type",
+  "wet_kg",
+  "final_weight_kg",
+  "target_bin",
+  "moisture_pct",
+  "posting_date",
+  "stock_entry"
+ ],
+ "fields": [
+  {
+   "fieldname": "drying_table",
+   "fieldtype": "Link",
+   "label": "Drying Table",
+   "options": "Drying Table",
+   "in_list_view": 1,
+   "columns": 2,
+   "read_only": 1
+  },
+  {
+   "fieldname": "coffee_type",
+   "fieldtype": "Data",
+   "label": "Coffee Type",
+   "in_list_view": 1,
+   "columns": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "wet_kg",
+   "fieldtype": "Float",
+   "label": "Wet kg Off Table",
+   "in_list_view": 1,
+   "columns": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "final_weight_kg",
+   "fieldtype": "Float",
+   "label": "Dry kg",
+   "in_list_view": 1,
+   "columns": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "target_bin",
+   "fieldtype": "Link",
+   "label": "Bin",
+   "options": "Warehouse",
+   "in_list_view": 1,
+   "columns": 2,
+   "read_only": 1
+  },
+  {
+   "fieldname": "moisture_pct",
+   "fieldtype": "Float",
+   "label": "Moisture %",
+   "read_only": 1
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "Moved On",
+   "in_list_view": 1,
+   "columns": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "label": "Stock Entry",
+   "options": "Stock Entry",
+   "in_list_view": 1,
+   "columns": 2,
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-11 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Drying Early Removal",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

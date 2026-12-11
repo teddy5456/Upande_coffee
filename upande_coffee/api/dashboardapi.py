@@ -283,7 +283,23 @@ def _bin_stock():
 	res = sorted(out.values(), key=lambda x: (len(x["bin"]), x["bin"]))
 	for o in res:
 		o["types"] = [{"type": k, "kg": v} for k, v in sorted(o["types"].items(), key=lambda x: -x[1])]
-	return {"rows": res, "total_kg": sum(o["kg"] for o in res)}
+	return {"rows": res, "total_kg": sum(o["kg"] for o in res), "outgrower": _outgrower_bin_stock()}
+
+
+def _outgrower_bin_stock():
+	"""The shared outgrower virtual bin (growers' coffee, not Kaitet's), by type."""
+	wh = frappe.db.get_single_value("Coffee Settings", "outgrower_bin_warehouse")
+	if not wh:
+		return None
+	from upande_coffee.api.outgrowerapi import short_type
+
+	types = {}
+	for r in frappe.get_all("Bin", filters={"warehouse": wh, "actual_qty": ["!=", 0]},
+			fields=["item_code", "actual_qty"], limit_page_length=0):
+		t = short_type(r.item_code)
+		types[t] = types.get(t, 0) + flt(r.actual_qty)
+	return {"bin": wh.rsplit(" - ", 1)[0], "warehouse": wh, "kg": sum(types.values()),
+		"types": [{"type": k, "kg": v} for k, v in sorted(types.items(), key=lambda x: -x[1])]}
 
 
 def _paid_out(from_date, to_date):
@@ -499,6 +515,23 @@ def get_drying(from_date=None, to_date=None, season=None):
 		"Drying Table",
 		fields=["name", "status", "current_batch", "current_coffee_type", "current_debes", "date_loaded"],
 	)
+	# what is on each table now, from the open batches (the Drying Table
+	# current_* fields are a cache that can drift)
+	live = {}
+	for r in frappe.db.sql("""select e.drying_table, da.batch, da.start_date, e.coffee_type, e.debes_quantity
+			from `tabDrying Table Entry` e join `tabDrying Assignment` da on da.name = e.parent
+			where e.parenttype = 'Drying Assignment' and da.docstatus = 0 and da.drying_status != 'Completed'
+			  and e.debes_quantity > 0 and ifnull(e.moved_to_bin, 0) = 0
+			order by da.start_date asc""", as_dict=True):
+		t = live.setdefault(r.drying_table, {"batch": r.batch, "date": r.start_date, "debes": 0, "types": set()})
+		t["debes"] += flt(r.debes_quantity)
+		t["types"].add(r.coffee_type)
+	for t in tables:
+		x = live.get(t.name)
+		t.current_batch = x["batch"] if x else None
+		t.current_debes = x["debes"] if x else 0
+		t.current_coffee_type = (next(iter(x["types"])) if len(x["types"]) == 1 else "Mixed") if x else None
+		t.date_loaded = x["date"] if x else None
 	latest = _latest_moisture()
 	readiness = _readiness_counts()
 	actives = [flt(r.moisture_percentage) for r in latest.values() if r.moisture_percentage is not None]

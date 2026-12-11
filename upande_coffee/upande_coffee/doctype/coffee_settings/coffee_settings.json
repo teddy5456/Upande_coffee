@@ -40,6 +40,11 @@
   "outturn_lot_resets",
   "bins_section",
   "post_harvest_bins",
+  "bins_mill_section",
+  "outgrower_bin_warehouse",
+  "column_break_bins_mill",
+  "milling_cost_center",
+  "milling_expense_account",
   "weighbridge_tab",
   "weighbridge_intro",
   "weighbridge_loaded",
@@ -133,7 +138,7 @@
   },
   {
    "default": "7",
-   "description": "Kilograms of cherry it takes to make one kilogram of clean coffee. The dashboard and the daily email divide cherry kg by this to show expected clean coffee (7 means cherry ÷ 7). An estimate only -- never used in an accounting entry.",
+   "description": "Kilograms of cherry it takes to make one kilogram of clean coffee. The dashboard and the daily email divide cherry kg by this to show expected clean coffee (7 means cherry \u00f7 7). An estimate only -- never used in an accounting entry.",
    "fieldname": "cherry_to_clean_ratio",
    "fieldtype": "Float",
    "label": "Cherry to Clean Ratio (kg cherry per kg clean)",
@@ -213,7 +218,7 @@
    "fieldname": "endebess_section",
    "fieldtype": "Section Break",
    "label": "Endebess (Outgrower)",
-   "description": "Point these at whatever names you used when creating the service Items, Price List, and Grower Type attribute in the UI. Leave blank to disable auto-populate — the SO items table then stays fully manual."
+   "description": "Point these at whatever names you used when creating the service Items, Price List, and Grower Type attribute in the UI. Leave blank to disable auto-populate \u2014 the SO items table then stays fully manual."
   },
   {
    "description": "Price List rates are pulled from when auto-populating the SO items table. Falls back to the SO's own selling_price_list.",
@@ -347,6 +352,36 @@
    "description": "Each bin holds one parchment type. Dry coffee off the tables may only go to an in-use bin of its type, within capacity. Leave the table empty to switch the check off."
   },
   {
+   "fieldname": "bins_mill_section",
+   "fieldtype": "Section Break",
+   "label": "Outgrower Bin & Milling Costs"
+  },
+  {
+   "fieldname": "outgrower_bin_warehouse",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "label": "Outgrower Bin",
+   "description": "One shared virtual bin. When set, outgrower parchment is received here (bags, kg, type, batch = outturn-type) and sent to the dry mill per outturn. Blank = received straight into the dry mill, as before."
+  },
+  {
+   "fieldname": "column_break_bins_mill",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "milling_cost_center",
+   "fieldtype": "Link",
+   "options": "Cost Center",
+   "label": "Milling Cost Centre",
+   "description": "Cost centre on the milling stock entry (parchment to clean coffee). Blank = the coffee stock cost centre."
+  },
+  {
+   "fieldname": "milling_expense_account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "label": "Milling Cost Account",
+   "description": "Difference account on the milling stock entry. Blank = the coffee stock adjustment account."
+  },
+  {
    "fieldname": "coffee_tab",
    "fieldtype": "Tab Break",
    "label": "Coffee"
@@ -359,7 +394,7 @@
   {
    "fieldname": "weighbridge_intro",
    "fieldtype": "HTML",
-   "options": "<p class=\"text-muted small\">These are the same weighing settings as <a href=\"/app/sensor-settings\">Sensor Settings → Weights &amp; Scales</a>: saving here saves them there, and the weighbridge PC picks them up at its next sync. Reset a PC's PIN with the button in its Scales row.</p>"
+   "options": "<p class=\"text-muted small\">These are the same weighing settings as <a href=\"/app/sensor-settings\">Sensor Settings \u2192 Weights &amp; Scales</a>: saving here saves them there, and the weighbridge PC picks them up at its next sync. Reset a PC's PIN with the button in its Scales row.</p>"
   },
   {
    "fieldname": "weighbridge_loaded",
@@ -610,7 +645,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 18:00:00",
+ "modified": "2026-12-11 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Settings",

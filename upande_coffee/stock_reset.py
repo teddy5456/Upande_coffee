@@ -287,7 +287,7 @@ def open_drying_by_type():
 	for r in frappe.db.sql(
 		"""SELECT dte.coffee_type, SUM(dte.debes_quantity) AS debes FROM `tabDrying Table Entry` dte
 		JOIN `tabDrying Assignment` da ON da.name = dte.parent
-		WHERE da.docstatus = 0 GROUP BY dte.coffee_type""",
+		WHERE da.docstatus = 0 AND IFNULL(dte.moved_to_bin, 0) = 0 GROUP BY dte.coffee_type""",
 		as_dict=True,
 	):
 		ptype = parchment.parchment_type_for(r.coffee_type, throw=False) or r.coffee_type
