@@ -1150,7 +1150,7 @@ body.sb-collapsed{--sbw:64px}
 <div class="view" id="v-journey">
   <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Milling</div>
   <h1 class="pagehead__title">Outturn Journey</h1><p class="pagehead__sub">One booking from intake to dispatch: loads received, milling, charges, dispatch or sale, each step done here</p></div>
-  <div class="pagehead__tools"><button class="iconbtn" id="jr-refresh" title="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div></div>
+  <div class="pagehead__tools"><button class="btn btn--sm" id="jr-new" title="Book a grower's or the estate's coffee in; it opens here when created">New booking</button><button class="iconbtn" id="jr-refresh" title="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div></div>
   <div id="jr-err"></div>
   <div class="jr-stages" id="jr-stages"></div>
   <div class="jr-grid">
@@ -2936,6 +2936,7 @@ document.querySelectorAll(".snav[data-view]").forEach(function (b) {
     document.querySelectorAll(".view").forEach(function (v) { v.classList.toggle("on", v.id === "v-" + b.dataset.view); });
     // operational views always reload — stock and queues change under you
     _ACTIVE_VIEW = b.dataset.view;
+    if (b.dataset.view !== "bookings") BK_BACK = false;  // left the form without creating: stop the return trip
     var fn = VIEW_LOADERS[b.dataset.view];
     if (fn) fn();
   });
@@ -3043,6 +3044,7 @@ $("bk-create").addEventListener("click", function () {
       n(r.net_weight, 1) + " kg · charges " + (r.currency || "") + " " + n(r.grand_total, 2) + ".");
     $("bk-rows").innerHTML = ""; bkAddRow(); $("bk-outturn").value = "";
     refreshBookings();
+    if (BK_BACK) { BK_BACK = false; JR.sel = r.name; goView("journey"); }  // started from Outturn Journey: open it there
   })
     .catch(function (e) { toast(e.message); });
 });
@@ -3932,6 +3934,7 @@ fetch("/api/method/frappe.auth.get_logged_user", { credentials: "same-origin", h
 
 /* ── Outturn Journey: one booking from intake to dispatch ───────────────── */
 var JR = { stage: "", sel: null, d: null, rows: [], buyers: null, form: null };
+var BK_BACK = false;  // set by Outturn Journey → New booking
 function loadJourney() {
   var so = new URLSearchParams(location.search).get("so");
   if (so && !JR.sel) JR.sel = so;
@@ -4305,6 +4308,11 @@ function jrWire() {
 }
 $("jr-q").addEventListener("input", function () { clearTimeout(JR.t); JR.t = setTimeout(jrList, 300); });
 $("jr-refresh").addEventListener("click", function () { jrList(); if (JR.sel) jrOpen(JR.sel); });
+// New booking from the journey: the Bookings form does the work, then the new booking opens here
+$("jr-new").addEventListener("click", function () {
+  goView("bookings"); BK_BACK = true;
+  toast("New booking: pick the grower and the parchment types, then Create. It opens in Outturn Journey.");
+});
 api("millingapi.get_defaults").then(function (m) { JR_BAG = m.bag_kg || 60; }).catch(function () {});
 
 })();
