@@ -643,7 +643,15 @@ def create_dispatch_note(outturn_name):
     bag_kg = _bag_kg()
     dn = frappe.new_doc("Delivery Note")
     dn.update({"customer": so.customer, "company": so.company, "posting_date": frappe.utils.nowdate(),
-        "instructions": f"Clean coffee of outturn {doc.outturn_number or doc.name} returned to {so.customer}."})
+        "instructions": f"Clean coffee of outturn {doc.outturn_number or doc.name} returned to {so.customer}.",
+        # the grower's own currency: a USD grower's ledger takes no KES note, even at rate 0
+        "currency": so.currency, "conversion_rate": so.conversion_rate or 1,
+        "selling_price_list": so.selling_price_list})
+    dn.price_list_currency = frappe.db.get_value("Price List", dn.selling_price_list, "currency")
+    if dn.price_list_currency == dn.currency:
+        dn.plc_conversion_rate = dn.conversion_rate
+    elif so.price_list_currency == dn.price_list_currency:
+        dn.plc_conversion_rate = so.plc_conversion_rate
     for f in ("business_unit", "custom_business_unit", "custom_farm"):
         if so.get(f) and dn.meta.has_field(f):
             dn.set(f, so.get(f))
