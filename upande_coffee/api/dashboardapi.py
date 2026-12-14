@@ -687,15 +687,23 @@ def _outturn_next_steps(rows):
 
 @frappe.whitelist()
 def get_dispatch(from_date=None, to_date=None, season=None):
+	"""Clean coffee that left: submitted Delivery Notes with rows tied to an outturn,
+	weighed by those rows' kg (charges notes and their tonne/bag lines stay out)."""
 	from_date, to_date = _dates(from_date, to_date, season)
-	f = _between(_bu_filters("Delivery Note", {"docstatus": 1}), "posting_date", from_date, to_date)
-	dns = frappe.get_all(
-		"Delivery Note",
-		filters=f,
-		fields=["name", "posting_date", "customer", "customer_name", "total_qty", "set_warehouse"],
-		order_by="posting_date desc",
-		limit_page_length=200,
-	)
+	cond, vals = ["dn.docstatus = 1", "IFNULL(dni.custom_outturn_number, '') != ''"], {}
+	if from_date:
+		cond.append("dn.posting_date >= %(from_date)s")
+		vals["from_date"] = from_date
+	if to_date:
+		cond.append("dn.posting_date <= %(to_date)s")
+		vals["to_date"] = to_date
+	dns = frappe.db.sql(
+		"""SELECT dn.name, dn.posting_date, dn.customer, dn.customer_name, dn.set_warehouse,
+			dn.weighbridge_ticket, SUM(COALESCE(dni.stock_qty, dni.qty)) AS total_qty
+		FROM `tabDelivery Note` dn JOIN `tabDelivery Note Item` dni ON dni.parent = dn.name
+		WHERE {0}
+		GROUP BY dn.name ORDER BY dn.posting_date DESC, dn.name DESC LIMIT 200""".format(" AND ".join(cond)),
+		vals, as_dict=True)
 	by_customer, monthly = {}, {}
 	for d in dns:
 		c = d.customer_name or d.customer or "—"

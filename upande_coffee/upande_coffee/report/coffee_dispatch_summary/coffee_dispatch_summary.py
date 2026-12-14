@@ -12,10 +12,6 @@ import frappe
 from frappe import _
 
 
-COFFEE_GRADES = ("AA", "AB", "C", "PB", "E", "T", "TT", "MH", "ML",
-                 "NH", "NL", "HE", "UG", "UG1", "UG2")
-
-
 def execute(filters=None):
     filters = frappe._dict(filters or {})
     columns = get_columns()
@@ -46,10 +42,10 @@ def get_columns():
 
 
 def get_data(filters):
-    conditions = [
-        "dn.docstatus = 1",
-        "dn.custom_delivery_type = 'Coffee Dispatch'",
-    ]
+    """Clean coffee that left on a submitted Delivery Note: every DN row tied to
+    an outturn (custom_outturn_number, or an {outturn}-{grade} batch). Charge
+    rows (milling, handling, transport, bags) carry no outturn and drop out."""
+    conditions = ["dn.docstatus = 1", "os.name IS NOT NULL"]
     params = {}
 
     if filters.get("from_date"):
@@ -64,10 +60,6 @@ def get_data(filters):
         conditions.append("dn.customer = %(customer)s")
         params["customer"] = filters.customer
 
-    if filters.get("grade"):
-        conditions.append("UPPER(dni.item_code) = UPPER(%(grade)s)")
-        params["grade"] = filters.grade
-
     where = " AND ".join(conditions)
 
     # Pick ONE best Sales Invoice Item per DN line: prefer submitted
@@ -80,14 +72,13 @@ def get_data(filters):
             dn.customer                      AS customer,
             dn.currency                      AS currency,
             dni.name                         AS dni_name,
-            dni.item_code                    AS grade,
-            dni.batch_no                     AS batch_no,
-            dni.qty                          AS bags,
+            dni.item_code                    AS item_code,
+            dni.custom_no_of_bags            AS no_of_bags,
             COALESCE(dni.stock_qty, dni.qty) AS kgs_raw,
+            dni.qty                          AS qty,
             dni.uom                          AS uom,
             dni.rate                         AS rate,
             dni.amount                       AS amount,
-            dni.warehouse                    AS warehouse,
             dni.against_sales_invoice        AS si_from_item,
             (
                 SELECT sii.parent
@@ -107,17 +98,14 @@ def get_data(filters):
                 ORDER BY sii.docstatus DESC, sii.creation DESC
                 LIMIT 1
             )                                AS si_docstatus,
-            b.is_internal                    AS is_internal,
-            os.grower                        AS grower,
-            os.name                          AS outturn_number
+            os.name                          AS outturn_number,
+            os.grower                        AS grower
         FROM `tabDelivery Note` dn
         JOIN `tabDelivery Note Item` dni ON dni.parent = dn.name
         LEFT JOIN `tabOutturn Statement` os
-            ON dni.batch_no IS NOT NULL
-           AND dni.batch_no != ''
-           AND os.name = SUBSTRING_INDEX(dni.batch_no, '-', 1)
-        LEFT JOIN `tabBooking` b
-            ON b.name = os.outturn_number
+            ON os.docstatus = 1
+           AND os.name = COALESCE(NULLIF(dni.custom_outturn_number, ''),
+                                  SUBSTRING_INDEX(NULLIF(dni.batch_no, ''), '-', 1))
         WHERE {where}
         ORDER BY dn.posting_date DESC, dn.name, dni.idx
         """,
@@ -125,45 +113,48 @@ def get_data(filters):
         as_dict=True,
     )
 
+    from upande_coffee.ownership import internal_customers, is_outgrower_outturn
+
+    suffix = frappe.db.get_single_value("Coffee Settings", "endebess_og_suffix") or "-OG"
+    bag_kg = frappe.db.get_single_value("Coffee Settings", "bag_weight_kg") or 60
+    internal = internal_customers()
+    grades, outgrower = {}, {}
+
+    def grade_of(outturn, item_code):
+        if outturn not in grades:
+            grades[outturn] = {
+                (g.item_code or g.grade): g.grade
+                for g in frappe.get_all("Outturn Details", filters={"parent": outturn, "parenttype": "Outturn Statement"},
+                                        fields=["grade", "item_code"])
+            }
+        base = item_code[: -len(suffix)] if suffix and item_code.endswith(suffix) else item_code
+        return grades[outturn].get(base)
+
     scope = (filters.get("scope") or "All").lower()
+    want_grade = (filters.get("grade") or "").upper().strip()
     si_label = {0: "Draft", 1: "Submitted"}
     result = []
     for r in rows:
-        grade_up = (r.grade or "").upper().strip()
-        if grade_up not in COFFEE_GRADES:
-            # Skip non-grade rows (e.g. Transport, Handling, Milling charge items)
+        grade = grade_of(r.outturn_number, r.item_code or "")
+        if not grade:
+            continue  # not one of the outturn's grades (a charge row that carried the outturn)
+        grade_up = grade.upper().strip()
+        if want_grade and grade_up != want_grade and not grade_up.endswith(" " + want_grade):
             continue
 
-        grower = r.grower or ""
-        customer_up = (r.customer or "").upper()
-        # Endebess classification:
-        #  1. Explicit: booking.is_internal = 1 via outturn trace
-        #  2. Explicit: grower name contains ENDEBESS
-        #  3. Fallback for missing batch_no: Endebess ships its own internal
-        #     clean coffee (no outturn link) — treat as Endebess unless
-        #     the customer is clearly an outgrower coffee farmer.
-        is_endebess = bool(r.is_internal) or "ENDEBESS" in grower.upper()
-        if not r.outturn_number and not is_endebess:
-            # No outturn linkage — default to Endebess (internal stock)
-            # unless the *customer* is itself an outgrower (unusual case).
-            is_endebess = True
-
-        if scope == "endebess only" and not is_endebess:
+        if r.outturn_number not in outgrower:
+            outgrower[r.outturn_number] = is_outgrower_outturn(
+                frappe.get_doc("Outturn Statement", r.outturn_number), internal)
+        is_estate = not outgrower[r.outturn_number]
+        if scope == "endebess only" and not is_estate:
             continue
-        if scope == "no endebess" and is_endebess:
+        if scope == "no endebess" and is_estate:
             continue
 
         kgs = float(r.kgs_raw or 0)
-        # Kg UOM rows already have stock_qty in kg; Bag UOM rows need qty*weight.
-        # Use stock_qty (always kg) where possible; fall back to bags * 60.
-        if not kgs and r.uom and r.uom.lower() in ("bag", "bags"):
-            kgs = float(r.bags or 0) * 60
-
-        bags = float(r.bags or 0)
-        if r.uom and r.uom.lower() in ("kg", "kgs", "kilogram"):
-            # qty is in kg in this case — derive bag count from kgs / 60
-            kgs = kgs or float(r.bags or 0)
-            bags = kgs / 60.0 if kgs else 0
+        if r.uom and r.uom.lower() in ("bag", "bags"):
+            kgs = kgs if kgs != float(r.qty or 0) else float(r.qty or 0) * bag_kg
+        bags = float(r.no_of_bags) if r.no_of_bags else (kgs // bag_kg)
 
         sales_invoice = r.si_from_item or r.si_from_lookup
         si_status = ""
@@ -173,10 +164,10 @@ def get_data(filters):
         result.append({
             "delivery_date":   r.delivery_date,
             "outturn_number":  r.outturn_number,
-            "grower":          grower or ("Endebess" if is_endebess else ""),
-            "source":          "Endebess" if is_endebess else "Outgrower",
+            "grower":          r.grower or ("Endebess" if is_estate else r.customer),
+            "source":          "Endebess" if is_estate else "Outgrower",
             "grade":           grade_up,
-            "bags":            round(bags, 0) if r.uom and r.uom.lower() in ("bag", "bags") else round(bags, 2),
+            "bags":            bags,
             "kgs":             round(kgs, 1),
             "bags_60kg":       round(kgs / 60.0, 2) if kgs else 0,
             "delivery_note":   r.delivery_note,

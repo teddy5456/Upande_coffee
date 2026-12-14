@@ -294,10 +294,9 @@ def sync_endebess_service_items(doc, method=None):
 
 def validate_outturn_limits(doc, method=None):
 	"""Block dispatching/invoicing more of a grade than the outturn holds,
-	counting rows in this document plus previously submitted documents."""
-	if not is_coffee_document(doc):
-		return
-
+	counting rows in this document plus previously submitted documents.
+	Any row that names an outturn is checked, whatever the business unit:
+	notes made from the desk or the charges flow can lack it."""
 	totals = {}
 	for row in doc.items:
 		outturn = row.get("custom_outturn_number")
