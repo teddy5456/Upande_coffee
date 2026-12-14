@@ -4095,14 +4095,14 @@ function jrMilling(cls) {
     var acts = o.docstatus === 0 ? jrBtn("submit-outturn", "Submit", o.name) + jrBtn("edit-outturn", "Edit", o.name, 1) + (d.can.delete_outturn ? jrBtn("delete-outturn", "Delete", o.name, 1) : "")
       : jrBtn("undo-outturn", "Undo", o.name, 1);
     return '<div class="jr-ot"><div class="jr-row"><div>' + deskLink("outturn-statement", o.name) + " " + jrState(o.docstatus, ["Draft", "Milled", "Cancelled"]) +
-      ' <span style="font:400 12px var(--meta);color:var(--ink-mute)">' + n(o.parchment_kg) + " kg parchment → " + n(o.clean_kg) + " kg clean · loss " + n(o.loss, 1) + "%</span></div>" +
+      ' <span style="font:400 12px var(--meta);color:var(--ink-mute)">' + n(o.parchment_kg) + " kg received" + (o.empty_bags_kg ? " − " + n(o.empty_bags_kg) + " kg empty bags = " + n(o.input_kg) + " kg input" : "") + " → " + n(o.clean_kg) + " kg clean · loss " + n(o.loss, 1) + "%</span></div>" +
       '<div class="jr-acts">' + acts + "</div></div>" +
-      '<table class="minitbl" style="margin-top:8px"><thead><tr><th>Grade</th><th class="num">Bags</th><th class="num">Pockets kg</th><th class="num">kg</th>' + (o.docstatus === 1 ? '<th class="num">Still in store</th>' : "") + "</tr></thead><tbody>" +
+      '<table class="minitbl" style="margin-top:8px"><thead><tr><th>Grade</th><th class="num">Bags</th><th class="num">Pockets kg</th><th>Class</th><th class="num">kg</th>' + (o.docstatus === 1 ? '<th class="num">Still in store</th>' : "") + "</tr></thead><tbody>" +
       o.grades.map(function (g) {
         var left = (o.left.filter(function (x) { return x.grade === g.grade; })[0] || {}).kg;
-        return "<tr><td>" + esc(g.short) + '</td><td class="num">' + n(g.bags) + '</td><td class="num">' + n(g.pockets, 1) + '</td><td class="num">' + n(g.kg) + "</td>" +
+        return "<tr><td>" + esc(g.short) + '</td><td class="num">' + n(g.bags) + '</td><td class="num">' + n(g.pockets, 1) + "</td><td>" + esc(g.mill_class || "") + '</td><td class="num">' + n(g.kg) + "</td>" +
           (o.docstatus === 1 ? '<td class="num">' + n(left || 0) + "</td>" : "") + "</tr>";
-      }).join("") + "</tbody></table></div>";
+      }).join("") + "</tbody>" + jrGradeTotals(o.grades, o.docstatus === 1 ? o.left : null) + "</table></div>";
   }).join("") || (JR.form && JR.form.kind === "outturn" ? "" : '<div class="emptybox" style="padding:12px">Not milled yet.</div>');
   if (JR.form && JR.form.kind === "outturn") body += jrOutturnForm();
   var meta = n(d.received_kg) + " kg received · " + n(d.milled_kg) + " kg milled · " + n(d.left_to_mill) + " kg left to mill · " + n(d.clean_kg) + " kg clean";
@@ -4113,28 +4113,44 @@ function jrOutturnForm() {
   var d = JR.d, f = JR.form;
   var have = {}; (f.grades || []).forEach(function (g) { have[g.grade] = g; });
   return '<div class="jr-form"><div style="font:600 13px var(--sans);margin-bottom:8px">' + (f.name ? "Change outturn " + esc(f.name) : "Record outturn") + "</div>" +
-    '<div class="formgrid" style="max-width:520px"><div class="field"><label>Parchment milled (kg)</label><input type="number" min="0" step="0.1" id="jr-ot-kg" value="' + esc(f.parchment_kg || d.left_to_mill || "") + '"></div>' +
+    '<div class="formgrid" style="max-width:640px"><div class="field"><label>Received Weight (kg)</label><input type="number" min="0" step="0.1" id="jr-ot-kg" value="' + esc(f.parchment_kg || d.left_to_mill || "") + '"></div>' +
+    '<div class="field"><label>Empty Bags Weight (kg)</label><input type="number" min="0" step="0.1" id="jr-ot-eb" value="' + esc(f.empty_bags_kg || "") + '"></div>' +
+    '<div class="field"><label>Input Weight (kg)</label><input type="text" id="jr-ot-in" readonly tabindex="-1" title="Received Weight minus Empty Bags Weight"></div>' +
     '<div class="field"><label>Comments</label><input type="text" id="jr-ot-cm" value="' + esc(f.comments || "") + '"></div></div>' +
-    '<table class="minitbl" style="max-width:520px"><thead><tr><th>Grade</th><th class="num">Bags</th><th class="num">Pockets (kg)</th><th class="num">kg</th></tr></thead><tbody>' +
+    '<table class="minitbl" style="max-width:640px"><thead><tr><th>Grade</th><th class="num">Bags</th><th class="num">Pockets (kg)</th><th>Class</th><th class="num">kg</th></tr></thead><tbody>' +
     d.grades.map(function (g) {
       var h = have[g] || {};
       return '<tr data-grade="' + esc(g) + '"><td>' + esc(jrShort(g)) + '</td><td><input type="number" min="0" step="1" class="jr-gb" value="' + esc(h.bags || "") + '"></td>' +
-        '<td><input type="number" min="0" step="0.1" class="jr-gp" value="' + esc(h.pockets || "") + '"></td><td class="num jr-gk">—</td></tr>';
-    }).join("") + '</tbody><tfoot><tr><td colspan="3" style="font-weight:600">Clean total</td><td class="num" id="jr-ot-total">0</td></tr></tfoot></table>' +
+        '<td><input type="number" min="0" step="0.1" class="jr-gp" value="' + esc(h.pockets || "") + '"></td>' +
+        '<td><input type="text" class="jr-gc" maxlength="20" style="width:64px" value="' + esc(h.mill_class || "") + '"></td><td class="num jr-gk">—</td></tr>';
+    }).join("") + '</tbody><tfoot><tr><td style="font-weight:600">Total</td><td class="num" id="jr-ot-bags">0</td><td class="num" id="jr-ot-pk">0</td><td></td><td class="num" id="jr-ot-total">0</td></tr></tfoot></table>' +
     '<div class="ft"><span id="jr-ot-loss"></span><span class="jr-acts">' + jrBtn("cancel-form", "Cancel", "", 1) + jrBtn("save-outturn", "Save draft", "0", 1) + jrBtn("save-outturn", "Submit outturn", "1") + "</span></div></div>";
 }
 var JR_BAG = 60;
 function jrOtTotals() {
-  var tot = 0;
+  var tot = 0, bags = 0, pk = 0;
   document.querySelectorAll(".jr-form tr[data-grade]").forEach(function (tr) {
-    var kg = (parseInt(tr.querySelector(".jr-gb").value, 10) || 0) * JR_BAG + (parseFloat(tr.querySelector(".jr-gp").value) || 0);
-    tr.querySelector(".jr-gk").textContent = kg ? n(kg) : "—"; tot += kg;
+    var b = parseInt(tr.querySelector(".jr-gb").value, 10) || 0, q = parseFloat(tr.querySelector(".jr-gp").value) || 0;
+    var kg = b * JR_BAG + q;
+    tr.querySelector(".jr-gk").textContent = kg ? n(kg) : "—"; tot += kg; bags += b; pk += q;
   });
   if (!$("jr-ot-total")) return;
   $("jr-ot-total").textContent = n(tot);
-  var p = parseFloat($("jr-ot-kg").value) || 0;
-  $("jr-ot-loss").textContent = p ? "Loss " + n(p - tot) + " kg (" + (Math.round((p - tot) / p * 1000) / 10) + "%)" : "";
+  $("jr-ot-bags").textContent = n(bags);
+  $("jr-ot-pk").textContent = n(pk, 1);
+  // Input Weight = Received Weight - Empty Bags Weight; the milling loss is measured on it
+  var rec = parseFloat($("jr-ot-kg").value) || 0, eb = parseFloat($("jr-ot-eb").value) || 0, p = rec ? rec - eb : 0;
+  $("jr-ot-in").value = rec ? n(p, 1) : "";
+  $("jr-ot-loss").textContent = p ? "Loss " + n(p - tot) + " kg (" + (Math.round((p - tot) / p * 1000) / 10) + "%) of the input weight" : "";
   $("jr-ot-loss").style.color = p && tot > p ? "var(--neg)" : "";
+}
+// totals row under an outturn's grades: bags, pockets, kg (and what is still in store once milled)
+function jrGradeTotals(grades, left) {
+  var b = 0, q = 0, k = 0, l = 0;
+  (grades || []).forEach(function (g) { b += g.bags || 0; q += g.pockets || 0; k += g.kg || 0; });
+  (left || []).forEach(function (x) { l += x.kg || 0; });
+  return '<tfoot><tr style="font-weight:600"><td>Total</td><td class="num">' + n(b) + '</td><td class="num">' + n(q, 1) + '</td><td></td><td class="num">' + n(k) + "</td>" +
+    (left ? '<td class="num">' + n(l) + "</td>" : "") + "</tr></tfoot>";
 }
 
 /* 4 charges (outgrower) / sale allocation (estate) */
@@ -4243,16 +4259,17 @@ function jrWire() {
       if (act === "add-outturn") { JR.form = { kind: "outturn" }; JR.busy = false; jrRender(); return; }
       if (act === "edit-outturn") {
         var o = d.outturns.filter(function (x) { return x.name === arg; })[0];
-        JR.form = { kind: "outturn", name: arg, parchment_kg: o.parchment_kg, comments: o.comments, grades: o.grades };
+        JR.form = { kind: "outturn", name: arg, parchment_kg: o.parchment_kg, empty_bags_kg: o.empty_bags_kg, comments: o.comments, grades: o.grades };
         JR.busy = false; jrRender(); return;
       }
       if (act === "save-outturn") {
         var grades = [];
         document.querySelectorAll(".jr-form tr[data-grade]").forEach(function (tr) {
-          grades.push({ grade: tr.dataset.grade, bags: tr.querySelector(".jr-gb").value || 0, pockets: tr.querySelector(".jr-gp").value || 0 });
+          grades.push({ grade: tr.dataset.grade, bags: tr.querySelector(".jr-gb").value || 0, pockets: tr.querySelector(".jr-gp").value || 0,
+            mill_class: tr.querySelector(".jr-gc").value || "" });
         });
         if (arg === "1" && !confirm(JR_CONFIRM["submit-outturn"])) return done();
-        return jrDo(post("journeyapi.save_outturn", { sales_order: so, parchment_kg: $("jr-ot-kg").value, grades: JSON.stringify(grades),
+        return jrDo(post("journeyapi.save_outturn", { sales_order: so, parchment_kg: $("jr-ot-kg").value, empty_bags_kg: $("jr-ot-eb").value || 0, grades: JSON.stringify(grades),
           comments: $("jr-ot-cm").value, name: JR.form.name || "", submit: arg }), arg === "1" ? "Outturn submitted." : "Outturn saved as draft.").then(done);
       }
       if (act === "submit-outturn") return jrDo(post("journeyapi.submit_outturn", { name: arg }), "Outturn submitted.");

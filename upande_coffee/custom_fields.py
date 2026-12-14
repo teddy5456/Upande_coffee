@@ -208,6 +208,43 @@ def create_coffee_custom_fields():
 			# outturn_statement.json field definition) — no separate
 			# display field needed.
 			"Outturn Statement": [
+				# Weights at the mill (first added by hand on Kaitet live; same fieldnames). 2026-12-14 naming:
+				# Received Weight (parchment_weight) - Empty Bags Weight (bag_weight) = Input Weight (initial_weight)
+				{
+					"fieldname": "gross_weight",
+					"fieldtype": "Float",
+					"label": "Gross Weight",
+					"insert_after": "column_break_1",
+					"precision": "3",
+					"hidden": 1,
+					"module": "Upande Coffee",
+				},
+				{
+					"fieldname": "bag_weight",
+					"fieldtype": "Float",
+					"label": "Empty Bags Weight (kg)",
+					"insert_after": "gross_weight",
+					"precision": "3",
+					"module": "Upande Coffee",
+				},
+				{
+					"fieldname": "total_bags",
+					"fieldtype": "Int",
+					"label": "Total Bags",
+					"insert_after": "bag_weight",
+					"read_only": 1,
+					"module": "Upande Coffee",
+				},
+				{
+					"fieldname": "initial_weight",
+					"fieldtype": "Float",
+					"label": "Input Weight (kg)",
+					"insert_after": "total_bags",
+					"precision": "3",
+					"read_only": 1,
+					"description": "Received Weight minus Empty Bags Weight.",
+					"module": "Upande Coffee",
+				},
 				{
 					"fieldname": "custom_source_sales_order",
 					"fieldtype": "Link",

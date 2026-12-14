@@ -79,7 +79,7 @@
    "fieldname": "parchment_weight",
    "fieldtype": "Float",
    "in_list_view": 1,
-   "label": "Parchment Input (kg)",
+   "label": "Received Weight (kg)",
    "read_only": 1
   },
   {
@@ -105,7 +105,7 @@
    "fieldtype": "Percent",
    "label": "Outturn %",
    "read_only": 1,
-   "description": "Clean coffee out ÷ parchment received (net, from the weighbridge trips)."
+   "description": "Clean coffee out \u00f7 parchment received (net, from the weighbridge trips)."
   },
   {
    "default": "0",
@@ -156,7 +156,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-03-16 08:00:00.000000",
+ "modified": "2026-12-14 12:19:22.024885",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Outturn Statement",

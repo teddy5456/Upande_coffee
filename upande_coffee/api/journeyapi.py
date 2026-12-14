@@ -248,9 +248,11 @@ def get_journey(name):
 		doc = frappe.get_doc("Outturn Statement", o.name)
 		ot = {"name": doc.name, "docstatus": doc.docstatus, "outturn": doc.outturn_number, "type": doc.outturn_type,
 			"parchment_kg": flt(doc.parchment_weight), "clean_kg": flt(doc.output_weight),
+			"empty_bags_kg": flt(doc.get("bag_weight")), "input_kg": flt(doc.get("initial_weight")),
 			"loss": flt(doc.milling_loss, 1), "comments": doc.comments,
 			"grades": [{"grade": g.grade, "short": (g.grade or "").replace("Coffee Grade ", ""), "bags": cint(g.no_of_bags),
-				"pockets": flt(g.no_of_pockets), "kg": flt(g.net_weight)} for g in doc.table_cyvh],
+				"pockets": flt(g.no_of_pockets), "kg": flt(g.net_weight), "mill_class": g.get("mill_class") or ""}
+				for g in doc.table_cyvh],
 			"charges_dn": doc.get("linked_delivery_note"),
 			"allocated_customer": doc.get("custom_allocated_customer"),
 			"allocated_so": doc.get("custom_allocated_sales_order"), "left": []}
@@ -458,10 +460,12 @@ def send_to_mill(intake):
 
 
 @frappe.whitelist(methods=["POST"])
-def save_outturn(sales_order, parchment_kg, grades, comments=None, name=None, submit=0):
+def save_outturn(sales_order, parchment_kg, grades, comments=None, name=None, submit=0, empty_bags_kg=None):
 	"""Record what the mill made from this booking: parchment used and grades.
 
-	grades: [{grade, bags, pockets}]. Submit uses the parchment up from the
+	parchment_kg is the Received Weight; empty_bags_kg (optional) is the Empty Bags
+	Weight, so Input Weight = received - empty bags is what milling loss is measured on.
+	grades: [{grade, bags, pockets, mill_class}]. Submit uses the parchment up from the
 	dry mill and puts the grades in the clean store."""
 	grades = [g for g in _rows(grades) if cint(g.get("bags")) or flt(g.get("pockets"))]
 	if not grades:
@@ -488,10 +492,14 @@ def save_outturn(sales_order, parchment_kg, grades, comments=None, name=None, su
 		if undone and not frappe.db.exists("Outturn Statement", {"amended_from": undone[0]}):
 			doc.amended_from = undone[0]
 	doc.parchment_weight = flt(parchment_kg)
+	if empty_bags_kg is not None and doc.meta.has_field("bag_weight"):
+		doc.bag_weight = flt(empty_bags_kg)
+		if doc.meta.has_field("initial_weight"):
+			doc.initial_weight = flt(doc.parchment_weight - doc.bag_weight, 3)
 	doc.comments = comments
 	for g in grades:
 		doc.append("table_cyvh", {"grade": g["grade"], "no_of_bags": cint(g.get("bags")),
-			"no_of_pockets": flt(g.get("pockets"))})
+			"no_of_pockets": flt(g.get("pockets")), "mill_class": (g.get("mill_class") or "").strip() or None})
 	doc.save()
 	if cint(submit):
 		doc.check_permission("submit")

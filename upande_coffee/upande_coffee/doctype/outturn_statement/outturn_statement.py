@@ -262,8 +262,14 @@ class OutturnStatement(Document):
         self.output_weight = total
 
     def _calculate_milling_loss(self):
-        if self.parchment_weight and self.parchment_weight > 0 and self.output_weight is not None:
-            self.milling_loss = ((self.parchment_weight - self.output_weight) / self.parchment_weight) * 100
+        # Received Weight (parchment_weight) - Empty Bags Weight (bag_weight) = Input Weight
+        # (initial_weight); milling loss is measured on the Input Weight.
+        received_wt = flt(self.parchment_weight)
+        if received_wt > 0 and self.meta.has_field("initial_weight"):
+            self.initial_weight = flt(received_wt - flt(self.get("bag_weight")), 3)
+        input_wt = flt(self.get("initial_weight")) or received_wt
+        if input_wt > 0 and self.output_weight is not None:
+            self.milling_loss = flt((input_wt - flt(self.output_weight)) / input_wt * 100, 3)
         received = _received_kg(self)
         self.outturn_pct = flt(flt(self.output_weight) / received * 100, 2) if received else 0
 
