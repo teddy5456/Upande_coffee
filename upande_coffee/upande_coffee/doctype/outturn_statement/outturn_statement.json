@@ -80,7 +80,8 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Received Weight (kg)",
-   "read_only": 1
+   "read_only": 0,
+   "description": "Weighed parchment received for milling. Leave blank to use the loads received on the booking."
   },
   {
    "fieldname": "column_break_1",
@@ -105,7 +106,7 @@
    "fieldtype": "Percent",
    "label": "Outturn %",
    "read_only": 1,
-   "description": "Clean coffee out \u00f7 parchment received (net, from the weighbridge trips)."
+   "description": "Clean coffee out / Input Weight. Outturn % + Milling Loss % = 100%."
   },
   {
    "default": "0",
@@ -156,7 +157,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-14 12:19:22.024885",
+ "modified": "2026-12-14 13:00:05.646900",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Outturn Statement",

@@ -41,16 +41,8 @@ function outturn_fetch_from_so(frm) {
 		if (!frm.doc.grower && so.customer) frm.set_value("grower", so.customer);
 		if (!frm.doc.outturn_number && so.custom_outturn_number) frm.set_value("outturn_number", so.custom_outturn_number);
 	});
-	if (!frm.doc.parchment_weight) {
-		frappe.db.get_list("Endebess Parchment Type", {
-			filters: { parent: frm.doc.custom_source_sales_order, parenttype: "Sales Order" },
-			fields: ["expected_weight_kg"],
-			limit: 0,
-		}).then((rows) => {
-			const total = (rows || []).reduce((sum, r) => sum + (r.expected_weight_kg || 0), 0);
-			if (total) frm.set_value("parchment_weight", total);
-		});
-	}
+	// Received Weight (parchment_weight) is NOT pre-filled with the booked weight: the clerk types the
+	// weighed parchment, or leaves it blank and the server takes the loads received (_fetch_parchment_weight).
 }
 
 frappe.ui.form.on("Outturn Statement", {

@@ -270,8 +270,8 @@ class OutturnStatement(Document):
         input_wt = flt(self.get("initial_weight")) or received_wt
         if input_wt > 0 and self.output_weight is not None:
             self.milling_loss = flt((input_wt - flt(self.output_weight)) / input_wt * 100, 3)
-        received = _received_kg(self)
-        self.outturn_pct = flt(flt(self.output_weight) / received * 100, 2) if received else 0
+        # outturn % on the same Input Weight, so outturn % + milling loss % = 100
+        self.outturn_pct = flt(flt(self.output_weight) / input_wt * 100, 2) if input_wt > 0 else 0
 
     def _map_grade_items(self):
         # `grade` is now a direct Link → Item, so item_code equals grade.
