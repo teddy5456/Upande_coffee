@@ -2866,7 +2866,9 @@ function makeSearchable(sel) {
     wrap._render = render; // let the observer re-render an open panel with fresh options
   }
   inp.addEventListener("focus", function () {
-    refreshActiveView();       // pull latest data the moment they engage
+    // pull latest data the moment they engage, but never inside Outturn Journey:
+    // reloading it rebuilds the booking and throws away a half-filled load/outturn form
+    if (!inp.closest("#v-journey")) refreshActiveView();
     inp.value = "";
     render("");
   });
