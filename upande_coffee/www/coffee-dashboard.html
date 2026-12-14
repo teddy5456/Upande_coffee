@@ -3207,7 +3207,11 @@ function loadMilling() {
     ML.bag_kg = d.bag_kg || 60;
     ML.net = {};
     (d.bookings || []).forEach(function (b) { ML.net[b.name] = b.net_weight; });
-    var sel = $("ml-booking");
+    var sel = $("ml-booking"), prevBk = sel.value, typed = {};
+    // a refresh (e.g. clicking the booking search) must not wipe bags/pockets already typed
+    $("ml-grades").querySelectorAll("[data-grade]").forEach(function (tr) {
+      typed[tr.dataset.grade] = [tr.querySelector(".ml-bags").value, tr.querySelector(".ml-pockets").value];
+    });
     sel.innerHTML = (d.bookings || []).length ? "" :
       '<option value="">— nothing at the mill: transfer a booking first —</option>';
     (d.bookings || []).forEach(function (b) {
@@ -3216,6 +3220,7 @@ function loadMilling() {
       o.textContent = b.name + " · " + (b.grower || "Endebess Coffee Estate") + " · " + n(b.net_weight) + " kg " + (b.parchment_type || "");
       sel.appendChild(o);
     });
+    if (prevBk && ML.net[prevBk] !== undefined) sel.value = prevBk;
     $("ml-meta").textContent = (d.bookings || []).length
       ? (d.bookings || []).length + " outturn(s) at the mill · bag = " + ML.bag_kg + " kg"
       : "transfer a booking to the mill first (Transfers page)";
@@ -3226,6 +3231,10 @@ function loadMilling() {
         '<div class="cgrid__cell"><input class="ml-pockets" type="number" min="0" step="0.1"></div>' +
         '<div class="cgrid__cell is-calc ml-kg">—</div></div>';
     }).join("");
+    $("ml-grades").querySelectorAll("[data-grade]").forEach(function (tr) {
+      var t = typed[tr.dataset.grade];
+      if (t) { tr.querySelector(".ml-bags").value = t[0]; tr.querySelector(".ml-pockets").value = t[1]; }
+    });
     $("ml-grades").querySelectorAll("input").forEach(function (i) {
       i.addEventListener("input", _mlTotals);
     });
