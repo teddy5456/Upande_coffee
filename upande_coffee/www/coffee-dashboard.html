@@ -612,6 +612,20 @@ body.sb-collapsed{--sbw:64px}
 .steps div.done:before,.steps div.done:after{background:var(--acc-500)}
 .dlinks{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .dlinks a{text-decoration:none}
+
+.tbgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
+.tbtile{border:0;border-radius:6px;padding:6px 8px;text-align:left;font:400 11px/1.35 var(--sans);min-height:56px;cursor:pointer;background:#dbeafe;color:#1e3a8a}
+.tbtile b{font-size:12.5px}
+.tbtile.tb-off{background:#fde68a;color:#78350f}.tbtile.tb-old{background:#fecaca;color:#7f1d1d}
+.tbtile.tb-done{background:#bbf7d0;color:#166534}.tbtile.tb-empty{background:#f3f4f6;color:#9ca3af}
+.tbtile:hover{outline:2px solid var(--ink-mute)}
+.tbleg{font:400 11px var(--sans);color:var(--ink-mute);margin-bottom:8px}
+.tbleg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 12px;vertical-align:middle}
+.tbleg i:first-child{margin-left:0}
+.tbleg i.tb-dry{background:#dbeafe}.tbleg i.tb-off{background:#fde68a}.tbleg i.tb-old{background:#fecaca}.tbleg i.tb-done{background:#bbf7d0}.tbleg i.tb-empty{background:#f3f4f6}
+.tbform label{display:block;font:500 11px var(--sans);margin:8px 0 3px}
+.tbform input[type=number],.tbform input[type=date],.tbform select{width:100%;padding:6px 8px;border:1px solid var(--hairline);border-radius:6px;font:400 13px var(--sans)}
+.tbform .ticks label{display:inline-flex;gap:4px;align-items:center;margin:2px 10px 2px 0;font-weight:400}
 .minitbl{width:100%;border-collapse:collapse;font:400 12px var(--meta)}
 .minitbl th{text-align:left;font:500 8.5px var(--sans);text-transform:uppercase;letter-spacing:1px;color:var(--ink-mute);padding:0 6px 6px}
 .minitbl td{padding:6px;border-top:1px solid var(--hairline)}
@@ -986,15 +1000,9 @@ body.sb-collapsed{--sbw:64px}
     <div id="d-err"></div>
     <div class="kpi-grid" id="d-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
     <div class="card card--padded">
-      <div class="card__head"><h3>Debes by Type</h3><div class="meta">on tables now</div></div>
-      <div id="d-types"></div>
-    </div>
-    <div class="card card--padded">
       <div class="card__head"><h3>Drying Tables</h3><div class="meta" id="d-tabmeta"></div></div>
-      <div class="ogbar"><select id="d-tfilter" style="flex:none;border:1px solid var(--hairline);border-radius:999px;padding:8px 12px;font:500 12px var(--sans);background:var(--surface-2)">
-        <option value="occupied">Occupied</option><option value="ready">Ready (≤14%)</option><option value="wet">Wet (≥30%)</option><option value="noread">Occupied, no reading</option><option value="all">All tables</option></select>
-        <input type="search" id="d-tsearch" placeholder="Search table, batch or type"></div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Table</th><th>Batch</th><th>Type</th><th class="num">Debes</th><th class="num">Moisture %</th><th>Last read</th><th>State</th><th></th></tr></thead><tbody id="d-tables"></tbody></table></div>
+      <div class="tbleg"><i class="tb-dry"></i>drying (day shown)<i class="tb-off"></i>coming off<i class="tb-old"></i>over the limit, check it<i class="tb-done"></i>came off today<i class="tb-empty"></i>empty</div>
+      <div class="tbgrid" id="d-board"><div class="loading"><div class="spin"></div>Loading…</div></div>
     </div>
     <div class="card card--padded">
       <div class="card__head"><h3>Record Moisture</h3><div class="meta">logs a Quality Inspection</div></div>
@@ -1720,109 +1728,111 @@ function loadHarvested() {
   }).catch(function (e) { $("h-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
-var DT = { rows: [] };
-function renderDryingTables() {
-  var f = $("d-tfilter").value, q = ($("d-tsearch").value || "").toLowerCase();
-  var rows = DT.rows.filter(function (r) {
-    var p = r.moisture;
-    if (f === "occupied" && !(r.debes > 0)) return false;
-    if (f === "ready" && !(p != null && p <= 14 && r.debes > 0)) return false;
-    if (f === "wet" && !(p != null && p >= 30 && r.debes > 0)) return false;
-    if (f === "noread" && !(r.debes > 0 && p == null)) return false;
-    return !q || [r.name, r.batch, r.type].join(" ").toLowerCase().indexOf(q) !== -1;
-  });
-  var occ = DT.rows.filter(function (r) { return r.debes > 0; }).length;
-  $("d-tabmeta").textContent = DT.rows.length + " tables · " + occ + " occupied · showing " + rows.length;
-  $("d-tables").innerHTML = rows.map(function (r) {
-    var p = r.moisture;
-    var st = !(r.debes > 0) ? chip("typed", "Free") : p == null ? chip("warn", "No reading") : p <= 14 ? chip("", "Ready") : p >= 30 ? chip("neg", "Wet") : chip("warn", "Drying");
-    return "<tr><td>" + esc(r.name) + "</td><td>" + esc(r.batch || "—") + "</td><td>" + esc(r.type || "—") + '</td><td class="num">' + (r.debes ? n(r.debes) : "—") +
-      '</td><td class="num">' + (p == null ? "—" : n(p, 1)) + "</td><td>" + fd(r.read) + "</td><td>" + st + "</td><td>" +
-      (r.debes > 0 ? '<button class="btn btn--ghost btn--sm" data-tb="' + esc(r.name) + '">To bin</button>' : "") + "</td></tr>";
-  }).join("") + (rows.length ? '<tr class="total"><td>Total · ' + rows.length + '</td><td></td><td></td><td class="num">' + n(sum(rows.map(function (r) { return r.debes; }))) + "</td><td></td><td></td><td></td><td></td></tr>"
-    : '<tr><td colspan="8"><div class="emptybox">No tables match.</div></td></tr>');
-  $("d-tables").querySelectorAll("[data-tb]").forEach(function (b) {
-    b.addEventListener("click", function () { openTableMove(b.dataset.tb); });
+var DT = { rows: [], bins: [], grades: [] };
+function tileState(r) {
+  if (r.debes > 0) return r.over_limit ? "tb-old" : r.coming_off ? "tb-off" : "tb-dry";
+  return (r.off_today || []).length ? "tb-done" : "tb-empty";
+}
+function renderBoard() {
+  var rows = DT.rows;
+  $("d-tabmeta").textContent = rows.length + " tables · " + rows.filter(function (r) { return r.debes > 0; }).length + " with coffee";
+  $("d-board").innerHTML = rows.map(function (r) {
+    var cls = tileState(r), body;
+    if (r.debes > 0) {
+      var types = Array.from(new Set(r.lines.map(function (l) { return l.grade; }))).join(", ");
+      body = esc(types) + " · day " + (r.days == null ? "?" : r.days) + "<br>" + n(r.wet_kg) + " kg" + (r.coming_off ? " · coming off" : "");
+    } else if ((r.off_today || []).length) {
+      body = r.off_today.map(function (o) { return esc(o.coffee_type) + " → " + esc(String(o.bin).replace(/ - [^-]+$/, "")); }).join("<br>") + "<br>off today";
+    } else body = "empty";
+    return '<button class="tbtile ' + cls + '" data-tb="' + esc(r.table) + '"><b>' + esc(r.table) + "</b><br>" + body + "</button>";
+  }).join("") || '<div class="emptybox">No drying tables.</div>';
+  $("d-board").querySelectorAll("[data-tb]").forEach(function (b) {
+    b.addEventListener("click", function () { openTrip(b.dataset.tb); });
   });
 }
-/* one table off to the bins before its batch is finished */
 function binLabel(b) {
   return String(b.warehouse).replace(/ - [^-]+$/, "") + (b.parchment_type ? " · " + b.parchment_type + " only" : " · any type") +
-    (b.held_kg != null ? " · " + n(b.held_kg) + " kg in" : "");
+    (b.kg != null ? " · " + n(b.kg) + " kg in" : "");
 }
-function openTableMove(table) {
-  var row = DT.rows.filter(function (r) { return r.name === table; })[0] || {};
-  openDrawer("Drying table", "Table " + table, "Weigh the dry coffee off this table and put it in a bin now. The batch stays open for its other tables.");
-  api("stockflowapi.table_contents", { drying_table: table }).then(function (d) {
-    var bins = (d.bins || []).slice().sort(function (a, b) { return String(a.warehouse).localeCompare(String(b.warehouse), undefined, { numeric: true }); });
-    var binOpts = function (ptype) {
-      var fit = bins.filter(function (b) { return !b.parchment_type || b.parchment_type === ptype; });
-      return '<option value=""></option>' + fit.map(function (b) { return '<option value="' + esc(b.warehouse) + '">' + esc(binLabel(b)) + "</option>"; }).join("");
-    };
-    var html = "";
-    if (!(d.assignments || []).length) html += '<div class="emptybox">Nothing on this table from an open batch.</div>';
-    (d.assignments || []).forEach(function (a, ai) {
-      html += '<h4>' + esc(a.batch || a.assignment) + " · " + deskLink("drying-assignment", a.assignment) + " · loaded " + fd(a.start_date) + "</h4>" +
-        '<table class="minitbl" data-asg="' + esc(a.assignment) + '"><thead><tr><th>Type</th><th class="num">Debes</th><th class="num">Wet kg</th><th class="num">Dry kg</th><th>Bin</th></tr></thead><tbody>' +
-        a.types.map(function (t) {
-          return '<tr data-ct="' + esc(t.coffee_type) + '"><td>' + esc(t.coffee_type) + '</td><td class="num">' + n(t.debes) + '</td><td class="num">' + n(t.wet_kg, 1) +
-            '</td><td class="num"><input type="number" class="mv-kg" min="0" step="0.1" style="width:90px"></td><td><select class="mv-bin" style="max-width:220px">' + binOpts(t.parchment_type) + "</select></td></tr>";
-        }).join("") + "</tbody></table>" +
-        '<div style="display:flex;gap:8px;align-items:center;margin-top:10px"><label style="font:500 11px var(--sans)">Moisture %</label><input type="number" class="mv-moist" step="0.1" style="width:80px" value="' +
-        (row.moisture != null ? row.moisture : "") + '"><button class="btn btn--sm" data-go="' + esc(a.assignment) + '">Move to bin</button></div>';
-    });
-    if ((d.moved || []).length) {
-      html += "<h4>Already moved early (batch still open)</h4><table class=\"minitbl\"><thead><tr><th>Batch doc</th><th>Type</th><th class=\"num\">Dry kg</th><th>Bin</th><th>On</th><th></th></tr></thead><tbody>" +
-        d.moved.map(function (m) {
-          return "<tr><td>" + deskLink("drying-assignment", m.assignment) + "</td><td>" + esc(m.coffee_type) + '</td><td class="num">' + n(m.final_weight_kg, 1) + "</td><td>" + esc(m.target_bin) +
-            "</td><td>" + fd(m.posting_date) + '</td><td><button class="btn btn--ghost btn--sm" data-undo="' + esc(m.assignment) + '">Undo</button></td></tr>';
-        }).join("") + "</tbody></table>";
-    }
-    html += '<div class="note">Each type goes in as its own item, so a bin can hold several types and still read by type. A bin set to one type in Coffee Settings → Bins only offers that type. The wet kg leaves the tables and the dry kg enters the bin in one Repack entry; the difference is the drying loss.</div>';
-    $("dr-body").innerHTML = html;
-    $("dr-body").querySelectorAll("[data-go]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var tbl = $("dr-body").querySelector('table[data-asg="' + b.dataset.go + '"]');
-        var outs = Array.prototype.map.call(tbl.querySelectorAll("tr[data-ct]"), function (tr) {
-          return { coffee_type: tr.dataset.ct, final_weight_kg: tr.querySelector(".mv-kg").value, target_bin: tr.querySelector(".mv-bin").value };
-        });
-        b.disabled = true;
-        post("stockflowapi.move_table_to_bin", { assignment: b.dataset.go, drying_table: table, outputs: JSON.stringify(outs),
-          moisture_pct: b.parentNode.querySelector(".mv-moist").value })
-          .then(function (r) { toast("Table " + table + ": " + n(r.dry_kg, 1) + " kg to the bins (" + r.stock_entry + ")."); closeDrawer(); loadDrying(); })
-          .catch(function (e) { b.disabled = false; toast(e.message); });
-      });
-    });
-    $("dr-body").querySelectorAll("[data-undo]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (!confirm("Put the coffee back on table " + table + "? The bin entry is cancelled.")) return;
-        post("stockflowapi.undo_table_move", { assignment: b.dataset.undo, drying_table: table })
-          .then(function () { toast("Table " + table + " is back on the tables."); closeDrawer(); loadDrying(); })
-          .catch(function (e) { toast(e.message); });
-      });
-    });
-  }).catch(function (e) { $("dr-body").innerHTML = '<div class="emptybox">' + esc(e.message) + "</div>"; });
+function binOptions(ctype) {
+  var g = DT.grades.filter(function (x) { return x.drying_type === ctype; })[0], ptype = g && g.grade;
+  var fit = DT.bins.filter(function (b) { return !b.parchment_type || !ptype || b.parchment_type === ptype; })
+    .sort(function (a, b) { return String(a.warehouse).localeCompare(String(b.warehouse), undefined, { numeric: true }); });
+  return '<option value=""></option>' + fit.map(function (b) { return '<option value="' + esc(b.warehouse) + '">' + esc(binLabel(b)) + "</option>"; }).join("");
 }
-$("d-tfilter") && $("d-tfilter").addEventListener("change", renderDryingTables);
-$("d-tsearch") && $("d-tsearch").addEventListener("input", renderDryingTables);
+/* tap a tile: take coffee off the tables in a trip (dry kg, bin, tables now empty), or undo today's trip */
+function openTrip(table) {
+  var row = DT.rows.filter(function (r) { return r.table === table; })[0] || { lines: [], off_today: [] };
+  openDrawer("Drying table", "Table " + table, "Weigh what this trip carried, pick its bin and tick the tables that are now empty. The stock moves when you save.");
+  var lines = row.lines || [], html = "";
+  if (lines.length) {
+    html += '<div class="tbform"><label>Batch and type</label><select id="tp-line">' + lines.map(function (l, i) {
+      return '<option value="' + i + '">' + esc(l.assignment) + " · " + esc(l.grade) + " · " + n(l.debes) + " debes · " + n(l.wet_kg, 1) + " kg wet · loaded " + esc(l.loaded) + "</option>";
+    }).join("") + '</select>' +
+      '<label>Tables now empty (leave unticked while some of this type is still drying)</label><div class="ticks" id="tp-ticks"></div>' +
+      '<label>Dry kg this trip carried</label><input type="number" id="tp-kg" min="0" step="0.1">' +
+      '<label>Bin</label><select id="tp-bin"></select>' +
+      '<label>Moisture %</label><input type="number" id="tp-moist" step="0.1" min="0" max="100" value="' + (row.moisture != null ? row.moisture : "") + '">' +
+      '<div style="margin-top:12px"><button class="btn" id="tp-go">Take off, move stock now</button></div></div>';
+  } else html += '<div class="emptybox">Nothing is on this table.</div>';
+  var undos = {};
+  lines.forEach(function (l) { (l.trips_today || []).forEach(function (t) { undos[t.stock_entry] = { assignment: l.assignment, t: t }; }); });
+  (row.off_today || []).forEach(function (o) { undos[o.stock_entry] = { assignment: o.assignment, t: o }; });
+  var keys = Object.keys(undos);
+  if (keys.length) {
+    html += "<h4>Today's trips</h4><table class=\"minitbl\"><thead><tr><th>Batch</th><th>Type</th><th class=\"num\">Dry kg</th><th>Bin</th><th></th></tr></thead><tbody>" +
+      keys.map(function (k) {
+        var u = undos[k];
+        return "<tr><td>" + deskLink("drying-assignment", u.assignment) + "</td><td>" + esc(u.t.coffee_type) + '</td><td class="num">' + n(u.t.dry_kg, 1) + "</td><td>" + esc(u.t.bin) +
+          '</td><td><button class="btn btn--ghost btn--sm" data-undo="' + esc(k) + '" data-asg="' + esc(u.assignment) + '">Undo</button></td></tr>';
+      }).join("") + "</tbody></table>";
+  }
+  $("dr-body").innerHTML = html;
+  $("dr-body").querySelectorAll("[data-undo]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (!confirm("Undo this trip? Its stock entry is cancelled and the coffee goes back on the tables.")) return;
+      post("stockflowapi.undo_trip", { assignment: b.dataset.asg, stock_entry: b.dataset.undo })
+        .then(function () { toast("Trip undone."); closeDrawer(); loadDrying(); })
+        .catch(function (e) { toast(e.message); });
+    });
+  });
+  if (!lines.length) return;
+  var pick = function () {
+    var l = lines[$("tp-line").value];
+    $("tp-bin").innerHTML = binOptions(l.grade);
+    $("tp-ticks").innerHTML = "…";
+    api("stockflowapi.tables_on", { assignment: l.assignment, coffee_type: l.grade }).then(function (ts) {
+      $("tp-ticks").innerHTML = (ts || []).map(function (t) { return '<label><input type="checkbox" value="' + esc(t) + '">' + esc(t) + "</label>"; }).join("") || "none";
+    });
+  };
+  $("tp-line").addEventListener("change", pick);
+  pick();
+  $("tp-go").addEventListener("click", function () {
+    var l = lines[$("tp-line").value], b = this;
+    var ticked = Array.prototype.map.call($("tp-ticks").querySelectorAll("input:checked"), function (c) { return c.value; });
+    b.disabled = true;
+    post("stockflowapi.take_off", { assignment: l.assignment, coffee_type: l.grade, dry_kg: $("tp-kg").value, target_bin: $("tp-bin").value,
+      emptied_tables: JSON.stringify(ticked), moisture_pct: $("tp-moist").value })
+      .then(function (r) {
+        toast(n(r.dry_kg, 1) + " kg to the bins (" + r.stock_entry + ")" + (r.closed_assignment ? ". " + l.assignment + " is complete." : ".") + ((r.warnings || []).length ? " " + r.warnings.join(" ") : ""));
+        closeDrawer(); loadDrying();
+      })
+      .catch(function (e) { b.disabled = false; toast(e.message); });
+  });
+}
 function loadDrying() {
   $("d-err").innerHTML = "";
   api("get_drying", ranges()).then(function (d) {
-    var k = d.kpis;
-    $("d-kpis").innerHTML =
-      kpiCard("Tables", n(k.total_tables), k.occupied + " occupied · " + k.available + " free", null) +
-      kpiCard("Ready", n(k.ready), "tables at ≤14% moisture", k.ready ? "move to milling" : null, "up") +
-      kpiCard("Avg Moisture", n(k.avg_moisture, 1) + "%", "latest reading per table",
-        k.high + " tables ≥30%", k.high ? "down" : "flat") +
-      kpiCard("Active Batches", n(k.active_assignments), "drying in progress", null);
-    barChart($("d-types"), (d.by_type || []).map(function (r) { return r.type; }),
-      (d.by_type || []).map(function (r) { return r.debes || 0; }), 240, "debes");
-    DT.rows = (d.tables || []).map(function (t) {
-      var m = (d.latest_moisture || {})[t.name] || {};
-      return { name: t.name, batch: t.current_batch, type: t.current_coffee_type, debes: t.current_debes || 0,
-        moisture: m.moisture_percentage, read: m.reading_date };
-    }).sort(function (a, b) { return (b.debes > 0) - (a.debes > 0) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }); });
-    renderDryingTables();
+    Promise.all([api("post_harvest.tables"), api("post_harvest.tables_summary"), api("post_harvest.bins"), api("post_harvest.options")]).then(function (v) {
+      var sm = v[1];
+      DT.rows = v[0]; DT.bins = v[2] || []; DT.grades = (v[3] || {}).grades || [];
+      $("d-kpis").innerHTML =
+        kpiCard("Wet on tables", n(sm.wet_on_tables_kg), "kg drying now", null) +
+        kpiCard("Tables with coffee", n(sm.tables_with_coffee), "of " + DT.rows.length + " tables", null) +
+        kpiCard("Dry into bins today", n(sm.dry_into_bins_today_kg), "kg off the tables today", null) +
+        kpiCard("Over the limit", n(sm.tables_over_limit), "tables past the day limit", sm.tables_over_limit ? "check them" : null, sm.tables_over_limit ? "down" : "flat");
+      renderBoard();
+    }).catch(function (e) { $("d-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
     $("d-rdgcnt").textContent = (d.moisture || []).length + " readings";
     $("d-rdg").innerHTML = (d.moisture || []).map(function (r) {
       return "<tr><td>" + fd(r.reading_date) + "</td><td>" + esc(r.drying_table) + "</td><td>" + esc(r.batch) +

@@ -6,6 +6,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, get_time, nowtime, today
 
 from upande_coffee import parchment
+from upande_coffee.api import post_harvest, stockflowapi
 from upande_coffee.post_harvest.takeoff import still_on, take_off, undo_trip
 
 BIN = "BIN 1 - KL"
@@ -253,3 +254,39 @@ class IntegrationTestDryingTakeoff(IntegrationTestCase):
 		self.assertEqual(self.fresh(a).docstatus, 1)
 		self.assertEqual(frappe.db.get_value("Drying Table", "T_A", "status"), "Occupied")
 		self.assertEqual(frappe.db.get_value("Drying Table", "T_A", "current_debes"), 30)
+
+
+	def test_tables_payload_board_fields(self):
+		da = make_da2([("T_A", "P1", 50), ("T_B", "P1", 50)])
+		take_off(da.name, "P1", 300, BIN, ["T_A"])
+		rows = {r["table"]: r for r in post_harvest.tables()}
+		self.assertEqual(rows["T_A"]["off_today"][0]["bin"], BIN)
+		self.assertEqual(rows["T_A"]["off_today"][0]["dry_kg"], 300)
+		self.assertEqual(rows["T_A"]["debes"], 0)
+		self.assertTrue(rows["T_B"]["coming_off"])
+		self.assertFalse(rows["T_A"]["coming_off"])
+		self.assertEqual(rows["T_B"]["wet_kg"], 500)
+		s = post_harvest.tables_summary()
+		self.assertGreaterEqual(s["dry_into_bins_today_kg"], 300)
+		self.assertGreaterEqual(s["tables_with_coffee"], 1)
+		self.assertGreaterEqual(s["wet_on_tables_kg"], 500)
+
+	def test_over_limit_uses_setting(self):
+		da = make_da2([("T_A", "P1", 50)])
+		frappe.db.set_value("Drying Assignment", da.name, "start_date", add_days(today(), -22))  # stock loaded today
+		for days, expect in ((21, True), (30, False)):
+			frappe.db.set_single_value("Coffee Settings", "flag_table_after_days", days)
+			frappe.clear_document_cache("Coffee Settings", "Coffee Settings")
+			rows = {r["table"]: r for r in post_harvest.tables()}
+			self.assertEqual(rows["T_A"]["over_limit"], expect)
+		self.assertGreaterEqual(post_harvest.tables_summary()["tables_over_limit"], 0)
+
+	def test_stockflowapi_take_off_and_undo_trip(self):
+		da = make_da2([("T_A", "P1", 50)])
+		r = stockflowapi.take_off(da.name, "P1", 400, BIN, ["T_A"])
+		self.assertTrue(r["closed_assignment"])
+		self.assertEqual(self.fresh(da).docstatus, 1)
+		stockflowapi.undo_trip(da.name, r["stock_entry"])
+		back = self.fresh(da)
+		self.assertEqual((back.docstatus, back.drying_status), (0, "In Progress"))
+		self.assertEqual(still_on(back)["P1"]["tables_on"], ["T_A"])

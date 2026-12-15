@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Upande and contributors
 # For license information, please see license.txt
 
-"""Dashboard entry points for moving one drying table to the bins early."""
+"""Dashboard entry points for taking coffee off the drying tables in trips."""
 
 import frappe
 
@@ -15,13 +15,13 @@ def table_contents(drying_table):
 
 
 @frappe.whitelist(methods=["POST"])
-def move_table_to_bin(assignment, drying_table, outputs, moisture_pct=None, posting_date=None):
-	return da.move_table_to_bin(assignment, drying_table, outputs, moisture_pct, posting_date)
+def take_off(assignment, coffee_type, dry_kg, target_bin, emptied_tables=None, moisture_pct=None, posting_date=None):
+	return takeoff.take_off(assignment, coffee_type, dry_kg, target_bin, emptied_tables, moisture_pct, posting_date)
 
 
 @frappe.whitelist(methods=["POST"])
-def undo_table_move(assignment, drying_table):
-	return da.undo_table_move(assignment, drying_table)
+def undo_trip(assignment, stock_entry):
+	return takeoff.undo_trip(assignment, stock_entry)
 
 
 @frappe.whitelist()

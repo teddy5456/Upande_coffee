@@ -89,7 +89,7 @@ def options():
 def _open_rows():
 	"""Rows of Drying Assignments still on the tables (not submitted)."""
 	return frappe.db.sql(
-		"""select e.drying_table, e.coffee_type, e.route, e.anaerobic_container, e.debes_quantity debes,
+		"""select e.drying_table, e.coffee_type, e.route, e.anaerobic_container, e.debes_quantity debes, e.initial_weight_kg wet_kg,
 			da.name assignment, da.batch, da.start_date, da.drying_status
 		from `tabDrying Table Entry` e join `tabDrying Assignment` da on da.name = e.parent
 		where e.parenttype = 'Drying Assignment' and da.docstatus = 0 and e.debes_quantity > 0
@@ -98,13 +98,53 @@ def _open_rows():
 	)
 
 
+def _trips_off_today():
+	"""{table: [{coffee_type, bin, dry_kg}]} from today's trips, per table the trip ticked empty."""
+	out = {}
+	for t in frappe.db.sql(
+		"""select er.parent assignment, er.stock_entry, er.coffee_type, er.target_bin, er.final_weight_kg, er.emptied_tables
+		from `tabDrying Early Removal` er join `tabDrying Assignment` da on da.name = er.parent
+		where er.parenttype = 'Drying Assignment' and da.docstatus < 2 and er.posting_date = %s
+			and ifnull(er.stock_entry, '') != '' and ifnull(er.emptied_tables, '') != ''""", today(), as_dict=True):
+		for name in (t.emptied_tables or "").split(","):
+			if name.strip():
+				out.setdefault(name.strip(), []).append({"coffee_type": t.coffee_type, "bin": t.target_bin,
+					"dry_kg": flt(t.final_weight_kg, 2),
+					"assignment": t.assignment, "stock_entry": t.stock_entry})
+	return out
+
+
+def _states(rows):
+	"""{assignment: still_on() and today's trips} for the open assignments on the tables."""
+	from upande_coffee.post_harvest import takeoff
+
+	out = {}
+	for name in {r.assignment for r in rows}:
+		doc = frappe.get_doc("Drying Assignment", name)
+		out[name] = {"still": takeoff.still_on(doc), "trips": [
+			{"stock_entry": t.stock_entry, "coffee_type": t.coffee_type, "dry_kg": flt(t.final_weight_kg, 2),
+				"bin": t.target_bin, "posting_date": str(t.posting_date or "")}
+			for t in takeoff.trips(doc) if t.stock_entry and str(t.posting_date) == today()]}
+	return out
+
+
+def _is_coming_off(state, x):
+	v = state[x.assignment]["still"].get(x.coffee_type) or {}
+	return flt(v.get("taken_wet")) > 0 and bool(v.get("tables_on"))
+
+
 @frappe.whitelist()
 def tables():
-	"""Each drying table: what is on it (harvest day, type, route, debes, days), latest moisture, ready or not."""
+	"""Each drying table: what is on it (harvest day, type, route, debes, wet kg, days), latest moisture,
+	ready or not, coming off (a trip took some of its coffee), off today (trips that emptied it), over limit."""
 	_guard()
 	target = flt(_s().target_moisture_pct) or 12
+	limit = cint(_s().flag_table_after_days) or 21
+	rows = _open_rows()
+	state = _states(rows)
+	off = _trips_off_today()
 	lines = {}
-	for r in _open_rows():
+	for r in rows:
 		lines.setdefault(r.drying_table, []).append(r)
 	out = []
 	for t in frappe.get_all("Drying Table", fields=["name", "capacity_debes", "status", "latest_moisture_pct", "latest_moisture_at"]):
@@ -112,21 +152,45 @@ def tables():
 		debes = sum(flt(x.debes) for x in on)
 		oldest = min((x.start_date for x in on if x.start_date), default=None)
 		has_reading = bool(on and t.latest_moisture_at)
+		days = date_diff(today(), oldest) if oldest else None
 		out.append({
 			"table": t.name,
 			"capacity": flt(t.capacity_debes),
 			"maintenance": t.status == "Under Maintenance",
 			"debes": flt(debes, 2),
+			"wet_kg": flt(sum(flt(x.wet_kg) for x in on), 2),
 			"room": max(0.0, flt(t.capacity_debes) - debes) if t.capacity_debes else None,
-			"days": date_diff(today(), oldest) if oldest else None,
+			"days": days,
+			"over_limit": bool(days is not None and days > limit),
+			"coming_off": any(_is_coming_off(state, x) for x in on),
+			"off_today": off.get(t.name, []),
 			"moisture": flt(t.latest_moisture_pct) if has_reading else None,
 			"moisture_at": str(t.latest_moisture_at) if has_reading else None,
 			"ready": bool(has_reading and flt(t.latest_moisture_pct) <= target),
 			"lines": [{"assignment": x.assignment, "batch": x.batch, "harvest_day": str(_day(x.batch) or ""),
 				"grade": x.coffee_type, "route": x.route or routes.route_for_type(x.coffee_type), "debes": flt(x.debes),
+				"wet_kg": flt(x.wet_kg, 2), "trips_today": [t for t in state[x.assignment]["trips"] if t["coffee_type"] == x.coffee_type],
 				"container": x.anaerobic_container, "loaded": str(x.start_date or ""), "status": x.drying_status} for x in on],
 		})
 	return sorted(out, key=lambda r: (len(r["table"]), r["table"]))
+
+
+@frappe.whitelist()
+def tables_summary():
+	"""The Drying board's KPI line."""
+	_guard()
+	rows = tables()
+	today_kg = frappe.db.sql(
+		"""select coalesce(sum(er.final_weight_kg), 0) from `tabDrying Early Removal` er
+		join `tabDrying Assignment` da on da.name = er.parent
+		where er.parenttype = 'Drying Assignment' and da.docstatus < 2 and er.posting_date = %s
+			and ifnull(er.stock_entry, '') != ''""", today())[0][0]
+	return {
+		"wet_on_tables_kg": flt(sum(r["wet_kg"] for r in rows), 1),
+		"tables_with_coffee": sum(1 for r in rows if r["debes"] > 0),
+		"dry_into_bins_today_kg": flt(today_kg, 1),
+		"tables_over_limit": sum(1 for r in rows if r["over_limit"]),
+	}
 
 
 @frappe.whitelist()

@@ -170,12 +170,21 @@ def close_if_done(doc):
 def undo_trip(assignment, stock_entry):
 	"""Cancel a trip's stock entry, drop its row and put its emptied tables back. Newest trip of a type first."""
 	frappe.has_permission("Drying Assignment", "write", assignment, throw=True)
-	return _undo_trip(assignment, stock_entry)
+	return _undo_trip(assignment, stock_entry, reopen=True)
 
 
-def _undo_trip(assignment, stock_entry):
-	"""undo_trip without the permission check: the weighbridge cancel has done its own."""
+def _undo_trip(assignment, stock_entry, reopen=False):
+	"""undo_trip without the permission check: the weighbridge cancel has done its own.
+	reopen: the batch closed itself on its last trip, so undoing that newest trip puts it back in draft."""
 	doc = frappe.get_doc("Drying Assignment", assignment, for_update=True)
+	if doc.docstatus == 1 and reopen:
+		last = trips(doc)[-1:]
+		if not last or last[0].stock_entry != stock_entry:
+			frappe.throw(_("{0} closed on its last trip: undo that trip first.").format(assignment))
+		# no document hangs off a trip-closed assignment (its stock is in the trips' entries), so draft it again
+		frappe.db.set_value("Drying Assignment", assignment, {"docstatus": 0, "drying_status": "In Progress",
+			"completed_drying": 0, "end_date": None}, update_modified=False)
+		doc = frappe.get_doc("Drying Assignment", assignment, for_update=True)
 	if doc.docstatus != 0:
 		frappe.throw(_("{0} is submitted: cancel it instead.").format(assignment))
 	rows = trips(doc)

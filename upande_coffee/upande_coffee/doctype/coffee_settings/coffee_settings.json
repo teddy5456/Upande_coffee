@@ -36,6 +36,7 @@
   "post_harvest_section",
   "bag_tare_kg",
   "target_moisture_pct",
+  "flag_table_after_days",
   "column_break_post_harvest",
   "outturn_lot_resets",
   "bins_section",
@@ -335,6 +336,13 @@
    "label": "Target Moisture %",
    "default": "12",
    "description": "Coffee wetter than this when it comes off the tables is flagged (warning only)."
+  },
+  {
+   "fieldname": "flag_table_after_days",
+   "fieldtype": "Int",
+   "label": "Flag tables after (days)",
+   "default": "21",
+   "description": "A drying table with coffee on it longer than this shows red on the Drying board."
   },
   {
    "fieldname": "column_break_post_harvest",
