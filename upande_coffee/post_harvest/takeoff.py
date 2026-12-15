@@ -177,14 +177,23 @@ def _undo_trip(assignment, stock_entry, reopen=False):
 	"""undo_trip without the permission check: the weighbridge cancel has done its own.
 	reopen: the batch closed itself on its last trip, so undoing that newest trip puts it back in draft."""
 	doc = frappe.get_doc("Drying Assignment", assignment, for_update=True)
+	if reopen:
+		row0 = next((r for r in trips(doc) if r.stock_entry == stock_entry), None)
+		if row0 and row0.weighbridge_ticket:
+			frappe.throw(_("Cancel the weighbridge allocation for ticket {0} instead.").format(row0.weighbridge_ticket))
 	if doc.docstatus == 1 and reopen:
+		from upande_coffee.upande_coffee.doctype.drying_assignment.drying_assignment import is_trip
+
+		if doc.linked_repack_entry or doc.repack_created or not all(is_trip(r) for r in doc.get("early_removals") or []):
+			frappe.throw(_("{0} was submitted the old way: cancel it instead.").format(assignment))
 		last = trips(doc)[-1:]
 		if not last or last[0].stock_entry != stock_entry:
 			frappe.throw(_("{0} closed on its last trip: undo that trip first.").format(assignment))
-		# no document hangs off a trip-closed assignment (its stock is in the trips' entries), so draft it again
+		# a trip-closed assignment holds no document of its own (its stock is in the trips' entries), so draft it again
 		frappe.db.set_value("Drying Assignment", assignment, {"docstatus": 0, "drying_status": "In Progress",
 			"completed_drying": 0, "end_date": None}, update_modified=False)
 		doc = frappe.get_doc("Drying Assignment", assignment, for_update=True)
+		doc.add_comment("Edit", f"Reopened: closing trip {stock_entry} undone")
 	if doc.docstatus != 0:
 		frappe.throw(_("{0} is submitted: cancel it instead.").format(assignment))
 	rows = trips(doc)

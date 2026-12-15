@@ -102,7 +102,7 @@ def _trips_off_today():
 	"""{table: [{coffee_type, bin, dry_kg}]} from today's trips, per table the trip ticked empty."""
 	out = {}
 	for t in frappe.db.sql(
-		"""select er.parent assignment, er.stock_entry, er.coffee_type, er.target_bin, er.final_weight_kg, er.emptied_tables
+		"""select er.parent assignment, er.stock_entry, er.coffee_type, er.target_bin, er.final_weight_kg, er.emptied_tables, er.weighbridge_ticket
 		from `tabDrying Early Removal` er join `tabDrying Assignment` da on da.name = er.parent
 		where er.parenttype = 'Drying Assignment' and da.docstatus < 2 and er.posting_date = %s
 			and ifnull(er.stock_entry, '') != '' and ifnull(er.emptied_tables, '') != ''""", today(), as_dict=True):
@@ -110,7 +110,7 @@ def _trips_off_today():
 			if name.strip():
 				out.setdefault(name.strip(), []).append({"coffee_type": t.coffee_type, "bin": t.target_bin,
 					"dry_kg": flt(t.final_weight_kg, 2),
-					"assignment": t.assignment, "stock_entry": t.stock_entry})
+					"assignment": t.assignment, "stock_entry": t.stock_entry, "ticket": t.weighbridge_ticket or ""})
 	return out
 
 
@@ -123,7 +123,7 @@ def _states(rows):
 		doc = frappe.get_doc("Drying Assignment", name)
 		out[name] = {"still": takeoff.still_on(doc), "trips": [
 			{"stock_entry": t.stock_entry, "coffee_type": t.coffee_type, "dry_kg": flt(t.final_weight_kg, 2),
-				"bin": t.target_bin, "posting_date": str(t.posting_date or "")}
+				"bin": t.target_bin, "posting_date": str(t.posting_date or ""), "ticket": t.weighbridge_ticket or ""}
 			for t in takeoff.trips(doc) if t.stock_entry and str(t.posting_date) == today()]}
 	return out
 

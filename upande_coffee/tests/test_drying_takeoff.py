@@ -279,7 +279,7 @@ class IntegrationTestDryingTakeoff(IntegrationTestCase):
 			frappe.clear_document_cache("Coffee Settings", "Coffee Settings")
 			rows = {r["table"]: r for r in post_harvest.tables()}
 			self.assertEqual(rows["T_A"]["over_limit"], expect)
-		self.assertGreaterEqual(post_harvest.tables_summary()["tables_over_limit"], 0)
+			self.assertEqual(post_harvest.tables_summary()["tables_over_limit"], sum(1 for r in rows.values() if r["over_limit"]))
 
 	def test_stockflowapi_take_off_and_undo_trip(self):
 		da = make_da2([("T_A", "P1", 50)])
@@ -290,3 +290,38 @@ class IntegrationTestDryingTakeoff(IntegrationTestCase):
 		back = self.fresh(da)
 		self.assertEqual((back.docstatus, back.drying_status), (0, "In Progress"))
 		self.assertEqual(still_on(back)["P1"]["tables_on"], ["T_A"])
+
+	def test_reopen_restores_stock_and_occupancy(self):
+		da = make_da2([("T_A", "P1", 50)])
+		bin_before, tables_before = qty("P1", BIN), qty("P1", tables_store())
+		r = take_off(da.name, "P1", 400, BIN, ["T_A"])
+		self.assertEqual(self.fresh(da).docstatus, 1)
+		undo_trip(da.name, r["stock_entry"])
+		self.assertEqual((qty("P1", BIN), qty("P1", tables_store())), (bin_before, tables_before))
+		self.assertEqual(frappe.db.get_value("Drying Table", "T_A", "status"), "Occupied")
+		self.assertTrue(frappe.db.exists("Comment", {"reference_doctype": "Drying Assignment",
+			"reference_name": da.name, "content": ["like", "Reopened%"]}))
+
+	def test_legacy_submitted_da_is_not_reopened(self):
+		da = make_da2([("T_A", "P1", 50)])
+		r = take_off(da.name, "P1", 400, BIN, ["T_A"])
+		frappe.db.set_value("Drying Assignment", da.name, "repack_created", 1)
+		with self.assertRaisesRegex(frappe.ValidationError, "old way"):
+			undo_trip(da.name, r["stock_entry"])
+		self.assertEqual(self.fresh(da).docstatus, 1)
+
+	def test_non_newest_trip_on_closed_da_is_refused(self):
+		da = make_da2([("T_A", "P1", 50), ("T_B", "P1", 50)])
+		first = take_off(da.name, "P1", 300, BIN, ["T_A"])
+		take_off(da.name, "P1", 600, BIN, ["T_B"])
+		with self.assertRaisesRegex(frappe.ValidationError, "undo that trip first"):
+			undo_trip(da.name, first["stock_entry"])
+		self.assertEqual(self.fresh(da).docstatus, 1)
+
+	def test_public_undo_refuses_a_weighbridge_trip(self):
+		da = make_da2([("T_A", "P1", 50), ("T_B", "P1", 50)])
+		r = take_off(da.name, "P1", 300, BIN, [])
+		frappe.db.set_value("Drying Early Removal", {"parent": da.name}, "weighbridge_ticket", "TCW-XYZ")
+		with self.assertRaisesRegex(frappe.ValidationError, "Cancel the weighbridge allocation"):
+			undo_trip(da.name, r["stock_entry"])
+		self.assertEqual(frappe.db.get_value("Stock Entry", r["stock_entry"], "docstatus"), 1)

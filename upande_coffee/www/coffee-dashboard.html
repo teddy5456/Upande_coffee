@@ -1784,7 +1784,8 @@ function openTrip(table) {
       keys.map(function (k) {
         var u = undos[k];
         return "<tr><td>" + deskLink("drying-assignment", u.assignment) + "</td><td>" + esc(u.t.coffee_type) + '</td><td class="num">' + n(u.t.dry_kg, 1) + "</td><td>" + esc(u.t.bin) +
-          '</td><td><button class="btn btn--ghost btn--sm" data-undo="' + esc(k) + '" data-asg="' + esc(u.assignment) + '">Undo</button></td></tr>';
+          '</td><td>' + (u.t.ticket ? '<span class="meta">ticket ' + esc(u.t.ticket) + ': cancel its allocation</span>' :
+          '<button class="btn btn--ghost btn--sm" data-undo="' + esc(k) + '" data-asg="' + esc(u.assignment) + '">Undo</button>') + '</td></tr>';
       }).join("") + "</tbody></table>";
   }
   $("dr-body").innerHTML = html;
