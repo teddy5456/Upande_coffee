@@ -21,14 +21,44 @@ def estate_store():
 	return _settings().milled_store_warehouse
 
 
-def estate_outturn():
-	"""First submitted estate Outturn Statement (the site's data decides; skip when there is none)."""
+def site_estate_outturn():
+	"""First submitted estate Outturn Statement on the site: the template test outturns are copied from
+	(skip when there is none). Its own lots are never used: the site's data on them changes."""
 	from upande_coffee.ownership import outturn_owners
 
 	for name in frappe.get_all("Outturn Statement", filters={"docstatus": 1}, pluck="name", order_by="creation asc"):
 		if "estate" in outturn_owners(frappe.get_doc("Outturn Statement", name)):
 			return name
 	raise unittest_skip("no submitted estate Outturn Statement on this site")
+
+
+def second_estate_outturn(name=None):
+	"""A fresh submitted estate outturn (a copy of the site's, children included), written straight to the DB
+	inside the test's savepoint, so its lots ({outturn}-{grade} batches) hold only what the test puts in."""
+	name = name or f"TESTOT-{frappe.generate_hash(length=6).upper()}"
+	if not frappe.db.exists("Outturn Statement", name):
+		doc = frappe.copy_doc(frappe.get_doc("Outturn Statement", site_estate_outturn()))
+		doc.name = name
+		doc.docstatus = 1
+		for f in ("outturn_number", "linked_delivery_note"):
+			if doc.meta.has_field(f):
+				doc.set(f, name if f == "outturn_number" else None)
+		doc.db_insert()
+		for child in doc.get_all_children():
+			child.parent, child.docstatus = name, 1
+			child.db_insert()
+	return name
+
+
+_test_outturn = {"name": None}
+
+
+def estate_outturn():
+	"""This test's own estate outturn: made on first use and gone with the test's savepoint rollback, so every
+	test's lots start empty whatever else is on the site."""
+	if not (_test_outturn["name"] and frappe.db.exists("Outturn Statement", _test_outturn["name"])):
+		_test_outturn["name"] = second_estate_outturn()
+	return _test_outturn["name"]
 
 
 def unittest_skip(reason):
@@ -441,24 +471,6 @@ def outturn_room(outturn, item_code, kg):
 			"idx": 99}).db_insert()
 
 
-def second_estate_outturn(name="TESTOT-2"):
-	"""A second submitted estate outturn (a copy of the first, children included), written straight to the DB
-	inside the test's savepoint: two lots of one grade need two outturns ({outturn}-{grade} batches)."""
-	if not frappe.db.exists("Outturn Statement", name):
-		src = frappe.get_doc("Outturn Statement", estate_outturn())
-		doc = frappe.copy_doc(src)
-		doc.name = name
-		doc.docstatus = 1
-		for f in ("outturn_number", "linked_delivery_note"):
-			if doc.meta.has_field(f):
-				doc.set(f, name if f == "outturn_number" else None)
-		doc.db_insert()
-		for child in doc.get_all_children():
-			child.parent, child.docstatus = name, 1
-			child.db_insert()
-	return name
-
-
 class TestTruck(IntegrationTestCase):
 	def setUp(self):
 		frappe.db.savepoint("contract_test")
@@ -542,16 +554,42 @@ class TestTruck(IntegrationTestCase):
 		dn.submit()
 		self.assertEqual(sorted(l["left_kg"] for l in contractapi.contract_status("TEST-1")["lots"]), [0, 0])
 
-	def test_shared_lot_reserved_for_other_contract_still_checked(self):
-		# one lot held by two contracts: a truck leaving no more in the batch than the other contract holds
-		# still meets ERPNext's reserved-batch check (the wrapper keeps it for the row's own batch)
+	def _shared_lot(self):
+		"""A 120 kg lot held 80 kg by contract TEST-1 (A) and 40 kg by TEST-2 (B). Returns (batch, A row, B order)."""
 		c = buyer()
-		b, so_a, r_a = self._round(c, GRADE, 60, lot_kg=120, outturn=second_estate_outturn("TESTOT-3"))  # a fresh batch
+		b, so_a, r_a = self._round(c, GRADE, 80, lot_kg=120)
 		frappe.set_user(harvest_manager())
-		so_b = contractapi.allocate(c, "TEST-2", {GRADE: 4.5}, [{"batch": b, "kg": 60}])
-		dn = self._load([{"so_detail": r_a, "bags": 1, "pockets": 0}])
-		with self.assertRaisesRegex(frappe.ValidationError, f"already reserved.*{so_b}"):
-			dn.submit()
+		so_b = contractapi.allocate(c, "TEST-2", {GRADE: 4.5}, [{"batch": b, "kg": 40}])
+		frappe.set_user("Administrator")
+		return b, r_a, so_b
+
+	def test_shared_lot_truck_taking_own_share_submits(self):
+		# A takes its 80 kg and leaves 40 kg, exactly what B holds: fair, so it submits (ERPNext's own check
+		# refuses it, as 80 >= the 40 left)
+		b, r_a, so_b = self._shared_lot()
+		dn = self._load([{"so_detail": r_a, "bags": 1, "pockets": 20}])
+		dn.submit()
+		self.assertEqual(contractapi.row_lot(r_a)["held_kg"], 0)
+		lot = next(l for l in contractapi.estate_lots() if l["batch"] == b)
+		self.assertEqual((lot["in_store_kg"], lot["held_kg"], lot["free_kg"]), (40, 40, 0))
+		self.assertEqual([(h["sales_order"], h["kg"]) for h in lot["held_for"]], [(so_b, 40)])
+
+	def test_truck_leaving_less_than_other_hold_refused(self):
+		# load_truck and validate_contract_truck never let A take more than its own 80 kg, so the batch cannot
+		# drop below B's 40 through a truck; the check is driven on A's submitted truck with the batch stock read
+		# as 30 kg (as if 10 kg of B's coffee had left on it)
+		from unittest.mock import patch
+
+		from erpnext.stock.doctype.batch import batch as batch_module
+
+		b, r_a, so_b = self._shared_lot()
+		dn = self._load([{"so_detail": r_a, "bags": 1, "pockets": 20}])
+		dn.submit()
+		with patch.object(batch_module, "get_batch_qty", return_value=30):
+			with self.assertRaisesRegex(frappe.ValidationError, f"{b}.*{so_b}.*40"):
+				dn.validate_reserved_batches()
+		with patch.object(batch_module, "get_batch_qty", return_value=40):
+			dn.validate_reserved_batches()  # exactly B's hold left: fine
 
 	def test_note_without_outturns_uses_erpnext_check(self):
 		from unittest.mock import patch

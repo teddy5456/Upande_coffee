@@ -1,23 +1,26 @@
 # Copyright (c) 2026, Upande and contributors
 # For license information, please see license.txt
-"""Delivery Note extension (hooks.extend_doctype_class): ERPNext's reserved-batch check, per batch for coffee trucks.
+"""Delivery Note extension (hooks.extend_doctype_class): ERPNext's reserved-batch check, made fair for coffee trucks.
 
 ERPNext's StockController.validate_reserved_batches (after the stock ledger posts) compares each note row with every
 reservation of the same item in the note's batches, and refuses the row when that reservation belongs to another
-order and the row's qty >= that batch's stock, without asking whether the reserved batch is the row's own batch.
-A contract truck carrying lots of one grade from two rounds (two orders) then "conflicts" with itself whenever a
-lot leaves whole. For notes with coffee lot rows (custom_outturn_number) the same check runs, with the same message,
-comparing each row only with reservations of its own batch. Every other note runs ERPNext's method unchanged."""
+order and the row's qty >= that batch's stock, without asking whether the reserved batch is the row's own batch or
+whether the other order still gets its kg. A contract truck of one grade from two rounds (two orders) then
+"conflicts" with itself, and a truck taking its own share of a lot held by two contracts is refused.
+For notes with coffee lot rows (custom_outturn_number) a row is refused only when the stock left in one of its own
+batches after this note is less than what other orders still hold on that batch. Every other note runs
+ERPNext's method unchanged."""
 
 import frappe
 from frappe import _
+from frappe.utils import flt
 
 
 class CoffeeDeliveryNote:
 	def validate_reserved_batches(self):
 		if not any(item.get("custom_outturn_number") for item in self.items):
 			return super().validate_reserved_batches()
-		return _validate_reserved_batches_per_batch(self)
+		return _validate_reserved_batches_fair(self)
 
 
 def _row_batches(item):
@@ -30,56 +33,39 @@ def _row_batches(item):
 	return set()
 
 
-def _validate_reserved_batches_per_batch(doc):
-	"""erpnext StockController.validate_reserved_batches for a Delivery Note, with one added condition: a
-	reservation is compared with a row only when it reserves one of the row's own batches."""
+def _validate_reserved_batches_fair(doc):
+	"""For each row against a Sales Order: for each of its batches that other orders hold (submitted Stock
+	Reservation Entries, qty - delivered, read with contractapi._holds), the batch stock left after this note must
+	cover what they still hold."""
 	from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+	from upande_coffee.api.contractapi import PRECISION, _holds
 
 	if not frappe.db.get_single_value("Stock Settings", "enable_stock_reservation"):
 		return
 
-	batches = frappe.get_all(
-		"Serial and Batch Entry",
-		filters={"voucher_type": doc.doctype, "voucher_no": doc.name, "docstatus": 1,
-			"batch_no": ("is", "set"), "qty": ("<", 0)},
-		pluck="batch_no",
-	)
-	if not batches:
-		return
-
-	field = ["Sales Order", "against_sales_order"]
-	reserved_batches_data = doc.get_reserved_batches(batches)
 	for item in doc.items:
-		if not item.get(field[1]):
+		order = item.get("against_sales_order")
+		if not order:
 			continue
-		value = item.get(field[1])
-		own = None
-		for row in reserved_batches_data:
-			if row.item_code != item.get("item_code"):
+		batches = sorted(_row_batches(item))
+		if not batches:
+			continue
+		holds = _holds(item.warehouse, batches)
+		for batch in batches:
+			others = [h for h in holds.get(batch, []) if h["sales_order"] != order]
+			held = flt(sum(h["kg"] for h in others), PRECISION)
+			if held <= 0:
 				continue
-			if row.voucher_no == value:
+			left = flt(get_batch_qty(batch, item.warehouse, posting_date=doc.posting_date,
+				posting_time=doc.posting_time, consider_negative_batches=True), PRECISION)
+			if left + 10 ** -PRECISION >= held:
 				continue
-			if own is None:
-				own = _row_batches(item)
-			if row.batch_no not in own:
-				continue  # another order's reservation of another batch: not this row's stock
-
-			batch_qty = get_batch_qty(row.batch_no, row.warehouse, posting_date=doc.posting_date,
-				posting_time=doc.posting_time, consider_negative_batches=True)
-			if item.get("qty") < batch_qty:
-				continue
-
 			frappe.throw(
-				_(
-					"The batch {0} is already reserved in {1} {2}. So, cannot proceed with the {3} {4}, which is created against the {5} {6}."
-				).format(
-					frappe.bold(row.batch_no),
-					frappe.bold(row.voucher_type),
-					frappe.bold(row.voucher_no),
-					frappe.bold(doc.doctype),
-					frappe.bold(doc.name),
-					frappe.bold(field[0]),
-					frappe.bold(value),
-				),
+				_("The batch {0} is reserved for {1}: {2} kg still held, but {3} {4} leaves only {5} kg of it "
+					"(row {6}, against Sales Order {7}).").format(
+					frappe.bold(batch),
+					", ".join(f"Sales Order {frappe.bold(h['sales_order'])} ({h['kg']} kg)" for h in others),
+					held, doc.doctype, frappe.bold(doc.name), left, item.idx, frappe.bold(order)),
 				title=_("Reserved Batch Conflict"),
 			)
