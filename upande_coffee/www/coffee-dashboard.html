@@ -4384,7 +4384,8 @@ function slRender() {
   $("sl-detail").innerHTML = '<div class="card card--padded">' +
     '<div class="jr-row"><div><div class="pagehead__eyebrow">Contract · ' + st.orders.map(function (o) { return deskLink("sales-order", o); }).join(" · ") + "</div>" +
     '<h2 style="margin:4px 0 0;font:600 22px var(--sans)">' + esc(st.contract) + ' <span style="font:500 14px var(--sans);color:var(--ink-mute)">' + esc(st.customer) + " · " + esc(cur) + "</span></h2></div>" +
-    '<div class="jr-acts"><button class="btn btn--sm btn--ghost" id="sl-add">+ Add lots</button><button class="btn btn--sm" id="sl-truck"' + (t.left > 0.0005 ? "" : " disabled") + ">Load a truck</button></div></div>" +
+    '<div class="jr-acts">' + (st.done ? '<button class="btn btn--sm btn--ghost" id="sl-close" title="Close the orders whose lots are all dispatched or released and whose trucks are all invoiced">Close finished orders</button>' : "") +
+    '<button class="btn btn--sm btn--ghost" id="sl-add">+ Add lots</button><button class="btn btn--sm" id="sl-truck"' + (t.left > 0.0005 ? "" : " disabled") + ">Load a truck</button></div></div>" +
     '<div style="margin-top:14px">' + figs([["Held kg", slKg(t.held)], ["Dispatched kg", slKg(t.disp)], ["Released kg", slKg(t.rel)], ["Left kg", slKg(t.left)], ["Value " + esc(cur), n(t.value, 2)]]) + "</div>" +
     '<h4 style="font:600 10px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute);margin:20px 0 8px">Lots</h4>' +
     '<div class="tblwrap"><table class="minitbl"><thead><tr><th>Order</th><th>Outturn</th><th>Grade</th><th class="num">Rate / kg</th><th class="num">Held kg</th><th class="num">Dispatched kg</th><th class="num">Released kg</th><th class="num">Left kg</th><th></th></tr></thead><tbody>' + lots + "</tbody></table></div>" +
@@ -4393,6 +4394,16 @@ function slRender() {
     '<h4 style="font:600 10px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute);margin:20px 0 8px">Trucks</h4><div class="tblwrap">' + trucks + "</div></div>";
   $("sl-add").addEventListener("click", function () { slAllocate({ customer: st.customer, contract: st.contract }); });
   $("sl-truck").addEventListener("click", slTruck);
+  if ($("sl-close")) $("sl-close").addEventListener("click", function () {
+    var b = this;
+    if (b.disabled) return;
+    b.disabled = true;
+    post("contractapi.close_done_orders", { contract: st.contract }).then(function (closed) {
+      closed = closed || [];
+      toast(closed.length ? "Closed " + closed.join(", ") + "." : "Nothing to close: each order is closed already or still has trucks to invoice.");
+      loadSales();
+    }).catch(function (e) { b.disabled = false; toast(e.message); });
+  });
   $("sl-detail").querySelectorAll("[data-rel]").forEach(function (b) {
     b.addEventListener("click", function () {
       var l = st.lots.filter(function (x) { return x.so_detail === b.dataset.rel; })[0];

@@ -260,6 +260,11 @@ def allocate(customer, contract, prices, lots):
 			frappe.throw(_("Give a price per kg for {0}.").format(lot["item_code"]))
 
 	currency, conversion_rate = _currency(customer, company)
+	# a contract is one buyer in one currency: its trucks must match every order on ERPNext's customer/currency check
+	other = next((o for o in _contract_orders(contract) if o.customer != customer or o.currency != currency), None)
+	if other:
+		frappe.throw(_("Contract {0} belongs to {1} in {2} (Sales Order {3}): give {4} ({5}) a contract reference of its own.").format(
+			contract, other.customer, other.currency, other.name, customer, currency))
 	so = frappe.new_doc("Sales Order")
 	so.update({"company": company, "customer": customer, "transaction_date": nowdate(), "delivery_date": nowdate(),
 		"currency": currency, "conversion_rate": conversion_rate, "custom_coffee_sale": 1,
@@ -357,8 +362,6 @@ def release_lot(so_detail, kg=None):
 	"""Give back kg (default: all that is left) of one contract lot: cancels the row's reservation and, when
 	kg remains, reserves the remainder again on the same batch. Closes each order whose rows are all done and whose deliveries are all invoiced.
 	Returns contract_status. (Sales Order's "Update Items" is not used: it re-creates reservations without batches.)"""
-	from erpnext.selling.doctype.sales_order.sales_order import update_status
-
 	frappe.has_permission("Sales Order", "submit", throw=True)
 	row = frappe.db.get_value("Sales Order Item", so_detail, ["parent", "item_code", "warehouse", "stock_qty", "stock_uom"], as_dict=True)
 	so = frappe.db.get_value("Sales Order", row.parent, ["docstatus", "custom_coffee_sale", "custom_coffee_contract", "company"], as_dict=True) if row else None
@@ -397,22 +400,42 @@ def release_lot(so_detail, kg=None):
 			frappe.db.rollback()
 		raise
 
-	status = contract_status(so.custom_coffee_contract)
+	_close_done(contract_status(so.custom_coffee_contract))
+	return contract_status(so.custom_coffee_contract)
+
+
+def _close_done(status):
+	"""Close each order of the contract (status = contract_status) whose rows are all done (nothing left) and whose
+	deliveries are all invoiced. Returns the names it closed."""
+	from erpnext.selling.doctype.sales_order.sales_order import update_status
+
+	closed = []
 	for order in status["orders"]:
 		mine = [l for l in status["lots"] if l["sales_order"] == order]
 		if mine and all(l["left_kg"] <= 0.001 for l in mine) and _all_delivered_billed(order) \
 				and frappe.db.get_value("Sales Order", order, "status") != "Closed":
 			update_status("Closed", order)
-	return contract_status(so.custom_coffee_contract)
+			closed.append(order)
+	return closed
 
 
-def held_lots_message(batches):
+@frappe.whitelist(methods=["POST"])
+def close_done_orders(contract):
+	"""Close the contract's finished orders: every row dispatched or released and every truck invoiced (a fully
+	released order otherwise stays "To Deliver" after its trucks are invoiced). Returns the names closed."""
+	frappe.has_permission("Sales Order", "submit", throw=True)
+	return _close_done(contract_status(contract))
+
+
+def held_lots_message(batches, holds=None):
 	"""None, or "Held for {customer} on contract {contract} ({order}): {batch} {kg} kg, ..." naming every hold on
-	these batches in the estate store. Called before the app's own stock moves out of the store (outturn cancel,
-	stock reset); the caller throws it. No batches: no query."""
+	these batches in the estate store (holds: already read {batch: [hold]}, e.g. only other orders' holds). Called
+	before the app's own stock moves out of the store (outturn cancel, stock reset) and by the held-lot guards;
+	the caller throws it. No batches: no query."""
 	if not batches:
 		return None
-	holds = _holds(_store(), list(batches))
+	if holds is None:
+		holds = _holds(_store(), list(batches))
 	parts = [f"Held for {h['customer']} on contract {h['contract']} ({h['sales_order']}): {b} {h['kg']} kg"
 		for b in batches for h in holds.get(b, [])]
 	return ", ".join(parts) or None
@@ -558,3 +581,115 @@ def validate_contract_truck(doc, method=None):
 		if lot["kg"] > lot["held_kg"] + 10 ** -PRECISION:
 			frappe.throw(_("Lot {0}: only {1} kg left on the contract, this note takes {2} kg.").format(
 				lot["batch"], lot["held_kg"], lot["kg"]))
+
+
+# ── held lots vs every other stock document ────────────────────────────────
+# ERPNext v16 protects a batch reservation only for documents linked to the reserving order's kind (validate_reserved_batches:
+# Sales Order / Work Order rows) and per item + warehouse (Bin reserved stock): a desk Material Issue, a Delivery Note
+# without an order or a Sales Invoice with stock can still take a held lot's kg while other batches of the grade cover
+# the Bin. These guards refuse any stock document that leaves a held batch with less than the holds of other orders.
+
+
+def row_batches(row, *bundle_fields):
+	"""The batches a stock row moves: its batch field, else the batches of its bundle(s)."""
+	if row.get("batch_no"):
+		return {row.batch_no}
+	bundles = [row.get(f) for f in (bundle_fields or ("serial_and_batch_bundle",)) if row.get(f)]
+	if not bundles:
+		return set()
+	return set(frappe.get_all("Serial and Batch Entry", filters={"parent": ["in", bundles], "batch_no": ("is", "set")},
+		pluck="batch_no"))
+
+
+def refuse_if_holds_eaten(doc, rows, left=None):
+	"""rows: [(row, warehouse, own order or None)] taking stock out of warehouse. For each batch a row moves, the stock
+	left in that warehouse must cover what OTHER orders still hold on the batch (the row's own order may take its own
+	hold). left: {batch: kg} when the caller knows what will be left (before the ledger posts); else the ledger is read
+	(after this document posted). Throws naming the holds (buyer, contract, order); returns quietly otherwise."""
+	from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+	by_wh = {}
+	for row, wh, own in rows:
+		for b in row_batches(row):
+			by_wh.setdefault(wh, []).append((row, b, own))
+	for wh, items in by_wh.items():
+		holds = _holds(wh, sorted({b for _r, b, _o in items}))
+		for row, b, own in items:
+			others = [h for h in holds.get(b, []) if h["sales_order"] != own]
+			held = flt(sum(h["kg"] for h in others), PRECISION)
+			if held <= 0:
+				continue
+			now = flt(left[b] if left and b in left else get_batch_qty(b, wh, consider_negative_batches=True), PRECISION)
+			if now + 10 ** -PRECISION >= held:
+				continue
+			frappe.throw(
+				_("The batch {0} is held for buyers: {1} kg still held by other orders, but {2} {3} leaves only {4} kg "
+					"of it in {5} (row {6}{7}). {8}. Release the lot on its contract first, or take free coffee.").format(
+					frappe.bold(b), held, _(doc.doctype), frappe.bold(doc.name or _("(new)")), now, wh, row.idx,
+					_(", against Sales Order {0}").format(frappe.bold(own)) if own else "",
+					held_lots_message([b], {b: others})),
+				title=_("Reserved Batch Conflict"),
+			)
+
+
+def _out_rows(doc):
+	"""In memory: (row, source warehouse) of the rows taking stock OUT of a warehouse with a batch or bundle."""
+	out = []
+	for row in doc.get("items") or []:
+		if doc.doctype == "Stock Entry":
+			wh = row.get("s_warehouse")
+		else:
+			wh = row.get("warehouse")
+		if wh and (row.get("batch_no") or row.get("serial_and_batch_bundle")):
+			out.append((row, wh))
+	return out
+
+
+def guard_held_lots(doc, method=None):
+	"""on_submit of Stock Entry, Delivery Note, Sales Invoice (stock posted): a row taking a batch out of the estate
+	clean store must leave the batch at least what other orders hold. Rows elsewhere, cancels and returns (they put
+	stock back) and invoices without stock leave at once, in memory: no DB read for roses documents (the store is read
+	from the cached Coffee Settings only when some row moves a batch out of a warehouse). Truck rows (a Delivery Note
+	with lot rows) are left to the note's fair reserved-batch check (overrides/delivery_note.py), which ran on the same
+	helper when the ledger posted."""
+	if doc.docstatus != 1 or doc.get("is_return"):
+		return
+	if doc.doctype == "Sales Invoice" and not doc.get("update_stock"):
+		return
+	rows = _out_rows(doc)
+	if not rows:
+		return
+	store = _store()
+	rows = [r for r, wh in rows if wh == store]
+	if not rows:
+		return
+	trucks = doc.doctype == "Delivery Note" and any(r.get("custom_outturn_number") for r in doc.items)
+	own_field = {"Delivery Note": "against_sales_order", "Sales Invoice": "sales_order"}.get(doc.doctype)
+	refuse_if_holds_eaten(doc, [(r, store, r.get(own_field) if own_field else None) for r in rows
+		if not (trucks and r.get("against_sales_order"))])
+
+
+def guard_held_lots_count(doc, method=None):
+	"""before_validate of Stock Reconciliation, on submit only: a count of a batch in the estate clean store below what
+	orders hold on it is refused, naming the holds. (ERPNext's own validate then refuses any recount of an item and
+	warehouse with reservations, without naming them; this runs first so the user sees whose coffee it is.) The
+	count is what the batch is left with. In memory first: no DB read unless a row counts a batch in a warehouse."""
+	if getattr(doc, "_action", None) != "submit":
+		return
+	# a row counted at or above the qty it last read (current_qty) takes nothing out
+	rows = [(r, wh) for r, wh in _out_rows(doc) if not (r.get("current_qty") and flt(r.qty) >= flt(r.current_qty))]
+	if not rows:
+		return
+	store = _store()
+	rows = [r for r, wh in rows if wh == store]
+	if not rows:
+		return
+	left = {}
+	for r in rows:
+		if r.get("batch_no"):
+			left[r.batch_no] = flt(left.get(r.batch_no, 0) + flt(r.qty), PRECISION)
+		else:
+			for e in frappe.get_all("Serial and Batch Entry", filters={"parent": r.serial_and_batch_bundle,
+					"batch_no": ("is", "set")}, fields=["batch_no", "qty"]):
+				left[e.batch_no] = flt(left.get(e.batch_no, 0) + abs(flt(e.qty)), PRECISION)
+	refuse_if_holds_eaten(doc, [(r, store, None) for r in rows], left=left)

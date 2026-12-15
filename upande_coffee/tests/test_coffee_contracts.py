@@ -188,6 +188,20 @@ class TestContractSetup(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_single_value("Stock Settings", "enable_stock_reservation"), 1)
 		self.assertEqual(frappe.db.get_single_value("Stock Settings", "auto_reserve_stock"), 0)
 
+	def test_stock_reservation_left_off_with_negative_stock(self):
+		# ERPNext refuses stock reservation together with negative stock: skip (and log), never force it on
+		from upande_coffee.sales.setup import ensure_stock_reservation
+
+		was = {f: frappe.db.get_single_value("Stock Settings", f, cache=False)
+			for f in ("allow_negative_stock", "enable_stock_reservation")}
+		try:
+			frappe.db.set_single_value("Stock Settings", {"allow_negative_stock": 1, "enable_stock_reservation": 0})
+			ensure_stock_reservation()
+			self.assertEqual(frappe.db.get_single_value("Stock Settings", "enable_stock_reservation", cache=False), 0)
+		finally:
+			frappe.db.set_single_value("Stock Settings", was)
+			frappe.clear_document_cache("Stock Settings", "Stock Settings")
+
 	def test_harvest_manager_can_create_orders_and_reservations(self):
 		after_migrate()
 		u = harvest_manager()
@@ -252,6 +266,14 @@ class TestAllocate(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, b):
 			contractapi.allocate(buyer("KES"), "TEST-2", {GRADE: 4.5}, [{"batch": b, "kg": 150}])
 		self.assertEqual(frappe.db.count("Sales Order"), n)
+
+	def test_allocate_to_other_buyers_contract_refused(self):
+		b = make_lot(estate_outturn(), GRADE, 300); c = buyer()
+		contractapi.allocate(c, "TEST-1", {GRADE: 4.5}, [{"batch": b, "kg": 100}])
+		n, sre = frappe.db.count("Sales Order"), frappe.db.count("Stock Reservation Entry")
+		with self.assertRaisesRegex(frappe.ValidationError, f"TEST-1.*{c}"):
+			contractapi.allocate(buyer("KES"), "TEST-1", {GRADE: 4.5}, [{"batch": b, "kg": 50}])
+		self.assertEqual((frappe.db.count("Sales Order"), frappe.db.count("Stock Reservation Entry")), (n, sre))
 
 	def test_usd_buyer_gets_usd_order(self):
 		# site default currency forced to KES inside the test (restored after), as on live
@@ -416,6 +438,29 @@ class TestContractStatus(IntegrationTestCase):
 		si = make_sales_invoice(dn.name)
 		si.insert(ignore_permissions=True)  # validate runs the Closed-order check
 
+	def test_close_done_orders_after_truck_invoiced(self):
+		from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
+
+		b, c, so, row = self._allocated()
+		dn = _truck(so, 120)
+		contractapi.release_lot(row)
+		self.assertNotEqual(frappe.db.get_value("Sales Order", so, "status"), "Closed")
+		# nothing billed yet: nothing to close
+		self.assertEqual(contractapi.close_done_orders("TEST-1"), [])
+		frappe.set_user("Administrator")
+		si = make_sales_invoice(dn.name)
+		si.insert(ignore_permissions=True)
+		si.submit()
+		frappe.set_user(harvest_manager())
+		self.assertEqual(contractapi.close_done_orders("TEST-1"), [so])
+		self.assertEqual(frappe.db.get_value("Sales Order", so, "status"), "Closed")
+		self.assertEqual(contractapi.close_done_orders("TEST-1"), [])  # already closed
+
+	def test_close_done_orders_leaves_open_lots(self):
+		b, c, so, row = self._allocated()
+		self.assertEqual(contractapi.close_done_orders("TEST-1"), [])
+		self.assertNotEqual(frappe.db.get_value("Sales Order", so, "status"), "Closed")
+
 	def test_release_all_without_deliveries_closes_order(self):
 		b, c, so, row = self._allocated()
 		st = contractapi.release_lot(row)
@@ -531,6 +576,10 @@ class TestTruck(IntegrationTestCase):
 		# the frame's own "Get PDF" link carries letterhead=None, so check the format's own part
 		body = html[html.index('class="cdn"'):]
 		self.assertNotIn("None", body)
+		# live grade names are full item names ("Coffee Grade AA"): the note prints the short code
+		self.assertIn(f"<td>{o}</td><td>AA</td>", body)
+		self.assertIn(f"<td>{o}</td><td>AB</td>", body)
+		self.assertNotIn("Coffee Grade AA", body)
 		self.assertIn("This is an official dispatch document", body)
 
 	def test_dispatch_note_escapes_entered_values(self):
@@ -590,6 +639,22 @@ class TestTruck(IntegrationTestCase):
 				dn.validate_reserved_batches()
 		with patch.object(batch_module, "get_batch_qty", return_value=40):
 			dn.validate_reserved_batches()  # exactly B's hold left: fine
+
+	def test_cancel_truck_on_over_held_lot(self):
+		# cancelling a truck puts coffee back: the fair check must not refuse it, even when the lot is already
+		# short of what the other contract holds (stock read as 30 kg, B holds 40)
+		from unittest.mock import patch
+
+		from erpnext.stock.doctype.batch import batch as batch_module
+
+		b, r_a, so_b = self._shared_lot()
+		dn = self._load([{"so_detail": r_a, "bags": 1, "pockets": 20}])
+		dn.submit()
+		frappe.set_user("Administrator")
+		with patch.object(batch_module, "get_batch_qty", return_value=30):
+			dn.cancel()
+		self.assertEqual(frappe.db.get_value("Delivery Note", dn.name, "docstatus"), 2)
+		self.assertEqual(contractapi.row_lot(r_a)["held_kg"], 80)
 
 	def test_note_without_outturns_uses_erpnext_check(self):
 		from unittest.mock import patch
@@ -744,3 +809,137 @@ class TestTruck(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Delivery Note", dn.name, "weighbridge_ticket"), t)
 		rows = coffee_dispatch_summary.execute({"from_date": today(), "to_date": today()})[1]
 		self.assertTrue(any(x["delivery_note"] == dn.name and x["source"] == "Endebess" for x in rows))
+
+
+class TestHeldLotGuard(IntegrationTestCase):
+	"""Any stock document taking a held lot's kg out of the estate store (desk Stock Entry, Stock Reconciliation,
+	Delivery Note, Sales Invoice with stock) is refused when it would leave less than other orders hold."""
+
+	def setUp(self):
+		frappe.db.savepoint("contract_test")
+		after_migrate()
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		try:
+			frappe.db.rollback(save_point="contract_test")
+		except Exception:
+			frappe.db.rollback()
+
+	def _held(self):
+		"""A 300 kg lot, 200 kg held on TEST-1; plus a free lot of the same grade, so ERPNext's per-item
+		reserved check (item + warehouse, not batch) never refuses first. Returns (batch, buyer, order)."""
+		make_lot(second_estate_outturn(), GRADE, 500)
+		b = make_lot(estate_outturn(), GRADE, 300); c = buyer()
+		so = contractapi.allocate(c, "TEST-1", {GRADE: 4.5}, [{"batch": b, "kg": 200}])
+		return b, c, so
+
+	def _issue(self, batch, kg):
+		store = estate_store()
+		se = frappe.get_doc({"doctype": "Stock Entry", "stock_entry_type": "Material Issue",
+			"company": frappe.db.get_value("Warehouse", store, "company"), "posting_date": today(), "from_warehouse": store,
+			"items": [{"item_code": GRADE, "s_warehouse": store, "qty": kg, "use_serial_batch_fields": 1, "batch_no": batch}]})
+		se.insert()
+		se.submit()
+		return se
+
+	def _lot(self, b):
+		return next(l for l in contractapi.estate_lots() if l["batch"] == b)
+
+	def test_material_issue_into_held_lot_refused(self):
+		b, c, so = self._held()
+		frappe.db.savepoint("issue")
+		with self.assertRaisesRegex(frappe.ValidationError, b) as refused:
+			self._issue(b, 150)
+		frappe.db.rollback(save_point="issue")
+		self.assertIn(c, str(refused.exception))
+		self.assertIn("TEST-1", str(refused.exception))
+		lot = self._lot(b)
+		self.assertEqual((lot["in_store_kg"], lot["held_kg"], lot["free_kg"]), (300, 200, 100))
+
+	def test_material_issue_of_free_kg_passes(self):
+		b, c, so = self._held()
+		self._issue(b, 100)
+		lot = self._lot(b)
+		self.assertEqual((lot["in_store_kg"], lot["held_kg"], lot["free_kg"]), (200, 200, 0))
+
+	def test_stock_reconciliation_below_holds_refused(self):
+		b, c, so = self._held()
+		store = estate_store()
+		sr = frappe.get_doc({"doctype": "Stock Reconciliation", "purpose": "Stock Reconciliation",
+			"company": frappe.db.get_value("Warehouse", store, "company"), "posting_date": today(),
+			"items": [{"item_code": GRADE, "warehouse": store, "qty": 100, "valuation_rate": 1,
+				"use_serial_batch_fields": 1, "batch_no": b}]})
+		sr.insert()
+		frappe.db.savepoint("recon")
+		with self.assertRaisesRegex(frappe.ValidationError, "TEST-1") as refused:
+			sr.submit()
+		frappe.db.rollback(save_point="recon")
+		self.assertIn(c, str(refused.exception))
+		self.assertEqual(self._lot(b)["in_store_kg"], 300)
+
+	def test_stock_reconciliation_counting_up_not_ours_to_refuse(self):
+		# a count above the holds is not refused by the coffee guard (ERPNext's own validate still refuses any recount
+		# of an item + warehouse with reservations: that is ERPNext's rule, unchanged)
+		b, c, so = self._held()
+		sr = frappe.new_doc("Stock Reconciliation")
+		sr._action = "submit"
+		sr.append("items", {"item_code": GRADE, "warehouse": estate_store(), "qty": 250, "batch_no": b, "idx": 1})
+		contractapi.guard_held_lots_count(sr)
+
+	def test_desk_note_without_order_into_held_lot_refused(self):
+		b, c, so = self._held()
+		store = estate_store()
+		dn = frappe.get_doc({"doctype": "Delivery Note", "customer": buyer("KES"), "posting_date": today(),
+			"company": frappe.db.get_value("Warehouse", store, "company"),
+			"items": [{"item_code": GRADE, "qty": 150, "rate": 1, "warehouse": store, "use_serial_batch_fields": 1,
+				"batch_no": b}]})
+		dn.insert()
+		frappe.db.savepoint("dn")
+		with self.assertRaisesRegex(frappe.ValidationError, "TEST-1"):
+			dn.submit()
+		frappe.db.rollback(save_point="dn")
+
+	def test_roses_stock_documents_run_no_sql(self):
+		from unittest.mock import patch
+
+		contractapi._store()  # the cached settings, as on a warm server
+		other = frappe.db.get_value("Warehouse", {"name": ["!=", estate_store()], "is_group": 0}, "name")
+		docs = []
+		se = frappe.new_doc("Stock Entry")
+		se.update({"stock_entry_type": "Material Issue", "docstatus": 1})
+		se.append("items", {"item_code": "ROSE", "s_warehouse": other, "qty": 5, "batch_no": "ROSE-BATCH"})
+		se.append("items", {"item_code": "ROSE", "t_warehouse": estate_store(), "qty": 5, "batch_no": "ROSE-BATCH"})
+		se.append("items", {"item_code": "ROSE", "s_warehouse": estate_store(), "qty": 5})  # no batch
+		docs.append(se)
+		dn = frappe.new_doc("Delivery Note")
+		dn.update({"docstatus": 1, "business_unit": "Roses"})
+		dn.append("items", {"item_code": "ROSE", "warehouse": other, "qty": 5, "batch_no": "ROSE-BATCH",
+			"against_sales_order": "SAL-ORD-ROSES"})
+		docs.append(dn)
+		si = frappe.new_doc("Sales Invoice")
+		si.update({"docstatus": 1, "update_stock": 0})
+		si.append("items", {"item_code": "ROSE", "warehouse": estate_store(), "qty": 5, "batch_no": "ROSE-BATCH"})
+		docs.append(si)
+		sr = frappe.new_doc("Stock Reconciliation")
+		sr._action = "submit"
+		sr.append("items", {"item_code": "ROSE", "warehouse": estate_store(), "qty": 9, "current_qty": 5,
+			"batch_no": "ROSE-BATCH"})  # counted up: nothing leaves
+		sr.append("items", {"item_code": "ROSE", "warehouse": other, "qty": 1, "current_qty": 5, "batch_no": "ROSE-BATCH"})
+		sr.append("items", {"item_code": "ROSE", "warehouse": estate_store(), "qty": 1, "current_qty": 5})  # no batch
+		calls = []
+		real_sql = frappe.db.sql
+		with patch.object(frappe.db, "sql", side_effect=lambda *a, **k: calls.append(a) or real_sql(*a, **k)):
+			for d in docs:
+				contractapi.guard_held_lots(d)
+			contractapi.guard_held_lots_count(sr)
+		self.assertEqual(calls, [])
+
+	def test_guard_registered_on_stock_doctypes(self):
+		from frappe import get_hooks
+
+		events = get_hooks("doc_events")
+		for dt, event, fn in [("Stock Entry", "on_submit", "guard_held_lots"), ("Delivery Note", "on_submit", "guard_held_lots"),
+				("Sales Invoice", "on_submit", "guard_held_lots"), ("Stock Reconciliation", "before_validate", "guard_held_lots_count")]:
+			hooks = events.get(dt, {}).get(event) or []
+			self.assertIn(f"upande_coffee.api.contractapi.{fn}", hooks if isinstance(hooks, list) else [hooks], dt)

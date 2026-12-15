@@ -29,9 +29,16 @@ def after_migrate():
 
 
 def ensure_stock_reservation():
-	"""Stock reservation on (a held lot is a Stock Reservation Entry). auto_reserve_stock is left alone."""
-	if frappe.db.get_single_value("Stock Settings", "enable_stock_reservation", cache=False) != 1:
-		frappe.db.set_single_value("Stock Settings", "enable_stock_reservation", 1)
+	"""Stock reservation on (a held lot is a Stock Reservation Entry). auto_reserve_stock is left alone.
+	ERPNext does not allow stock reservation with negative stock: then it is left off and the skip is logged."""
+	if frappe.db.get_single_value("Stock Settings", "enable_stock_reservation", cache=False) == 1:
+		return
+	if frappe.db.get_single_value("Stock Settings", "allow_negative_stock", cache=False):
+		frappe.log_error(title="upande_coffee sales setup: stock reservation left off",
+			message="Stock Settings allow negative stock, so enable_stock_reservation was not switched on: "
+				"held coffee lots need it. Turn negative stock off, then run bench migrate.")
+		return
+	frappe.db.set_single_value("Stock Settings", "enable_stock_reservation", 1)
 
 
 def ensure_permissions():

@@ -123,10 +123,19 @@ doc_events = {
 			"upande_coffee.selling_hooks.validate_outturn_limits",
 			"upande_coffee.api.contractapi.validate_contract_truck",
 		],
+		# held estate lots: in-memory exit for rows outside the estate clean store (roses: no DB read)
+		"on_submit": "upande_coffee.api.contractapi.guard_held_lots",
 	},
 	"Sales Invoice": {
 		"before_validate": "upande_coffee.selling_hooks.calculate_item_weights",
 		"validate": "upande_coffee.selling_hooks.validate_outturn_limits",
+		"on_submit": "upande_coffee.api.contractapi.guard_held_lots",
+	},
+	"Stock Entry": {
+		"on_submit": "upande_coffee.api.contractapi.guard_held_lots",
+	},
+	"Stock Reconciliation": {
+		"before_validate": "upande_coffee.api.contractapi.guard_held_lots_count",
 	},
 	"Sales Order": {
 		# Strict early-return in the hook for non-Endebess SOs — see

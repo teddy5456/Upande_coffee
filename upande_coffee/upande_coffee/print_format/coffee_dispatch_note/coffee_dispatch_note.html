@@ -15,7 +15,10 @@
 	{%- set rows = frappe.get_all("Outturn Details", filters={"parent": row.custom_outturn_number, "parenttype": "Outturn Statement"}, fields=["grade", "item_code"]) if row.custom_outturn_number else [] -%}
 	{%- set hit = rows | selectattr("item_code", "equalto", base) | list -%}
 	{%- if not hit -%}{%- set hit = rows | selectattr("grade", "equalto", base) | list -%}{%- endif -%}
-	{{- ((hit[0].grade if hit and hit[0].grade else (row.item_name or row.item_code or "")) | e) -}}
+	{%- set g = (hit[0].grade if hit and hit[0].grade else (row.item_name or row.item_code or "")) -%}
+	{#- live grades are full item names ("Coffee Grade AA"): print the short code, as the March notes do -#}
+	{%- if g.lower().startswith("coffee grade ") and g[13:].strip() -%}{%- set g = g[13:].strip() -%}{%- endif -%}
+	{{- g | e -}}
 {%- endmacro -%}
 <style>
 .cdn { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #111; width: 100%; max-width: 180mm; margin: 0 auto; }
