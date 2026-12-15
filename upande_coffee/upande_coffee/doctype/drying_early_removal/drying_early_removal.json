@@ -12,7 +12,9 @@
   "target_bin",
   "moisture_pct",
   "posting_date",
-  "stock_entry"
+  "stock_entry",
+  "weighbridge_ticket",
+  "emptied_tables"
  ],
  "fields": [
   {
@@ -78,6 +80,19 @@
    "options": "Stock Entry",
    "in_list_view": 1,
    "columns": 2,
+   "read_only": 1
+  },
+  {
+   "fieldname": "weighbridge_ticket",
+   "fieldtype": "Link",
+   "label": "Weighbridge Ticket",
+   "options": "Weighbridge Ticket",
+   "read_only": 1
+  },
+  {
+   "fieldname": "emptied_tables",
+   "fieldtype": "Small Text",
+   "label": "Tables Emptied",
    "read_only": 1
   }
  ],

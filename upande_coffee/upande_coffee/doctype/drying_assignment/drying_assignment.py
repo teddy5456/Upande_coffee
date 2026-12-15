@@ -118,7 +118,17 @@ class DryingAssignment(Document):
                 )
 
     def moved_tables(self):
-        return {r.drying_table for r in self.get("early_removals") or [] if r.stock_entry}
+        """Tables taken off whole by the old per-table move (trips are tracked per table and type)."""
+        return {r.drying_table for r in self.get("early_removals") or []
+            if r.stock_entry and r.drying_table and not is_trip(r)}
+
+    def trip_pairs(self):
+        """{(table, coffee type)} a take-off trip has emptied."""
+        out = set()
+        for r in self.get("early_removals") or []:
+            if r.stock_entry and is_trip(r):
+                out |= {(t.strip(), r.coffee_type) for t in (r.emptied_tables or "").split(",") if t.strip()}
+        return out
 
     def _check_moved_tables(self):
         """A table already taken off to the bins keeps the rows it was moved
@@ -131,10 +141,13 @@ class DryingAssignment(Document):
             self.set("early_removals", live)
         moved = {}
         for r in live:
+            if is_trip(r):
+                continue
             moved[r.drying_table] = flt(moved.get(r.drying_table, 0) + flt(r.wet_kg), 3)
         now = {}
+        pairs = self.trip_pairs()
         for row in self.table_assignments:
-            row.moved_to_bin = 1 if row.drying_table in moved else 0
+            row.moved_to_bin = 1 if row.drying_table in moved or (row.drying_table, row.coffee_type) in pairs else 0
             if row.drying_table in moved:
                 now[row.drying_table] = flt(now.get(row.drying_table, 0) + flt(row.initial_weight_kg), 3)
         for table, kg in moved.items():
@@ -327,7 +340,7 @@ class DryingAssignment(Document):
         if self.tables_loaded and not self.load_stock_entry:
             return  # placed before go-live: covered by the opening stock
         want = self.loaded_by_item()
-        if self.load_stock_entry and self.moved_tables():
+        if self.load_stock_entry and (self.moved_tables() or self.get("early_removals")):
             if _targets(self.load_stock_entry) != want:
                 frappe.throw(_("Some tables of this batch were already moved to the bins, so its loading "
                     "can no longer change. Undo those moves first."))
@@ -378,6 +391,11 @@ class DryingAssignment(Document):
             _cancel_entry(r.stock_entry)
         if self.load_stock_entry:
             _cancel_entry(self.load_stock_entry)
+
+
+def is_trip(row):
+    """An early_removals row written by a take-off trip (not the old per-table move)."""
+    return bool(row.get("emptied_tables")) or not row.get("drying_table")
 
 
 def _targets(stock_entry):
