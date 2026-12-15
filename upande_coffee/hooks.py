@@ -112,7 +112,10 @@ doc_events = {
 	},
 	"Delivery Note": {
 		"before_validate": "upande_coffee.selling_hooks.calculate_item_weights",
-		"validate": "upande_coffee.selling_hooks.validate_outturn_limits",
+		"validate": [
+			"upande_coffee.selling_hooks.validate_outturn_limits",
+			"upande_coffee.api.contractapi.validate_contract_truck",
+		],
 	},
 	"Sales Invoice": {
 		"before_validate": "upande_coffee.selling_hooks.calculate_item_weights",

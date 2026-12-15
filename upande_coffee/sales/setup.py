@@ -15,6 +15,8 @@ PERMISSIONS = {
 	"Account": ("select",),
 	# reserving stock reads the stock balance, which checks Item read
 	"Item": ("read", "select"),
+	# a truck (Delivery Note) of batched grades makes a Serial and Batch Bundle as the user loading it
+	"Serial and Batch Bundle": ("read", "write", "create", "submit"),
 }
 
 

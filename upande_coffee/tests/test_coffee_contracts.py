@@ -421,3 +421,178 @@ class TestContractStatus(IntegrationTestCase):
 		line = {"item": GRADE, "warehouse": estate_store(), "batch": b, "system": 300, "count": 100}
 		with self.assertRaisesRegex(frappe.ValidationError, "TEST-1"):
 			stock_reset._post([line], frappe.db.get_value("Warehouse", estate_store(), "company"), today(), "23:59:00", "t")
+
+
+GRADE_2 = "Coffee Grade AB"
+
+
+def outturn_room(outturn, item_code, kg):
+	"""Make the outturn's grade row hold kg more than is already dispatched (the bench's estate outturn is
+	fully dispatched), so the existing over-dispatch guard lets a test truck through. Rolled back per test."""
+	from upande_coffee.selling_hooks import get_dispatched_qty
+
+	want = get_dispatched_qty("Delivery Note", outturn, item_code) + kg
+	row = frappe.db.get_value("Outturn Details", {"parent": outturn, "parenttype": "Outturn Statement",
+		"item_code": item_code}, "name")
+	if row:
+		frappe.db.set_value("Outturn Details", row, "net_weight", want, update_modified=False)
+	else:
+		frappe.get_doc({"doctype": "Outturn Details", "parent": outturn, "parenttype": "Outturn Statement",
+			"parentfield": "table_cyvh", "grade": item_code, "item_code": item_code, "net_weight": want,
+			"idx": 99}).db_insert()
+
+
+class TestTruck(IntegrationTestCase):
+	def setUp(self):
+		frappe.db.savepoint("contract_test")
+		after_migrate()
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		try:
+			frappe.db.rollback(save_point="contract_test")
+		except Exception:
+			frappe.db.rollback()
+
+	def _round(self, customer, item_code, kg, contract="TEST-1", price=4.5):
+		"""One allocation round of one lot of kg (as the harvest manager). Returns (batch, so, so_detail)."""
+		o = estate_outturn()
+		outturn_room(o, item_code, kg)
+		b = make_lot(o, item_code, kg)
+		frappe.set_user(harvest_manager())
+		so = contractapi.allocate(customer, contract, {item_code: price}, [{"batch": b, "kg": kg}])
+		frappe.set_user("Administrator")
+		return b, so, frappe.db.get_value("Sales Order Item", {"parent": so}, "name")
+
+	def _load(self, lines, **kw):
+		frappe.set_user(harvest_manager())
+		name = contractapi.load_truck(kw.get("contract", "TEST-1"), lines, "8196", "KDB 196Z", "Justus Mutai", "NKG Ruiru")
+		return frappe.get_doc("Delivery Note", name)
+
+	def test_truck_from_two_rounds_carries_outturns(self):
+		c = buyer()
+		b1, so1, r1 = self._round(c, GRADE, 200)
+		b2, so2, r2 = self._round(c, GRADE_2, 100, price=4)
+		self.assertNotEqual(so1, so2)
+		o = estate_outturn()
+		dn = self._load([{"so_detail": r1, "bags": 3, "pockets": 0}, {"so_detail": r2, "bags": 1, "pockets": 40}])
+		self.assertEqual(dn.docstatus, 0)
+		self.assertEqual(sorted((i.custom_outturn_number, i.batch_no, i.qty) for i in dn.items),
+			sorted([(o, b1, 180), (o, b2, 100)]))
+		self.assertEqual(sorted((i.so_detail, i.against_sales_order) for i in dn.items), sorted([(r1, so1), (r2, so2)]))
+		self.assertEqual(sorted((i.custom_no_of_bags, i.custom_no_of_pockets) for i in dn.items), [(1, 40), (3, 0)])
+		self.assertEqual((dn.custom_dispatch_permit, dn.vehicle_no, dn.driver_name, dn.custom_dispatch_destination),
+			("8196", "KDB 196Z", "Justus Mutai", "NKG Ruiru"))
+		self.assertFalse(dn.get("custom_outturn_number"))
+		dn.submit()  # as the harvest manager
+		st = contractapi.contract_status("TEST-1")
+		self.assertEqual(sorted(l["left_kg"] for l in st["lots"]), [0, 20])
+		self.assertEqual(contractapi.row_lot(r1)["held_kg"], 20)
+
+	def test_truck_over_held_refused(self):
+		b, so, r = self._round(buyer(), GRADE, 100)
+		frappe.set_user(harvest_manager())
+		n = frappe.db.count("Delivery Note")
+		with self.assertRaisesRegex(frappe.ValidationError, b):
+			contractapi.load_truck("TEST-1", [{"so_detail": r, "bags": 2, "pockets": 0}], "1", "V", "D", "X")
+		with self.assertRaisesRegex(frappe.ValidationError, "pocket"):
+			contractapi.load_truck("TEST-1", [{"so_detail": r, "bags": 0, "pockets": 60}], "1", "V", "D", "X")
+		with self.assertRaisesRegex(frappe.ValidationError, b):
+			contractapi.load_truck("TEST-1", [{"so_detail": r, "bags": 0, "pockets": 0}], "1", "V", "D", "X")
+		self.assertEqual(frappe.db.count("Delivery Note"), n)
+
+	def test_truck_with_batch_fields_off(self):
+		# ERPNext then maps each reserved row with a saved bundle of the whole reservation: the truck takes
+		# less, so it must carry the batch on the row instead and leave no orphan bundle behind
+		frappe.db.set_single_value("Stock Settings", "use_serial_batch_fields", 0)
+		frappe.clear_document_cache("Stock Settings", "Stock Settings")
+		b, so, r = self._round(buyer(), GRADE, 200)
+		bundles = frappe.db.count("Serial and Batch Bundle", {"docstatus": 0})
+		dn = self._load([{"so_detail": r, "bags": 2, "pockets": 5}])
+		self.assertEqual([(i.batch_no, i.qty, i.use_serial_batch_fields) for i in dn.items], [(b, 125, 1)])
+		self.assertEqual(frappe.db.count("Serial and Batch Bundle", {"docstatus": 0}), bundles)
+		dn.submit()
+		self.assertEqual(contractapi.row_lot(r)["held_kg"], 75)
+
+	def test_truck_other_contract_refused(self):
+		b, so, r = self._round(buyer(), GRADE, 100)
+		frappe.set_user(harvest_manager())
+		with self.assertRaisesRegex(frappe.ValidationError, "TEST-2"):
+			contractapi.load_truck("TEST-2", [{"so_detail": r, "bags": 1, "pockets": 0}], "1", "V", "D", "X")
+
+	def test_second_draft_truck_for_same_lot_refused(self):
+		b, so, r = self._round(buyer(), GRADE, 200)
+		dn = self._load([{"so_detail": r, "bags": 1, "pockets": 0}])
+		with self.assertRaisesRegex(frappe.ValidationError, dn.name):
+			contractapi.load_truck("TEST-1", [{"so_detail": r, "bags": 1, "pockets": 0}], "1", "V", "D", "X")
+
+	def test_truck_in_contract_currency(self):
+		was = frappe.db.get_default("currency")
+		frappe.db.set_default("currency", "KES")
+		try:
+			b, so, r = self._round(buyer("USD"), GRADE, 100)
+			dn = self._load([{"so_detail": r, "bags": 1, "pockets": 0}])
+			self.assertEqual(dn.currency, "USD")
+			self.assertEqual(dn.currency, frappe.db.get_value("Sales Order", so, "currency"))
+		finally:
+			frappe.set_user("Administrator")
+			frappe.db.set_default("currency", was)
+			frappe.defaults._clear_cache("__default")
+
+	def test_hand_edited_batch_refused(self):
+		b, so, r = self._round(buyer(), GRADE, 200)
+		other = make_lot("TESTX-1", GRADE, 300)  # another lot of the same grade
+		dn = self._load([{"so_detail": r, "bags": 3, "pockets": 0}])
+		dn.items[0].batch_no = other
+		with self.assertRaisesRegex(frappe.ValidationError, b):
+			dn.save()
+
+	def test_hand_edited_qty_over_held_refused(self):
+		b, so, r = self._round(buyer(), GRADE, 100)
+		outturn_room(estate_outturn(), GRADE, 500)
+		dn = self._load([{"so_detail": r, "bags": 1, "pockets": 0}])
+		dn.items[0].custom_no_of_bags = 2  # 120 kg, only 100 held
+		with self.assertRaisesRegex(frappe.ValidationError, b):
+			dn.save()
+
+	def test_roses_note_skips_contract_check(self):
+		from unittest.mock import patch
+
+		dn = frappe.new_doc("Delivery Note")
+		dn.update({"customer": buyer(), "company": frappe.db.get_value("Warehouse", estate_store(), "company"),
+			"posting_date": today(), "business_unit": "Roses"})
+		dn.append("items", {"item_code": GRADE, "qty": 5, "rate": 1, "warehouse": estate_store(),
+			"against_sales_order": "SAL-ORD-NOT-COFFEE"})
+		calls = []
+		real_sql = frappe.db.sql
+		with patch.object(contractapi, "row_lot", side_effect=AssertionError("row_lot read for a non-coffee note")), \
+				patch.object(frappe.db, "sql", side_effect=lambda *a, **k: calls.append(a) or real_sql(*a, **k)):
+			contractapi.validate_contract_truck(dn)
+		self.assertEqual(calls, [])
+		dn.items[0].against_sales_order = None
+		dn.flags.ignore_mandatory = True
+		with patch.object(contractapi, "row_lot", side_effect=AssertionError("row_lot read for a non-coffee note")):
+			dn.insert()  # through the real hooks
+		self.assertTrue(dn.name)
+
+	def test_weighbridge_and_report_see_truck(self):
+		from upande_coffee.upande_coffee.report.coffee_dispatch_summary import coffee_dispatch_summary
+		from upande_coffee.weighbridge.setup import ensure_load_types
+		from upande_coffee.weighbridge.test_weighbridge_allocation import DISPATCH, PREFIX, alloc, push_ticket
+
+		c = buyer()
+		b, so, r = self._round(c, GRADE, 200)
+		dn = self._load([{"so_detail": r, "bags": 3, "pockets": 0}])
+		dn.submit()
+		frappe.set_user("Administrator")
+		ensure_load_types()
+		settings = frappe.get_doc("Sensor Settings")
+		if not any(s.ticket_prefix == PREFIX for s in settings.scales):
+			settings.append("scales", {"ticket_prefix": PREFIX, "title": "Coffee Test Bridge", "crops": "Coffee",
+				"active": 1, "device_user": "Administrator"})
+			settings.save(ignore_permissions=True)
+		t = push_ticket(DISPATCH, 5000, 5180, party_name=c)
+		alloc(t, [], delivery_note=dn.name).submit()
+		self.assertEqual(frappe.db.get_value("Delivery Note", dn.name, "weighbridge_ticket"), t)
+		rows = coffee_dispatch_summary.execute({"from_date": today(), "to_date": today()})[1]
+		self.assertTrue(any(x["delivery_note"] == dn.name and x["source"] == "Endebess" for x in rows))

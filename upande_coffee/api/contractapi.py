@@ -416,3 +416,129 @@ def held_lots_message(batches):
 	parts = [f"Held for {h['customer']} on contract {h['contract']} ({h['sales_order']}): {b} {h['kg']} kg"
 		for b in batches for h in holds.get(b, [])]
 	return ", ".join(parts) or None
+
+
+def _bag_kg():
+	return flt(frappe.get_cached_doc("Coffee Settings").bag_weight_kg) or 60
+
+
+@frappe.whitelist(methods=["POST"])
+def load_truck(contract, lines, permit, vehicle, driver, destination):
+	"""One truck against a contract: a draft Delivery Note taking each chosen lot's kg (bags x bag kg + pockets)
+	from its reserved batch. lines: [{"so_detail", "bags", "pockets"}], rows of any of the contract's orders.
+	Each row keeps its order link, its batch and its outturn (custom_outturn_number), so the outturn over-dispatch
+	guard, the weighbridge and the dispatch report see it. Returns the Delivery Note name."""
+	from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note
+
+	from upande_coffee.api.journeyapi import _stamp
+
+	frappe.has_permission("Delivery Note", "create", throw=True)
+	lines = frappe.parse_json(lines) or []
+	contract = (contract or "").strip()
+	if not lines:
+		frappe.throw(_("Choose at least one lot to load."))
+	bag_kg = _bag_kg()
+
+	# check every line before building anything
+	rows, lots, want, orders = {}, {}, {}, []
+	for l in lines:
+		sd = (l.get("so_detail") or "").strip()
+		row = frappe.db.get_value("Sales Order Item", sd, ["parent", "item_code"], as_dict=True) if sd else None
+		so = frappe.db.get_value("Sales Order", row.parent, ["docstatus", "custom_coffee_sale", "custom_coffee_contract"],
+			as_dict=True) if row else None
+		if not so or so.docstatus != 1 or not so.custom_coffee_sale or so.custom_coffee_contract != contract:
+			frappe.throw(_("{0} is not a lot of contract {1}.").format(sd or "?", contract))
+		if sd in want:
+			frappe.throw(_("Row {0} is on the truck twice.").format(sd))
+		rows[sd] = row
+		if row.parent not in orders:
+			orders.append(row.parent)
+		want[sd] = None
+	frappe.db.sql("select name from `tabBatch` where name in %s for update",
+		(tuple({(_row_batch(sd) or [[sd]])[0][0] for sd in want}),))
+	for l in lines:
+		sd = l["so_detail"].strip()
+		lot = row_lot(sd)
+		name = lot["batch"] or (_row_batch(sd) or [[sd]])[0][0]
+		bags, pockets = flt(l.get("bags")), flt(l.get("pockets"), PRECISION)
+		if bags < 0 or bags != int(bags):
+			frappe.throw(_("Lot {0}: bags must be a whole number ({1}).").format(name, l.get("bags")))
+		if pockets < 0 or pockets >= bag_kg:
+			frappe.throw(_("Lot {0}: pockets must be under a full bag ({1} kg), {2} kg given.").format(name, bag_kg, pockets))
+		kg = flt(bags * bag_kg + pockets, PRECISION)
+		if kg <= 0:
+			frappe.throw(_("Lot {0}: load more than 0 kg.").format(name))
+		if not lot["batch"] or kg > lot["held_kg"] + 10 ** -PRECISION:
+			frappe.throw(_("Lot {0}: only {1} kg left on contract {2}, {3} kg loaded.").format(name, lot["held_kg"], contract, kg))
+		lots[sd], want[sd] = lot, (int(bags), pockets, kg)
+
+	drafts = frappe.db.get_all("Delivery Note Item", filters={"so_detail": ["in", list(want)], "docstatus": 0},
+		fields=["parent", "so_detail"])
+	if drafts:
+		frappe.throw(_("Lot {0} is already on draft truck {1}: submit or delete that note first.").format(
+			", ".join(sorted({lots[d.so_detail]["batch"] for d in drafts})), ", ".join(sorted({d.parent for d in drafts}))))
+
+	dn = None
+	for order in orders:
+		dn = make_delivery_note(order, target_doc=dn, kwargs={"for_reserved_stock": 1})
+	keep = []
+	for i in dn.items:
+		if i.so_detail in want and i.so_detail not in {k.so_detail for k in keep}:
+			keep.append(i)
+	missing = [lots[sd]["batch"] for sd in want if sd not in {k.so_detail for k in keep}]
+	if missing:
+		frappe.throw(_("Lot {0}: nothing reserved left to load.").format(", ".join(missing)))
+	# with Stock Settings' batch fields off ERPNext saves a bundle of the whole reservation on each mapped row:
+	# drop those (this truck takes less), the row's batch field makes the bundle at save
+	bundles = {i.serial_and_batch_bundle for i in dn.items if i.get("serial_and_batch_bundle")}
+	dn.set("items", keep)
+	store = _store()
+	for idx, i in enumerate(dn.items, 1):
+		lot = lots[i.so_detail]
+		bags, pockets, kg = want[i.so_detail]
+		i.idx = idx
+		i.qty = kg
+		i.stock_qty = flt(kg * flt(i.conversion_factor or 1), PRECISION)
+		i.custom_no_of_bags = bags
+		i.custom_no_of_pockets = pockets
+		i.custom_outturn_number = lot_outturn(lot["batch"], i.item_code)
+		i.batch_no = lot["batch"]
+		i.use_serial_batch_fields = 1
+		i.serial_and_batch_bundle = None
+		i.warehouse = store
+	dn.update({"custom_dispatch_permit": (permit or "").strip(), "vehicle_no": (vehicle or "").strip(),
+		"driver_name": (driver or "").strip(), "custom_dispatch_destination": (destination or "").strip()})
+	_stamp(dn, sales_order=orders[0])
+	dn.insert()
+	for b in bundles:
+		if frappe.db.get_value("Serial and Batch Bundle", b, "docstatus") == 0:
+			frappe.delete_doc("Serial and Batch Bundle", b, ignore_permissions=True)
+	return dn.name
+
+
+def validate_contract_truck(doc, method=None):
+	"""Delivery Note validate: a row of a contract order takes only the batch its order row holds, and no more
+	than is still held on that row (this note not yet counted: drafts and submit both read the reservation
+	before it delivers). Notes with no outturn rows (roses, charges) leave at once, without a DB read."""
+	if not any(row.get("custom_outturn_number") for row in doc.items):
+		return
+	if doc.get("is_return"):
+		return  # a return brings coffee back; it takes nothing held
+	orders = {row.against_sales_order for row in doc.items if row.get("against_sales_order") and row.get("so_detail")}
+	if not orders:
+		return
+	contract = set(frappe.get_all("Sales Order", filters={"name": ["in", list(orders)], "custom_coffee_sale": 1}, pluck="name"))
+	taken = {}
+	for row in doc.items:
+		if row.get("against_sales_order") not in contract or not row.get("so_detail"):
+			continue
+		lot = taken.setdefault(row.so_detail, dict(row_lot(row.so_detail), kg=0))
+		if not lot["batch"]:
+			frappe.throw(_("Row {0}: nothing is held on this contract lot any more.").format(row.idx))
+		if row.get("batch_no") != lot["batch"]:
+			frappe.throw(_("Row {0}: contract lot {1} must leave from its own batch, not {2}.").format(
+				row.idx, lot["batch"], row.get("batch_no") or _("no batch")))
+		lot["kg"] = flt(lot["kg"] + flt(row.qty) * flt(row.conversion_factor or 1), PRECISION)
+		if lot["kg"] > lot["held_kg"] + 10 ** -PRECISION:
+			frappe.throw(_("Lot {0}: only {1} kg left on the contract, this note takes {2} kg.").format(
+				lot["batch"], lot["held_kg"], lot["kg"]))
