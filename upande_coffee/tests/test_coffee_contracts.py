@@ -502,6 +502,16 @@ class TestTruck(IntegrationTestCase):
 		self.assertNotIn("None", body)
 		self.assertIn("This is an official dispatch document", body)
 
+	def test_dispatch_note_escapes_entered_values(self):
+		b, so, r = self._round(buyer(), GRADE, 100)
+		dn = self._load([{"so_detail": r, "bags": 1, "pockets": 0}])
+		frappe.db.set_value("Delivery Note", dn.name, {"driver_name": "<b>X</b>", "custom_dispatch_destination": "<img src=x onerror=alert(1)>"})
+		body = frappe.get_print("Delivery Note", dn.name, print_format="Coffee Dispatch Note")
+		body = body[body.index('class="cdn"'):]
+		self.assertIn("&lt;b&gt;X&lt;/b&gt;", body)
+		self.assertNotIn("<b>X</b>", body)
+		self.assertNotIn("<img src=x", body)
+
 	def test_truck_over_held_refused(self):
 		b, so, r = self._round(buyer(), GRADE, 100)
 		frappe.set_user(harvest_manager())

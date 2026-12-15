@@ -2,7 +2,6 @@
 {%- set og = frappe.db.get_single_value("Coffee Settings", "endebess_og_suffix") or "-OG" -%}
 {%- set logo = frappe.db.get_value("Company", doc.company, "company_logo") -%}
 {%- set t = namespace(bags=0, pockets=0, net=0, lines=0) -%}
-{%- set grades = namespace(by={}) -%}
 {%- for r in doc.items -%}
 	{%- set t.bags = t.bags + (r.custom_no_of_bags or 0) -%}
 	{%- set t.pockets = t.pockets + (r.custom_no_of_pockets or 0) -%}
@@ -16,7 +15,7 @@
 	{%- set rows = frappe.get_all("Outturn Details", filters={"parent": row.custom_outturn_number, "parenttype": "Outturn Statement"}, fields=["grade", "item_code"]) if row.custom_outturn_number else [] -%}
 	{%- set hit = rows | selectattr("item_code", "equalto", base) | list -%}
 	{%- if not hit -%}{%- set hit = rows | selectattr("grade", "equalto", base) | list -%}{%- endif -%}
-	{{- (hit[0].grade if hit and hit[0].grade else (row.item_name or row.item_code or "")) -}}
+	{{- ((hit[0].grade if hit and hit[0].grade else (row.item_name or row.item_code or "")) | e) -}}
 {%- endmacro -%}
 <style>
 .cdn { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #111; width: 100%; max-width: 180mm; margin: 0 auto; }
@@ -48,16 +47,16 @@
 	<table class="head"><tr>
 		<td>
 			<h1>COFFEE DISPATCH NOTE</h1>
-			<div class="sub">{{ doc.company }}</div>
+			<div class="sub">{{ (doc.company) | e }}</div>
 		</td>
-		{%- if logo %}<td class="logo" style="width: 40mm; min-width: 40mm; max-width: 40mm; text-align: right;"><img src="{{ logo }}" style="width: 40mm; min-width: 40mm; max-width: 40mm;"></td>{% endif %}
+		{%- if logo %}<td class="logo" style="width: 40mm; min-width: 40mm; max-width: 40mm; text-align: right;"><img src="{{ logo | e }}" style="width: 40mm; min-width: 40mm; max-width: 40mm;"></td>{% endif %}
 	</tr></table>
 
 	<table class="meta" style="margin-top: 8px;">
-		<tr><td class="k">Note No.</td><td>{{ doc.name }}</td><td class="k">Dispatch Date</td><td>{{ frappe.utils.formatdate(doc.posting_date, "dd-MM-yyyy") }}</td></tr>
-		<tr><td class="k">Movement Permit</td><td>{{ doc.custom_dispatch_permit or "" }}</td><td class="k">Destination</td><td>{{ doc.custom_dispatch_destination or "" }}</td></tr>
-		<tr><td class="k">Customer</td><td colspan="3">{{ doc.customer_name or doc.customer or "" }}</td></tr>
-		<tr><td class="k">Vehicle</td><td>{{ doc.vehicle_no or "" }}</td><td class="k">Driver</td><td>{{ doc.driver_name or "" }}</td></tr>
+		<tr><td class="k">Note No.</td><td>{{ (doc.name) | e }}</td><td class="k">Dispatch Date</td><td>{{ frappe.utils.formatdate(doc.posting_date, "dd-MM-yyyy") }}</td></tr>
+		<tr><td class="k">Movement Permit</td><td>{{ (doc.custom_dispatch_permit or "") | e }}</td><td class="k">Destination</td><td>{{ (doc.custom_dispatch_destination or "") | e }}</td></tr>
+		<tr><td class="k">Customer</td><td colspan="3">{{ (doc.customer_name or doc.customer or "") | e }}</td></tr>
+		<tr><td class="k">Vehicle</td><td>{{ (doc.vehicle_no or "") | e }}</td><td class="k">Driver</td><td>{{ (doc.driver_name or "") | e }}</td></tr>
 	</table>
 
 	<h3>Dispatch Items</h3>
@@ -68,7 +67,7 @@
 		<thead><tr><th>#</th><th>Outturn Number</th><th>Grade</th><th class="num">Bags</th><th class="num">Pocket (kg)</th><th class="num">Net Weight (kg)</th></tr></thead>
 		<tbody>
 		{%- for r in doc.items %}
-			<tr><td>{{ loop.index }}</td><td>{{ r.custom_outturn_number or "" }}</td><td>{{ grade_of(r) }}</td><td class="num">{{ n(r.custom_no_of_bags) }}</td><td class="num">{{ n(r.custom_no_of_pockets) }}</td><td class="num">{{ n(r.qty) }}</td></tr>
+			<tr><td>{{ loop.index }}</td><td>{{ (r.custom_outturn_number or "") | e }}</td><td>{{ grade_of(r) }}</td><td class="num">{{ n(r.custom_no_of_bags) }}</td><td class="num">{{ n(r.custom_no_of_pockets) }}</td><td class="num">{{ n(r.qty) }}</td></tr>
 		{%- endfor %}
 			<tr class="total"><td colspan="3">Totals</td><td class="num">{{ n(t.bags) }}</td><td class="num">{{ n(t.pockets) }}</td><td class="num">{{ n(t.net) }}</td></tr>
 		</tbody>
@@ -83,7 +82,7 @@
 		<tr><th colspan="3">Grand Total Weight</th><th class="num">{{ n(bag_total + t.pockets) }}</th></tr>
 	</table>
 
-	<p style="margin: 10px 0 0;">Total Items: {{ t.lines }} &nbsp;|&nbsp; Prepared by: {{ doc.owner }}</p>
+	<p style="margin: 10px 0 0;">Total Items: {{ t.lines }} &nbsp;|&nbsp; Prepared by: {{ (doc.owner) | e }}</p>
 
 	<table class="sign">
 		<colgroup><col style="width: 90mm"><col style="width: 90mm"></colgroup>
