@@ -241,6 +241,10 @@ def sync_endebess_service_items(doc, method=None):
 	if not _is_endebess_bu(doc):
 		return
 
+	# A sales-contract order sells held clean lots: not a booking, so no outturn number and no service rows.
+	if doc.get("custom_coffee_sale"):
+		return
+
 	_assign_outturn_number(doc)
 
 	cfg = _endebess_config()

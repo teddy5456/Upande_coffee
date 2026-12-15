@@ -27,6 +27,8 @@ upande_coffee.endebess = {
 		"custom_source_booking",
 		"custom_endebess_parchment_sec",
 		"custom_parchment_types",
+		"custom_coffee_sale",
+		"custom_coffee_contract",
 	],
 
 	is_endebess(frm) {
@@ -238,6 +240,10 @@ frappe.ui.form.on("Sales Order", {
 		// FIRST — enforce isolation. Non-Endebess SOs see the tab hidden.
 		upande_coffee.endebess.toggle_tab_visibility(frm);
 		upande_coffee.endebess.outturn_preview(frm);
+		// A contract order's rows are never edited once submitted: the next round is a new order.
+		if (frm.doc.custom_coffee_sale && frm.doc.docstatus === 1) {
+			setTimeout(() => frm.remove_custom_button(__("Update Items")), 0);
+		}
 	},
 
 	custom_harvest_date(frm) {

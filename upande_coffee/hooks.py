@@ -57,6 +57,7 @@ after_migrate = [
 	"upande_coffee.parchment.setup_parchment_types",
 	"upande_coffee.desk.ensure_desktop_icon",
 	"upande_coffee.weighbridge.setup.after_migrate",
+	"upande_coffee.sales.setup.after_migrate",
 	"upande_coffee.post_harvest.bins.seed",
 	"upande_coffee.post_harvest.anaerobic.ensure_group",
 ]
@@ -88,7 +89,7 @@ app_include_js = "/assets/upande_coffee/js/coffee_selling.js?v=4"
 doctype_js = {
 	"Delivery Note": "public/js/delivery_note.js",
 	"Sales Invoice": "public/js/sales_invoice.js",
-	"Sales Order":   "public/js/sales_order.js",
+	"Sales Order":   ["public/js/sales_order.js", "public/js/sales_order_reservation.js"],
 }
 
 # Document Events
