@@ -186,7 +186,11 @@ class TestAllocate(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback(save_point="contract_test")
+		try:
+			frappe.db.rollback(save_point="contract_test")
+		except Exception:
+			# MariaDB already rolled the whole transaction back ("Record has changed since last read")
+			frappe.db.rollback()
 
 	def test_estate_lots_lists_free_kg(self):
 		b = make_lot(estate_outturn(), GRADE, 300)
@@ -238,3 +242,47 @@ class TestAllocate(IntegrationTestCase):
 
 	def test_next_contract_ref(self):
 		self.assertRegex(contractapi.next_contract_ref(buyer()), r"^[A-Z]{1,4}-\d{4}-\d+$")
+
+	def test_allocate_sees_hold_committed_after_its_snapshot(self):
+		# Two users at once: the other user's hold is committed (second DB connection) after this
+		# transaction took its REPEATABLE-READ snapshot. allocate must still see it and refuse.
+		from frappe.database import get_db
+
+		b = make_lot(estate_outturn(), GRADE, 300); c = buyer()
+		sre, sbe = "TEST-CONC-SRE", "TEST-CONC-SBE"
+		frappe.db.sql("select count(*) from `tabStock Reservation Entry`")  # snapshot taken
+		conf = frappe.conf
+		db2 = get_db(socket=conf.db_socket, host=conf.db_host, port=conf.db_port,
+			user=conf.db_user or conf.db_name, password=conf.db_password, cur_db_name=conf.db_name)
+		db2.connect()
+		try:
+			db2.sql("""insert into `tabStock Reservation Entry` (name, docstatus, item_code, warehouse, voucher_type,
+				voucher_no, reservation_based_on, reserved_qty, has_batch_no, creation, modified)
+				values (%s, 1, %s, %s, 'Sales Order', 'TEST-CONC-SO', 'Serial and Batch', 200, 1, now(), now())""",
+				(sre, GRADE, estate_store()))
+			db2.sql("""insert into `tabSerial and Batch Entry` (name, parent, parenttype, parentfield, docstatus,
+				batch_no, qty, delivered_qty, warehouse, creation, modified)
+				values (%s, %s, 'Stock Reservation Entry', 'sb_entries', 1, %s, 200, 0, %s, now(), now())""",
+				(sbe, sre, b, estate_store()))
+			db2.commit()
+			# a plain read in this transaction still sees the old snapshot
+			self.assertFalse(frappe.db.sql("select name from `tabStock Reservation Entry` where name = %s", sre))
+			with self.assertRaisesRegex(frappe.ValidationError, b):
+				contractapi.allocate(c, "TEST-1", {GRADE: 4.5}, [{"batch": b, "kg": 150}])
+		finally:
+			db2.sql("delete from `tabSerial and Batch Entry` where name = %s", sbe)
+			db2.sql("delete from `tabStock Reservation Entry` where name = %s", sre)
+			db2.commit()
+			db2.close()
+
+	def test_contract_ref_uses_coffee_season(self):
+		# season starts 1 Oct: a contract dated in January belongs to the previous year's season
+		frappe.db.sql("update `tabCoffee Season` set is_active = 0")
+		frappe.get_doc({"doctype": "Coffee Season", "season_name": "TEST Season 2025-26", "is_active": 1,
+			"start_date": "2025-10-01", "end_date": "2026-09-30"}).insert(ignore_permissions=True)
+		c = buyer()
+		so = contractapi.allocate(c, "TEST-C1", {GRADE: 4.5}, [{"batch": make_lot(estate_outturn(), GRADE, 100), "kg": 100}])
+		frappe.db.set_value("Sales Order", so, "transaction_date", "2026-01-15")
+		self.assertEqual(contractapi.next_contract_ref(c, on_date="2026-02-01"), "TEST-2025-2")
+		# outside the active season: calendar year, and the January contract is not in it before January
+		self.assertEqual(contractapi.next_contract_ref(c, on_date="2025-06-01"), "TEST-2025-1")

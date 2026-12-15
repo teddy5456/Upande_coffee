@@ -13,7 +13,7 @@ import re
 import frappe
 from frappe import _
 from frappe.query_builder.functions import Sum
-from frappe.utils import cint, flt, getdate, nowdate
+from frappe.utils import flt, getdate, nowdate
 
 from upande_coffee.ownership import internal_customers, outturn_owners
 
@@ -39,8 +39,17 @@ def _is_estate(outturn, internal, cache):
 	return cache[outturn]
 
 
-def _in_store(store, batches=None):
-	"""{batch: (item_code, kg)} of batched stock in the store (only batches with stock > 0)."""
+# A locking read returns the latest committed rows even under REPEATABLE-READ, whose plain
+# SELECTs keep reading the snapshot taken at the transaction's first read: allocate must see
+# a hold another user committed while it waited on the Batch lock. (MariaDB >= 11.6 with
+# innodb_snapshot_isolation raises "Record has changed since last read" instead; allocate turns
+# that into a refusal naming the lots.)
+LOCKING_READ = " lock in share mode"
+
+
+def _in_store(store, batches=None, lock=False):
+	"""{batch: (item_code, kg)} of batched stock in the store (only batches with stock > 0).
+	lock: read the latest committed stock (locking read), as allocate needs."""
 	cond, args = "", [store]
 	if batches is not None:
 		if not batches:
@@ -53,25 +62,24 @@ def _in_store(store, batches=None):
 		left join `tabSerial and Batch Entry` sbe on sbe.parent = sle.serial_and_batch_bundle
 		where sle.warehouse = %s and sle.is_cancelled = 0
 			and coalesce(sbe.batch_no, sle.batch_no) is not null and coalesce(sbe.batch_no, sle.batch_no) != ''{cond}
-		group by coalesce(sbe.batch_no, sle.batch_no), sle.item_code""", args, as_dict=True)
+		group by coalesce(sbe.batch_no, sle.batch_no), sle.item_code{LOCKING_READ if lock else ""}""", args, as_dict=True)
 	return {r.batch: (r.item_code, flt(r.kg, PRECISION)) for r in rows if flt(r.kg, PRECISION) > 0}
 
 
-def _holds(store, batches):
+def _holds(store, batches, lock=False):
 	"""{batch: [{"contract", "customer", "sales_order", "kg"}]}: what submitted (not cancelled) Stock
-	Reservation Entries still hold of each batch in the store (qty - delivered_qty of each sb_entries row)."""
+	Reservation Entries still hold of each batch in the store (qty - delivered_qty of each sb_entries row).
+	lock: read the latest committed holds (locking read), as allocate needs."""
 	if not batches:
 		return {}
-	sre = frappe.qb.DocType("Stock Reservation Entry")
-	sbe = frappe.qb.DocType("Serial and Batch Entry")
-	rows = (
-		frappe.qb.from_(sbe).join(sre).on(sbe.parent == sre.name)
-		.select(sbe.batch_no, sre.voucher_type, sre.voucher_no, Sum(sbe.qty - sbe.delivered_qty).as_("kg"))
-		.where((sbe.parenttype == "Stock Reservation Entry") & (sre.docstatus == 1) & (sre.warehouse == store)
-			& sbe.batch_no.isin(list(batches)))
-		.groupby(sbe.batch_no, sre.voucher_type, sre.voucher_no)
-		.run(as_dict=True)
-	)
+	rows = frappe.db.sql(f"""
+		select sbe.batch_no, sre.voucher_type, sre.voucher_no, sum(sbe.qty - sbe.delivered_qty) kg
+		from `tabSerial and Batch Entry` sbe
+		join `tabStock Reservation Entry` sre on sbe.parent = sre.name
+		where sbe.parenttype = 'Stock Reservation Entry' and sre.docstatus = 1 and sre.warehouse = %s
+			and sbe.batch_no in %s
+		group by sbe.batch_no, sre.voucher_type, sre.voucher_no{LOCKING_READ if lock else ""}""",
+		(store, tuple(batches)), as_dict=True)
 	orders = {r.voucher_no for r in rows if r.voucher_type == "Sales Order"}
 	so = {o.name: o for o in frappe.get_all("Sales Order", filters={"name": ["in", list(orders)]},
 		fields=["name", "customer", "custom_coffee_contract"])} if orders else {}
@@ -86,12 +94,12 @@ def _holds(store, batches):
 	return out
 
 
-def _lots(batches=None):
+def _lots(batches=None, lock=False):
 	store = _store()
-	stock = _in_store(store, batches)
+	stock = _in_store(store, batches, lock)
 	internal, cache = internal_customers(), {}
 	estate = {b: v for b, v in stock.items() if _is_estate(lot_outturn(b, v[0]), internal, cache)}
-	holds = _holds(store, list(estate))
+	holds = _holds(store, list(estate), lock)
 	names = {}
 	out = []
 	for b, (item, kg) in sorted(estate.items()):
@@ -145,17 +153,31 @@ def buyer_contracts(customer):
 	return list(out.values())
 
 
+def _season(on_date):
+	"""(season year, start, end) on_date falls in: the active Coffee Season (it starts in October, so
+	its year is its start year) when it covers on_date, else the calendar year."""
+	from upande_coffee.upande_coffee.doctype.coffee_season.coffee_season import get_active_season
+
+	on_date = getdate(on_date)
+	season = get_active_season()
+	if season and season.get("start_date") and season.get("end_date") \
+			and getdate(season["start_date"]) <= on_date <= getdate(season["end_date"]):
+		return getdate(season["start_date"]).year, getdate(season["start_date"]), getdate(season["end_date"])
+	return on_date.year, getdate(f"{on_date.year}-01-01"), getdate(f"{on_date.year}-12-31")
+
+
 @frappe.whitelist()
-def next_contract_ref(customer):
-	"""{first 4 letters of the buyer}-{season year}-{n}: n = 1 + the buyer's contracts this season."""
+def next_contract_ref(customer, on_date=None):
+	"""{first 4 letters of the buyer}-{season year}-{n}: n = 1 + the buyer's distinct contracts dated
+	within the season (active Coffee Season, else the calendar year)."""
 	frappe.has_permission("Sales Order", "read", throw=True)
 	prefix = (re.sub(r"[^A-Za-z]", "", customer or "").upper()[:4]) or "BUYR"
-	year = getdate(nowdate()).year
+	year, start, end = _season(on_date or nowdate())
 	so = frappe.qb.DocType("Sales Order")
 	used = set(
 		frappe.qb.from_(so).select(so.custom_coffee_contract).distinct()
 		.where((so.customer == customer) & (so.custom_coffee_sale == 1) & (so.docstatus < 2)
-			& (so.transaction_date >= f"{year}-01-01") & (so.transaction_date <= f"{year}-12-31"))
+			& (so.transaction_date >= start) & (so.transaction_date <= end))
 		.run(pluck=True)
 	)
 	taken = set(frappe.get_all("Sales Order", filters={"custom_coffee_contract": ["like", f"{prefix}-{year}-%"]},
@@ -220,7 +242,14 @@ def allocate(customer, contract, prices, lots):
 	company = frappe.get_cached_value("Warehouse", store, "company")
 	# lock the lots: a second allocation of the same lot waits here, then sees the first one's hold
 	frappe.db.sql("select name from `tabBatch` where name in %s for update", (tuple(want),))
-	lots_now = {l["batch"]: l for l in _lots(list(want))}
+	try:
+		lots_now = {l["batch"]: l for l in _lots(list(want), lock=True)}
+	except frappe.QueryDeadlockError:
+		# MariaDB >= 11.6 (innodb_snapshot_isolation on) refuses a locking read of rows another user
+		# committed after this transaction's snapshot, and rolls the transaction back: someone else
+		# just held or moved these lots, so nothing is created and the user retries on fresh figures.
+		frappe.throw(_("Lot {0} changed while you were allocating (another allocation or stock move). "
+			"Reload the lots and try again.").format(", ".join(want)))
 	for b, kg in want.items():
 		lot = lots_now.get(b)
 		if not lot:
@@ -259,6 +288,9 @@ def allocate(customer, contract, prices, lots):
 			sre.insert()
 			sre.submit()
 	except Exception:
-		frappe.db.rollback(save_point="coffee_allocate")
+		try:
+			frappe.db.rollback(save_point="coffee_allocate")
+		except Exception:
+			frappe.db.rollback()  # the server already ended the transaction (deadlock / snapshot error)
 		raise
 	return so.name
