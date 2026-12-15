@@ -99,11 +99,12 @@
    "in_list_view": 1,
    "label": "Status",
    "options": "In Progress\nCompleted",
-   "reqd": 1
+   "reqd": 1,
+   "read_only": 1
   },
   {
    "default": "0",
-   "depends_on": "eval:doc.drying_status == 'Completed'",
+   "depends_on": "eval:doc.docstatus==1 && doc.removal_mode",
    "fieldname": "completed_drying",
    "fieldtype": "Check",
    "label": "Drying Completed"
@@ -182,23 +183,24 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Removal Mode",
-   "options": "\nFull Batch\nPer Table\nPer Coffee Type"
+   "options": "\nFull Batch\nPer Table\nPer Coffee Type",
+   "depends_on": "eval:doc.docstatus==1 && doc.removal_mode"
   },
   {
-   "depends_on": "eval:doc.removal_mode == 'Full Batch'",
+   "depends_on": "eval:doc.docstatus==1 && doc.removal_mode",
    "fieldname": "full_batch_final_weight",
    "fieldtype": "Float",
    "label": "Final Weight (kg)"
   },
   {
-   "depends_on": "eval:doc.removal_mode == 'Full Batch'",
+   "depends_on": "eval:doc.docstatus==1 && doc.removal_mode",
    "fieldname": "full_batch_target_bin",
    "fieldtype": "Link",
    "label": "Target Bin (Single)",
    "options": "Warehouse"
   },
   {
-   "depends_on": "eval:doc.removal_mode == 'Full Batch'",
+   "depends_on": "eval:doc.docstatus==1 && doc.removal_mode",
    "description": "Optional: split parchment across multiple bins. Leave empty to use the single Target Bin above.",
    "fieldname": "full_batch_bin_entries",
    "fieldtype": "Table",
@@ -210,14 +212,14 @@
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval:doc.removal_mode == 'Per Table'",
+   "depends_on": "eval:doc.docstatus==1 && doc.removal_mode",
    "fieldname": "table_removals",
    "fieldtype": "Table",
    "label": "Per-Table Removal",
    "options": "Drying Table Removal"
   },
   {
-   "depends_on": "eval:doc.removal_mode == 'Per Coffee Type'",
+   "depends_on": "eval:doc.docstatus==1 && doc.removal_mode",
    "fieldname": "type_removals",
    "fieldtype": "Table",
    "label": "Per-Coffee-Type Removal",
@@ -226,12 +228,12 @@
   {
    "fieldname": "early_removals",
    "fieldtype": "Table",
-   "label": "Tables Already Moved to Bins",
+   "label": "Trips off the tables",
    "options": "Drying Early Removal",
    "read_only": 1,
    "no_copy": 1,
    "depends_on": "eval:(doc.early_removals||[]).length",
-   "description": "Tables taken off before the batch finished (Coffee dashboard \u2192 Drying). Their coffee is already in the bins; the removal above covers the rest."
+   "description": "Each trip of dry coffee from the tables into a bin (Coffee dashboard → Drying, or a weighbridge allocation). The batch submits itself after the last one."
   },
   {
    "fieldname": "stock_tab",

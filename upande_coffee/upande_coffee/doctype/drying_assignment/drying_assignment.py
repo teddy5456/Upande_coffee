@@ -47,8 +47,7 @@ def _debes_on_table(drying_table, exclude_assignment=None):
             JOIN `tabDrying Assignment` da ON da.name = dte.parent
             WHERE dte.drying_table = %(table)s
               AND dte.parenttype = 'Drying Assignment'
-              AND da.docstatus < 2
-              AND da.drying_status != 'Completed'
+              AND da.docstatus = 0
               AND IFNULL(dte.moved_to_bin, 0) = 0
               AND da.name != %(exclude)s
             """,
@@ -60,10 +59,16 @@ def _debes_on_table(drying_table, exclude_assignment=None):
 class DryingAssignment(Document):
     def validate(self):
         self._check_moved_tables()
+        self._check_trip_locks()
         self._validate_tables()
         self._calculate_totals()
-        if self.drying_status == "Completed":
-            self._validate_completion()
+        self._derive_status()
+
+    def _derive_status(self):
+        """Status is not a human step: In Progress while the batch is a draft, Completed once it submits."""
+        self.drying_status = "Completed" if self.docstatus == 1 else "In Progress"
+        if self.docstatus == 1:
+            self.completed_drying = 1
 
     def _validate_tables(self):
         if not self.table_assignments:
@@ -86,22 +91,15 @@ class DryingAssignment(Document):
                 parchment.parchment_type_for(row.coffee_type)
             wanted.setdefault(row.drying_table, []).append(row)
 
-        if self.drying_status == "Completed":
-            # These rows are the original placement, already excluded from
-            # every OTHER document's _debes_on_table() the moment drying_status
-            # flips to Completed (see that function's own filter). Re-checking
-            # capacity here would compare this doc's own (already-placed, never
-            # changing) debes against whatever has since filled the table while
-            # this assignment sat waiting to be submitted — a guaranteed false
-            # "table full" the longer a Completed assignment goes un-submitted.
-            return
+        if self.docstatus == 1:
+            return  # a submitted batch is off the tables: its rows are history, not a placement
 
         for drying_table, rows in wanted.items():
             capacity = _table_capacity(drying_table)
             already_on_table = _debes_on_table(drying_table, exclude_assignment=self.name)
-            adding = sum(flt(r.debes_quantity) for r in rows)
+            adding = sum(flt(r.debes_quantity) for r in rows if not r.moved_to_bin)
 
-            if already_on_table + adding > capacity:
+            if adding and already_on_table + adding > capacity:
                 free = max(0, capacity - already_on_table)
                 frappe.throw(
                     _(
@@ -154,6 +152,33 @@ class DryingAssignment(Document):
             if abs(now.get(table, 0) - kg) > 0.01:
                 frappe.throw(_("Drying Table {0} was already moved to the bins with {1} kg on it. "
                     "Undo that move (Coffee dashboard → Drying) before changing its rows.").format(table, kg))
+
+    def _check_trip_locks(self):
+        """With trips posted, the load entry is frozen: a table that came off keeps its rows, and a
+        type's wet kg on the tables may not drop below what trips have already taken."""
+        if self.is_new() or not any(r.stock_entry and is_trip(r) for r in self.get("early_removals") or []):
+            return
+        before = {r.name: r for r in frappe.get_all("Drying Table Entry", filters={"parent": self.name,
+            "parenttype": "Drying Assignment"}, fields=["name", "drying_table", "coffee_type", "debes_quantity",
+            "initial_weight_kg", "moved_to_bin"])}
+        for r in self.table_assignments:
+            old = before.get(r.name)
+            if old and old.moved_to_bin and (old.drying_table, old.coffee_type, flt(old.debes_quantity)) != (
+                    r.drying_table, r.coffee_type, flt(r.debes_quantity)):
+                frappe.throw(_("{0} ({1}) already came off the tables in a trip: its row can no longer change. "
+                    "Undo that trip first.").format(r.drying_table, r.coffee_type))
+        taken = {}
+        for r in self.get("early_removals") or []:
+            if r.stock_entry and is_trip(r):
+                taken[r.coffee_type] = flt(taken.get(r.coffee_type, 0) + flt(r.wet_kg), 3)
+        loaded = {}
+        for r in self.table_assignments:
+            if r.coffee_type:
+                loaded[r.coffee_type] = flt(loaded.get(r.coffee_type, 0) + flt(r.initial_weight_kg), 3)
+        for ctype, kg in taken.items():
+            if loaded.get(ctype, 0) + 0.001 < kg:
+                frappe.throw(_("{0}: {1} kg wet is already off the tables in trips, so the rows cannot hold less than that.")
+                    .format(ctype, kg))
 
     def _validate_completion(self):
         if not self.remaining_rows():
@@ -369,11 +394,12 @@ class DryingAssignment(Document):
             _refresh_drying_table(drying_table)
 
     def before_submit(self):
-        if self.drying_status != "Completed":
-            frappe.throw(_("Cannot submit: Drying status must be 'Completed' before submitting."))
-        if not self.completed_drying:
-            frappe.throw(_("Please check 'Drying Completed' before submitting."))
-        self._validate_completion()
+        from upande_coffee.post_harvest import takeoff
+
+        left = {t: v["tables_on"] for t, v in takeoff.still_on(self).items() if v["tables_on"]}
+        if left:
+            frappe.throw(_("Coffee is still on the tables: {0}. Take it off (Coffee dashboard → Drying) and the batch closes itself.")
+                .format("; ".join(f"{t} on {', '.join(v)}" for t, v in left.items())))
         moisture.warn_before_off(self)
 
     def on_submit(self):
@@ -480,6 +506,8 @@ def on_submit_create_repack(doc, method):
     if doc.repack_created:
         frappe.msgprint(_("Repack entry already created for this drying assignment."))
         return
+    if any(r.stock_entry and is_trip(r) for r in doc.get("early_removals") or []):
+        return  # every kg already left in a trip: nothing new to post
     settings = _settings()
     if not doc.tables_loaded:
         doc.sync_tables_stock()  # a draft from before loading existed
@@ -567,8 +595,7 @@ def _refresh_drying_table(drying_table):
         JOIN `tabDrying Assignment` da ON da.name = dte.parent
         WHERE dte.drying_table = %s
           AND dte.parenttype = 'Drying Assignment'
-          AND da.docstatus < 2
-          AND da.drying_status != 'Completed'
+          AND da.docstatus = 0
           AND IFNULL(dte.moved_to_bin, 0) = 0
         ORDER BY da.start_date ASC
         """,
@@ -795,7 +822,7 @@ def table_contents(drying_table):
             SUM(dte.debes_quantity) AS debes, SUM(dte.initial_weight_kg) AS wet_kg
         FROM `tabDrying Table Entry` dte JOIN `tabDrying Assignment` da ON da.name = dte.parent
         WHERE dte.drying_table = %s AND dte.parenttype = 'Drying Assignment' AND da.docstatus = 0
-          AND da.drying_status != 'Completed' AND IFNULL(dte.moved_to_bin, 0) = 0 AND dte.debes_quantity > 0
+          AND IFNULL(dte.moved_to_bin, 0) = 0 AND dte.debes_quantity > 0
         GROUP BY da.name, da.batch, da.start_date, dte.coffee_type ORDER BY da.start_date, da.name""",
         drying_table, as_dict=True)
     out = {}

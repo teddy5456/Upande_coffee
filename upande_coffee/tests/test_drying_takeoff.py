@@ -86,7 +86,7 @@ class IntegrationTestDryingTakeoff(IntegrationTestCase):
 		self.assertTrue(r["warnings"])  # dry > wet
 
 	def test_refusals(self):
-		da = make_da2([("T_A", "P1", 10), ("T_B", "P1", 10)])
+		da = make_da2([("T_A", "P1", 10), ("T_B", "P1", 10), ("T_B", "P2", 10)])
 		with self.assertRaises(frappe.ValidationError):  # type not loaded
 			take_off(da.name, "P3", 10, BIN, [])
 		with self.assertRaises(frappe.ValidationError):  # table not on this DA
@@ -95,13 +95,13 @@ class IntegrationTestDryingTakeoff(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):  # already emptied
 			take_off(da.name, "P1", 10, BIN, ["T_A"])
 		take_off(da.name, "P1", 50, BIN, ["T_B"])
-		with self.assertRaises(frappe.ValidationError) as e:  # nothing left on any table
+		with self.assertRaises(frappe.ValidationError) as e:  # nothing of P1 left on any table (P2 still is)
 			take_off(da.name, "P1", 10, BIN, [])
 		self.assertIn(da.name, str(e.exception))
 		self.assertIn("already off", str(e.exception))
 		other = make_da2([("T_A", "P1", 10)])
-		frappe.db.set_value("Drying Assignment", other.name, "docstatus", 1)  # DA self-submit is not built yet
-		with self.assertRaises(frappe.ValidationError):  # submitted DA
+		take_off(other.name, "P1", 10, BIN, ["T_A"])  # empties its only table: the DA submits itself
+		with self.assertRaisesRegex(frappe.ValidationError, "already submitted"):
 			take_off(other.name, "P1", 10, BIN, [])
 
 	def test_two_types_on_one_table(self):
@@ -180,3 +180,76 @@ class IntegrationTestDryingTakeoff(IntegrationTestCase):
 		r = take_off(da.name, "P1", 10, BIN, [])
 		at = frappe.db.get_value("Stock Entry", r["stock_entry"], "posting_time")
 		self.assertLessEqual(get_time(at), get_time(nowtime()))
+
+	def test_last_trip_submits_da_without_new_entry(self):
+		da = make_da2([("T_A", "P1", 50)])
+		r = take_off(da.name, "P1", 400, BIN, ["T_A"])
+		d = self.fresh(da)
+		self.assertTrue(r["closed_assignment"])
+		self.assertEqual((d.docstatus, d.drying_status, d.completed_drying), (1, "Completed", 1))
+		self.assertEqual(str(d.end_date), today())
+		self.assertFalse(d.linked_repack_entry)
+		self.assertEqual(len([r.stock_entry for r in d.early_removals] + [d.load_stock_entry]), 2)  # trip + load only
+		self.assertEqual(frappe.db.get_value("Drying Table", "T_A", "status"), "Available")
+
+	def test_partial_trip_does_not_close(self):
+		da = make_da2([("T_A", "P1", 50)])
+		r = take_off(da.name, "P1", 100, BIN, [])
+		self.assertFalse(r["closed_assignment"])
+		self.assertEqual(self.fresh(da).docstatus, 0)
+		self.assertEqual(self.fresh(da).drying_status, "In Progress")
+
+	def test_cancel_submitted_da_reverses_all_trips(self):
+		bin_before, tables_before = qty("P1", BIN), qty("P1", tables_store())
+		da = make_da2([("T_A", "P1", 50), ("T_B", "P1", 50)])
+		take_off(da.name, "P1", 300, BIN, ["T_A"])
+		take_off(da.name, "P1", 600, BIN, ["T_B"])
+		d = self.fresh(da)
+		self.assertEqual(d.docstatus, 1)
+		entries = [r.stock_entry for r in d.early_removals] + [d.load_stock_entry]
+		d.cancel()
+		self.assertEqual([frappe.db.get_value("Stock Entry", e, "docstatus") for e in entries], [2, 2, 2])
+		self.assertEqual((qty("P1", BIN), qty("P1", tables_store())), (bin_before, tables_before))
+
+	def test_manual_submit_refused_while_coffee_on_tables(self):
+		da = make_da2([("T_A", "P1", 50)])
+		with self.assertRaisesRegex(frappe.ValidationError, "still on"):
+			da.submit()
+
+	def test_completed_status_does_not_free_tables(self):
+		da = make_da2([("T_A", "P1", 50)])
+		frappe.db.set_value("Drying Assignment", da.name, "drying_status", "Completed")
+		from upande_coffee.upande_coffee.doctype.drying_assignment.drying_assignment import (
+			_debes_on_table, _refresh_drying_table, table_contents)
+		_refresh_drying_table("T_A")
+		self.assertEqual(frappe.db.get_value("Drying Table", "T_A", "status"), "Occupied")
+		self.assertEqual(_debes_on_table("T_A"), 50)
+		self.assertEqual([a["assignment"] for a in table_contents("T_A")["assignments"]], [da.name])
+
+	def test_rows_locked_once_trips_exist(self):
+		da = make_da2([("T_A", "P1", 50), ("T_B", "P1", 50)])
+		take_off(da.name, "P1", 100, BIN, [])
+		d = self.fresh(da)
+		load_before = d.load_stock_entry
+		d.table_assignments[0].debes_quantity = 40
+		d.table_assignments[0].initial_weight_kg = 0
+		with self.assertRaises(frappe.ValidationError):
+			d.save()
+		self.assertEqual(self.fresh(da).load_stock_entry, load_before)
+		self.assertEqual(frappe.db.get_value("Stock Entry", load_before, "docstatus"), 1)
+
+	def test_moved_table_row_cannot_change(self):
+		da = make_da2([("T_A", "P1", 50), ("T_B", "P1", 50)])
+		take_off(da.name, "P1", 100, BIN, ["T_A"])
+		d = self.fresh(da)
+		d.table_assignments[0].debes_quantity = 60
+		with self.assertRaisesRegex(frappe.ValidationError, "already came off"):
+			d.save()
+
+	def test_shared_table_stays_for_other_da(self):
+		a = make_da2([("T_A", "P1", 50)])
+		b = make_da2([("T_A", "P1", 30)])
+		take_off(a.name, "P1", 500, BIN, ["T_A"])
+		self.assertEqual(self.fresh(a).docstatus, 1)
+		self.assertEqual(frappe.db.get_value("Drying Table", "T_A", "status"), "Occupied")
+		self.assertEqual(frappe.db.get_value("Drying Table", "T_A", "current_debes"), 30)

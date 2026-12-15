@@ -1,7 +1,6 @@
 # Copyright (c) 2026, Upande and contributors
 # For license information, please see license.txt
 
-import unittest
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -548,24 +547,23 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Coffee Intake", d.coffee_intake, "docstatus"), 0)
 		self.assertFalse(frappe.db.get_value("Coffee Intake", d.coffee_intake, "intake_stock_entry"))
 
-	@unittest.skip("rewritten in Task 3: DA self-submit")
 	def test_drying_removal_submits_da_when_all_types_off(self):
 		da = make_da(["P1"])
+		table = da.table_assignments[0].drying_table
 		t = push_ticket("Tables → storage bins", 3200, 2500)  # net 700
-		alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name,
-			last_load=1).submit()
+		alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
+			drying_assignment=da.name).submit()
 		da.reload()
 		self.assertEqual((da.docstatus, da.drying_status, da.completed_drying), (1, "Completed", 1))
-		self.assertTrue(da.linked_repack_entry)
-		self.assertEqual(frappe.db.get_value("Stock Entry", da.linked_repack_entry, "docstatus"), 1)
+		self.assertFalse(da.linked_repack_entry)  # every kg already left in the trip
 
-	@unittest.skip("rewritten in Task 3: DA self-submit")
 	def test_self_submitted_da_reverses_da_first_then_allocation(self):
 		da = make_da(["P1"])
+		table = da.table_assignments[0].drying_table
 		before = bin_qty(P1, "BIN 1 - KL")
 		t = push_ticket("Tables → storage bins", 3200, 2500)
-		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name,
-			last_load=1)
+		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
+			drying_assignment=da.name)
 		d.submit()
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before + 700)
 		frappe.db.savepoint("t5_da")
@@ -573,16 +571,17 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 			frappe.get_doc(d.doctype, d.name).cancel()
 		frappe.db.rollback(save_point="t5_da")  # as the failed request would
 		da.reload()
-		repack = da.linked_repack_entry
+		self.assertEqual(da.docstatus, 1)
+		entries = [r.stock_entry for r in da.early_removals] + [da.load_stock_entry]
+		self.assertEqual(len(entries), 2)
 		da.cancel()  # the normal path: the submitted allocation does not block it
-		self.assertEqual(frappe.db.get_value("Stock Entry", repack, "docstatus"), 2)
+		self.assertEqual([frappe.db.get_value("Stock Entry", e, "docstatus") for e in entries], [2, 2])
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before)
 		d.reload()
 		d.cancel()  # the cancelled assignment is not edited; the ticket is free again
 		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "To Allocate")
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before)
 
-	@unittest.skip("rewritten in Task 3: DA self-submit")
 	def test_two_types_on_one_item_both_must_come_off(self):
 		from upande_coffee import parchment
 
@@ -595,14 +594,15 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		self.assertEqual(parchment.item_for_type("P4"), parchment.item_for_type("Honey"))
 		frappe.db.delete("Coffee Bin Setting", {"parent": "Coffee Settings"})  # bin type check off
 		da = make_da(["P4", "Honey"])
+		table = da.table_assignments[0].drying_table
 		t = push_ticket("Tables → storage bins", 3200, 2500)
-		alloc(t, [{"coffee_type": "P4", "qty_kg": 700, "warehouse": "BIN 3 - KL"}], drying_assignment=da.name,
-			last_load=1).submit()
+		alloc(t, [{"coffee_type": "P4", "qty_kg": 700, "warehouse": "BIN 3 - KL", "emptied_tables": table}],
+			drying_assignment=da.name).submit()
 		da.reload()
 		self.assertEqual(da.docstatus, 0)
 		t2 = push_ticket("Tables → storage bins", 3000, 2600)
-		alloc(t2, [{"coffee_type": "Honey", "qty_kg": 400, "warehouse": "BIN 3 - KL"}], drying_assignment=da.name,
-			last_load=1).submit()
+		alloc(t2, [{"coffee_type": "Honey", "qty_kg": 400, "warehouse": "BIN 3 - KL", "emptied_tables": table}],
+			drying_assignment=da.name).submit()
 		da.reload()
 		self.assertEqual(da.docstatus, 1)
 
@@ -632,8 +632,17 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		d.reload()
 		self.assertEqual(d.stock_entry, da.early_removals[0].stock_entry)
 
-	def test_drying_trip_ticking_last_table_closes_type(self):
+	def test_drying_trip_ticking_last_table_closes_da(self):
 		da = make_da(["P1"])
+		table = da.table_assignments[0].drying_table
+		t = push_ticket("Tables → storage bins", 3200, 2500)
+		alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
+			drying_assignment=da.name).submit()
+		da.reload()
+		self.assertEqual(da.docstatus, 1)
+
+	def test_drying_trip_ticking_last_table_closes_type(self):
+		da = make_da(["P1", "P2"])
 		table = da.table_assignments[0].drying_table
 		t = push_ticket("Tables → storage bins", 3200, 2500)
 		alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
@@ -680,7 +689,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 			frappe.get_doc(d1.doctype, d1.name).cancel()
 
 	def test_trip_refused_when_type_all_off(self):
-		da = make_da(["P1"])
+		da = make_da(["P1", "P2"])
 		table = da.table_assignments[0].drying_table
 		t1 = push_ticket("Tables → storage bins", 3200, 2500)
 		alloc(t1, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
@@ -690,22 +699,21 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, da.name):
 			d.submit()
 
-	@unittest.skip("rewritten in Task 3: DA self-submit")
-	def test_type_needing_two_trips_waits_for_last_load(self):
-		# C1: one type can need several trips; the assignment closes only on the trip ticked "Last load".
+	def test_type_needing_two_trips_waits_for_last_table(self):
+		# one type can need several trips; the assignment closes only on the trip that ticks its last table.
 		da = make_da(["P1"])
+		table = da.table_assignments[0].drying_table
 		t1 = push_ticket("Tables → storage bins", 3000, 2600)  # net 400
 		alloc(t1, [{"coffee_type": "P1", "qty_kg": 400, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name).submit()
 		da.reload()
-		self.assertEqual(da.docstatus, 0)  # every type has a removal, but this was not the last load
+		self.assertEqual(da.docstatus, 0)  # a trip, but no table ticked empty
 		t2 = push_ticket("Tables → storage bins", 2900, 2600)  # net 300
-		d2 = alloc(t2, [{"coffee_type": "P1", "qty_kg": 300, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name,
-			last_load=1)
+		d2 = alloc(t2, [{"coffee_type": "P1", "qty_kg": 300, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
+			drying_assignment=da.name)
 		d2.submit()
 		da.reload()
 		self.assertEqual((da.docstatus, da.drying_status, da.completed_drying), (1, "Completed", 1))
-		self.assertEqual(sorted(r.final_weight_kg for r in da.type_removals), [300, 400])
-		self.assertEqual(frappe.db.get_value("Stock Entry", da.linked_repack_entry, "docstatus"), 1)
+		self.assertEqual(sorted(r.final_weight_kg for r in da.early_removals), [300, 400])
 
 	def test_bin_transfer_moves_stock_and_cancel_reverses(self):
 		receive_into_bin(P1, "BIN 6 - KL", 1000)

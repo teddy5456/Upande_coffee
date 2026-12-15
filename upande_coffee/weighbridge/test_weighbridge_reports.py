@@ -175,11 +175,10 @@ class IntegrationTestWeighbridgeReports(IntegrationTestCase):
 
 	def test_unticketed_removal_kg_goes_to_other(self):
 		da = make_da(["P1"])
-		da.append("type_removals", {"coffee_type": "P1", "final_weight_kg": 300, "target_bin": BIN})  # no ticket
-		da.drying_status = "Completed"
-		da.completed_drying = 1
-		da.save()
-		da.submit()
+		from upande_coffee.post_harvest.takeoff import take_off
+
+		# a trip with no weighbridge ticket; it empties the only table, so the DA closes itself
+		take_off(da.name, "P1", 300, BIN, [da.table_assignments[0].drying_table])
 		row = day_row()
 		self.assertEqual((flt(row["in_tables_kg"]), flt(row["other_kg"])), (0, 300))
 

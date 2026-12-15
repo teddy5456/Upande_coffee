@@ -145,8 +145,25 @@ def _take_off(assignment, coffee_type, dry_kg, target_bin, emptied_tables=None, 
 	doc.save()
 	for t in emptied:
 		_refresh_drying_table(t)
+	closed = close_if_done(doc)
 	return {"stock_entry": se.name, "wet_kg": flt(wet_out, 2), "dry_kg": flt(dry, 2), "closed_type": closing,
-		"warnings": warnings}
+		"closed_assignment": closed, "warnings": warnings}
+
+
+def close_if_done(doc):
+	"""Submit the assignment itself once no table holds any of its coffee. Posts nothing new: every kg
+	already left in a trip. End date = the day of the last trip. True if it submitted."""
+	if doc.docstatus != 0 or any(v["tables_on"] for v in still_on(doc).values()):
+		return False
+	days = [getdate(r.posting_date) for r in trips(doc) if r.stock_entry and r.posting_date]
+	if not days:
+		return False
+	doc.end_date = max(days)
+	doc.drying_status = "Completed"
+	doc.completed_drying = 1
+	doc.flags.ignore_permissions = True
+	doc.submit()
+	return True
 
 
 @frappe.whitelist(methods=["POST"])
