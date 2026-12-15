@@ -201,9 +201,11 @@ class DryingRemoval:
 		# are right the moment the truck tips. The permission check was the
 		# allocator's own, so the internal engine is called, not the whitelisted one.
 		first = None
+		# the day the coffee moved: the allocation's date, else the ticket's, else today
+		day = alloc.get("posting_date") or frappe.db.get_value("Weighbridge Ticket", alloc.ticket, "posting_date")
 		for row in alloc.rows:
 			res = takeoff._take_off(alloc.drying_assignment, row.coffee_type, row.qty_kg, row.warehouse,
-				emptied_tables=row.get("emptied_tables"),
+				emptied_tables=row.get("emptied_tables"), posting_date=day,
 				weighbridge_ticket=alloc.ticket)
 			first = first or res["stock_entry"]
 			for w in res["warnings"]:

@@ -642,6 +642,18 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		self.assertEqual(takeoff.still_on(da)["P1"]["tables_on"], [])
 		self.assertEqual(da.docstatus, 0)
 
+	def test_trip_posts_on_the_allocation_date(self):
+		from frappe.utils import add_days
+
+		da = make_da(["P1"])
+		frappe.db.set_value("Drying Assignment", da.name, "start_date", add_days(today(), -3))
+		t = push_ticket("Tables → storage bins", 3200, 2500)
+		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL"}], drying_assignment=da.name,
+			posting_date=add_days(today(), -1))
+		d.submit()
+		d.reload()
+		self.assertEqual(str(frappe.db.get_value("Stock Entry", d.stock_entry, "posting_date")), add_days(today(), -1))
+
 	def test_cancel_allocation_undoes_its_trip(self):
 		da = make_da(["P1"])
 		before = bin_qty(P1, "BIN 1 - KL")
