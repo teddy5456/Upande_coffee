@@ -43,8 +43,11 @@ class TestOutgrowerReport(IntegrationTestCase):
 		plain = [r for r in rows if not r.get("is_total")]
 		if not plain:
 			self.skipTest("no outgrower outturns on this site")
-		total = rows[-1]
-		self.assertEqual(total["grower"], "All outgrowers")
+		total = next(r for r in rows if r.get("grower") == "All outgrowers")
+		for cur in {r["currency"] for r in plain if r.get("currency")}:
+			mine = [r for r in plain if r.get("currency") == cur]
+			line = next((r for r in rows if r.get("grower") == f"Charges in {cur}"), total)
+			self.assertAlmostEqual(line["charges_total"] or 0, sum(r["charges_total"] or 0 for r in mine), places=2)
 		self.assertAlmostEqual(total["output_weight"], sum(r["output_weight"] or 0 for r in plain))
 		grade_keys = [c["fieldname"] for c in cols if c["fieldname"].startswith("g_")]
 		self.assertAlmostEqual(sum(total[k] or 0 for k in grade_keys), sum(sum(r[k] or 0 for k in grade_keys) for r in plain))
