@@ -60,7 +60,7 @@ def _convert(name):
 		res = _take_off(name, r["coffee_type"], r["kg"], r["bin"], tables, r["moisture"], day,
 			r["ticket"])
 		done.append({"type": r["coffee_type"], "date": str(day), "kg": r["kg"], "bin": r["bin"],
-			"entry": res["stock_entry"]})
+			"entry": res["stock_entry"], "warnings": res["warnings"]})
 	doc = frappe.get_doc("Drying Assignment", name)
 	left = [{"da": name, "type": t, "tables": v["tables_on"]} for t, v in still_on(doc).items() if v["tables_on"]]
 	return done, left
@@ -80,9 +80,17 @@ def run(dry_run=1):
 		for name in drafts:
 			d = frappe.get_doc("Drying Assignment", name)
 			if _is_empty_old(d):
+				sp = "cleanup_" + name.replace("-", "_")
+				frappe.db.savepoint(sp)
+				try:
+					frappe.delete_doc("Drying Assignment", name, ignore_permissions=True)
+				except Exception as e:
+					frappe.db.rollback(save_point=sp)
+					out["skipped"].append({"da": name, "reason": str(e)})
+					continue
+				if dry_run:
+					frappe.db.rollback(save_point=sp)
 				out["deleted"].append(name)
-				if not dry_run:
-					frappe.delete_doc("Drying Assignment", name, ignore_permissions=True, force=True)
 				continue
 			if not d.get("type_removals"):
 				continue
@@ -111,6 +119,8 @@ def _print(out, dry_run):
 	for c in out["converted"]:
 		for t in c["trips"]:
 			print(f"  trip      {c['da']}  {t['type']:<6} {t['date']}  {t['kg']:>9} kg -> {t['bin']}")
+			for w in t.get("warnings") or []:
+				print(f"            warning: {w}")
 	for s in out["skipped"]:
 		print(f"  SKIPPED   {s['da']}: {s['reason']}")
 	for l in out["left_on_tables"]:

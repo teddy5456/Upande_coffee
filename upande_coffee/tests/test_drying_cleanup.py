@@ -119,3 +119,20 @@ class IntegrationTestDryingCleanup(IntegrationTestCase):
 		r = cleanup_drafts.run(0)
 		self.assertEqual(r["skipped"], [])
 		self.assertEqual(len(self.fresh(da).early_removals), 1)
+
+	def test_second_trip_failing_rolls_back_first(self):
+		da = stuck([("T_A", "P1", 10), ("T_B", "P3", 10)], [("P1", 80, BIN), ("P3", 0, BIN)])
+		before, entries = qty("P1", BIN), frappe.db.count("Stock Entry")
+		r = cleanup_drafts.run(0)
+		self.assertEqual([s["da"] for s in r["skipped"]], [da.name])
+		self.assertTrue(r["skipped"][0]["reason"])
+		self.assertEqual(r["converted"], [])
+		self.assertEqual(frappe.db.count("Stock Entry"), entries)
+		self.assertEqual(qty("P1", BIN), before)
+		d = self.fresh(da)
+		self.assertEqual((len(d.type_removals), len(d.early_removals), d.docstatus), (2, 0, 0))
+
+	def test_trip_warnings_reported(self):
+		stuck([("T_A", "P1", 10)], [("P1", 5000, BIN)])  # far more dry than the 100 kg wet
+		r = cleanup_drafts.run(1)
+		self.assertTrue(r["converted"][0]["trips"][0]["warnings"])
