@@ -193,6 +193,27 @@ class IntegrationTestDryingTakeoff(IntegrationTestCase):
 		self.assertEqual(len([r.stock_entry for r in d.early_removals] + [d.load_stock_entry]), 2)  # trip + load only
 		self.assertEqual(frappe.db.get_value("Drying Table", "T_A", "status"), "Available")
 
+	def test_trip_totals_and_yield_on_the_da(self):
+		da = make_da2([("T_A", "P1", 50)])
+		take_off(da.name, "P1", 100, BIN, [])
+		d = self.fresh(da)
+		self.assertEqual(flt(d.total_final_weight_kg), 100)
+		take_off(da.name, "P1", 150, BIN, ["T_A"])
+		d = self.fresh(da)
+		self.assertEqual(d.docstatus, 1)
+		self.assertEqual(flt(d.total_final_weight_kg), 250)
+		self.assertAlmostEqual(flt(d.yield_percentage), 250 / d.total_initial_weight_kg * 100, 3)
+		self.assertAlmostEqual(flt(d.milling_loss_kg), d.total_initial_weight_kg - 250, 3)
+
+	def test_totals_after_undo_trip(self):
+		da = make_da2([("T_A", "P1", 50), ("T_B", "P1", 50)])
+		take_off(da.name, "P1", 100, BIN, ["T_A"])
+		r = take_off(da.name, "P1", 60, BIN, [])
+		undo_trip(da.name, r["stock_entry"])
+		d = self.fresh(da)
+		self.assertEqual(flt(d.total_final_weight_kg), 100)
+		self.assertAlmostEqual(flt(d.yield_percentage), 100 / d.total_initial_weight_kg * 100, 3)
+
 	def test_partial_trip_does_not_close(self):
 		da = make_da2([("T_A", "P1", 50)])
 		r = take_off(da.name, "P1", 100, BIN, [])

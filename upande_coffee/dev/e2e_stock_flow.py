@@ -161,6 +161,9 @@ def run(keep=0):
 		trips = da.early_removals
 		dry_out, wet_out = sum(flt(r.final_weight_kg) for r in trips), sum(flt(r.wet_kg) for r in trips)
 		check("wet taken off = wet loaded", wet_out, da.total_initial_weight_kg, 0.05)
+		check("DA total dry kg", da.total_final_weight_kg, 210)
+		check("DA yield %", da.yield_percentage, 210 / da.total_initial_weight_kg * 100, 0.01)
+		check("DA milling loss kg", da.milling_loss_kg, da.total_initial_weight_kg - 210, 0.01)
 		check("yield % (dry out / wet in)", dry_out / wet_out * 100, 210 / da.total_initial_weight_kg * 100, 0.01)
 
 		print("6. estate intake: 5,000 kg P1 from BIN 1 to the dry mill")

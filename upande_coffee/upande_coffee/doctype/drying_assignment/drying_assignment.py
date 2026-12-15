@@ -239,7 +239,10 @@ class DryingAssignment(Document):
         self.total_debes = sum(row.debes_quantity or 0 for row in self.table_assignments)
         self.total_initial_weight_kg = sum(row.initial_weight_kg or 0 for row in self.table_assignments)
 
-        if self.removal_mode == "Full Batch":
+        trip_rows = [r for r in (self.get("early_removals") or []) if is_trip(r) and r.stock_entry]
+        if trip_rows:
+            self.total_final_weight_kg = sum(flt(r.final_weight_kg) for r in trip_rows)
+        elif self.removal_mode == "Full Batch":
             if self.full_batch_bin_entries:
                 self.total_final_weight_kg = sum(row.weight_kg or 0 for row in self.full_batch_bin_entries)
             else:
