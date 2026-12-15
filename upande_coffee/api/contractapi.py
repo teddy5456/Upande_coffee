@@ -1,9 +1,264 @@
 # Copyright (c) 2026, Upande and contributors
 # For license information, please see license.txt
-"""Estate coffee sales contracts: hold clean lots for a buyer, load trucks against them."""
+"""Estate coffee sales contracts: hold clean lots for a buyer, load trucks against them.
+
+A contract is a buyer + a reference (`custom_coffee_contract`) shared by one or more
+contract Sales Orders (`custom_coffee_sale`), one per allocation round. Each order row is
+one lot (a batch `{outturn}-{grade item code}` in the estate clean store); the lot is held
+by a submitted Stock Reservation Entry on that row reserving exactly that batch. The row
+carries no lot field: the lot is read back from its reservation (`row_lot`)."""
+
+import re
+
+import frappe
+from frappe import _
+from frappe.query_builder.functions import Sum
+from frappe.utils import cint, flt, getdate, nowdate
+
+from upande_coffee.ownership import internal_customers, outturn_owners
+
+BUSINESS_UNIT = "Endebess Coffee"
+PRECISION = 3
 
 
 def lot_outturn(batch, item_code):
 	"""The outturn a lot belongs to, read from its batch name ({outturn}-{grade item code}).
 	Item codes contain spaces and have no fixed prefix, so the item code is cut off the end, never the name split."""
 	return batch.rsplit("-" + item_code, 1)[0]
+
+
+def _store():
+	return frappe.get_cached_doc("Coffee Settings").milled_store_warehouse
+
+
+def _is_estate(outturn, internal, cache):
+	"""Is this outturn the estate's own coffee (cached per call)."""
+	if outturn not in cache:
+		cache[outturn] = bool(frappe.db.exists("Outturn Statement", {"name": outturn, "docstatus": 1})) and (
+			"estate" in outturn_owners(frappe.get_doc("Outturn Statement", outturn), internal))
+	return cache[outturn]
+
+
+def _in_store(store, batches=None):
+	"""{batch: (item_code, kg)} of batched stock in the store (only batches with stock > 0)."""
+	cond, args = "", [store]
+	if batches is not None:
+		if not batches:
+			return {}
+		cond = " and coalesce(sbe.batch_no, sle.batch_no) in %s"
+		args.append(tuple(batches))
+	rows = frappe.db.sql(f"""
+		select coalesce(sbe.batch_no, sle.batch_no) batch, sle.item_code, sum(coalesce(sbe.qty, sle.actual_qty)) kg
+		from `tabStock Ledger Entry` sle
+		left join `tabSerial and Batch Entry` sbe on sbe.parent = sle.serial_and_batch_bundle
+		where sle.warehouse = %s and sle.is_cancelled = 0
+			and coalesce(sbe.batch_no, sle.batch_no) is not null and coalesce(sbe.batch_no, sle.batch_no) != ''{cond}
+		group by coalesce(sbe.batch_no, sle.batch_no), sle.item_code""", args, as_dict=True)
+	return {r.batch: (r.item_code, flt(r.kg, PRECISION)) for r in rows if flt(r.kg, PRECISION) > 0}
+
+
+def _holds(store, batches):
+	"""{batch: [{"contract", "customer", "sales_order", "kg"}]}: what submitted (not cancelled) Stock
+	Reservation Entries still hold of each batch in the store (qty - delivered_qty of each sb_entries row)."""
+	if not batches:
+		return {}
+	sre = frappe.qb.DocType("Stock Reservation Entry")
+	sbe = frappe.qb.DocType("Serial and Batch Entry")
+	rows = (
+		frappe.qb.from_(sbe).join(sre).on(sbe.parent == sre.name)
+		.select(sbe.batch_no, sre.voucher_type, sre.voucher_no, Sum(sbe.qty - sbe.delivered_qty).as_("kg"))
+		.where((sbe.parenttype == "Stock Reservation Entry") & (sre.docstatus == 1) & (sre.warehouse == store)
+			& sbe.batch_no.isin(list(batches)))
+		.groupby(sbe.batch_no, sre.voucher_type, sre.voucher_no)
+		.run(as_dict=True)
+	)
+	orders = {r.voucher_no for r in rows if r.voucher_type == "Sales Order"}
+	so = {o.name: o for o in frappe.get_all("Sales Order", filters={"name": ["in", list(orders)]},
+		fields=["name", "customer", "custom_coffee_contract"])} if orders else {}
+	out = {}
+	for r in rows:
+		kg = flt(r.kg, PRECISION)
+		if kg <= 0:
+			continue
+		o = so.get(r.voucher_no) or frappe._dict()
+		out.setdefault(r.batch_no, []).append({"contract": o.get("custom_coffee_contract"), "customer": o.get("customer"),
+			"sales_order": r.voucher_no, "kg": kg})
+	return out
+
+
+def _lots(batches=None):
+	store = _store()
+	stock = _in_store(store, batches)
+	internal, cache = internal_customers(), {}
+	estate = {b: v for b, v in stock.items() if _is_estate(lot_outturn(b, v[0]), internal, cache)}
+	holds = _holds(store, list(estate))
+	names = {}
+	out = []
+	for b, (item, kg) in sorted(estate.items()):
+		if item not in names:
+			names[item] = frappe.get_cached_value("Item", item, "item_name") or item
+		held_for = holds.get(b, [])
+		held = flt(sum(h["kg"] for h in held_for), PRECISION)
+		out.append({"batch": b, "outturn": lot_outturn(b, item), "item_code": item, "grade": names[item],
+			"in_store_kg": kg, "held_kg": held, "free_kg": flt(kg - held, PRECISION), "held_for": held_for})
+	return out
+
+
+@frappe.whitelist()
+def estate_lots():
+	"""Every estate lot with stock in the estate clean store: in store, held (and for whom), free kg."""
+	frappe.has_permission("Sales Order", "read", throw=True)
+	return _lots()
+
+
+@frappe.whitelist()
+def row_lot(so_detail):
+	"""The lot a contract order row holds, from the row's submitted Stock Reservation Entries:
+	{"batch", "outturn", "item_code", "held_kg" (still held: qty - delivered), "delivered_kg"}."""
+	frappe.has_permission("Sales Order", "read", throw=True)
+	sre = frappe.qb.DocType("Stock Reservation Entry")
+	sbe = frappe.qb.DocType("Serial and Batch Entry")
+	rows = (
+		frappe.qb.from_(sbe).join(sre).on(sbe.parent == sre.name)
+		.select(sbe.batch_no, sre.item_code, Sum(sbe.qty).as_("qty"), Sum(sbe.delivered_qty).as_("delivered"))
+		.where((sbe.parenttype == "Stock Reservation Entry") & (sre.docstatus == 1)
+			& (sre.voucher_type == "Sales Order") & (sre.voucher_detail_no == so_detail))
+		.groupby(sbe.batch_no, sre.item_code)
+		.run(as_dict=True)
+	)
+	if not rows:
+		return {"batch": None, "outturn": None, "item_code": None, "held_kg": 0, "delivered_kg": 0}
+	r = rows[0]
+	return {"batch": r.batch_no, "outturn": lot_outturn(r.batch_no, r.item_code), "item_code": r.item_code,
+		"held_kg": flt(flt(r.qty) - flt(r.delivered), PRECISION), "delivered_kg": flt(r.delivered, PRECISION)}
+
+
+@frappe.whitelist()
+def buyer_contracts(customer):
+	"""[{"contract", "currency", "orders": [names]}] of the buyer's (uncancelled) contract orders."""
+	frappe.has_permission("Sales Order", "read", throw=True)
+	out = {}
+	for o in frappe.get_all("Sales Order", filters={"customer": customer, "custom_coffee_sale": 1, "docstatus": ["<", 2]},
+			fields=["name", "custom_coffee_contract", "currency"], order_by="creation asc"):
+		c = out.setdefault(o.custom_coffee_contract, {"contract": o.custom_coffee_contract, "currency": o.currency, "orders": []})
+		c["orders"].append(o.name)
+	return list(out.values())
+
+
+@frappe.whitelist()
+def next_contract_ref(customer):
+	"""{first 4 letters of the buyer}-{season year}-{n}: n = 1 + the buyer's contracts this season."""
+	frappe.has_permission("Sales Order", "read", throw=True)
+	prefix = (re.sub(r"[^A-Za-z]", "", customer or "").upper()[:4]) or "BUYR"
+	year = getdate(nowdate()).year
+	so = frappe.qb.DocType("Sales Order")
+	used = set(
+		frappe.qb.from_(so).select(so.custom_coffee_contract).distinct()
+		.where((so.customer == customer) & (so.custom_coffee_sale == 1) & (so.docstatus < 2)
+			& (so.transaction_date >= f"{year}-01-01") & (so.transaction_date <= f"{year}-12-31"))
+		.run(pluck=True)
+	)
+	taken = set(frappe.get_all("Sales Order", filters={"custom_coffee_contract": ["like", f"{prefix}-{year}-%"]},
+		pluck="custom_coffee_contract"))
+	n = len(used) + 1
+	while f"{prefix}-{year}-{n}" in taken:
+		n += 1
+	return f"{prefix}-{year}-{n}"
+
+
+def _party_account_currency(customer, company):
+	"""erpnext.accounts.party.get_party_account_currency without its Account permission check
+	(Coffee Harvest Manager has no Account access): the currency the buyer is already booked in,
+	else of the buyer's receivable account (customer, then customer group, then company default)."""
+	from erpnext.accounts.party import get_party_gle_currency
+
+	gle = get_party_gle_currency("Customer", customer, company)
+	if gle:
+		return gle
+	group = frappe.db.get_value("Customer", customer, "customer_group")
+	account = (frappe.db.get_value("Party Account", {"parenttype": "Customer", "parent": customer, "company": company}, "account")
+		or frappe.db.get_value("Party Account", {"parenttype": "Customer Group", "parent": group, "company": company}, "account")
+		or frappe.get_cached_value("Company", company, "default_receivable_account"))
+	return frappe.get_cached_value("Account", account, "account_currency") if account else None
+
+
+def _currency(customer, company):
+	from erpnext.setup.utils import get_exchange_rate
+
+	company_currency = frappe.get_cached_value("Company", company, "default_currency")
+	currency = (_party_account_currency(customer, company)
+		or frappe.db.get_value("Customer", customer, "default_currency") or company_currency)
+	rate = 1 if currency == company_currency else flt(get_exchange_rate(currency, company_currency, nowdate()))
+	if not rate:
+		frappe.throw(_("No exchange rate from {0} to {1} for today: add a Currency Exchange first.").format(currency, company_currency))
+	return currency, rate
+
+
+@frappe.whitelist(methods=["POST"])
+def allocate(customer, contract, prices, lots):
+	"""One allocation round of a contract: a submitted contract Sales Order for the buyer, one row per lot,
+	each row holding exactly its batch with a submitted Stock Reservation Entry. Returns the order name."""
+	from upande_coffee.api.journeyapi import _stamp
+
+	prices = frappe.parse_json(prices) or {}
+	lots = frappe.parse_json(lots) or []
+	contract = (contract or "").strip()
+	if not customer or not frappe.db.exists("Customer", customer):
+		frappe.throw(_("Choose the buyer."))
+	if not contract:
+		frappe.throw(_("Give the contract reference."))
+	if not lots:
+		frappe.throw(_("Choose at least one lot."))
+	want = {}
+	for l in lots:
+		b, kg = (l.get("batch") or "").strip(), flt(l.get("kg"), PRECISION)
+		if not b or kg <= 0:
+			frappe.throw(_("Each lot needs a batch and kg above 0 ({0}).").format(b or "?"))
+		want[b] = flt(want.get(b, 0) + kg, PRECISION)
+
+	store = _store()
+	company = frappe.get_cached_value("Warehouse", store, "company")
+	# lock the lots: a second allocation of the same lot waits here, then sees the first one's hold
+	frappe.db.sql("select name from `tabBatch` where name in %s for update", (tuple(want),))
+	lots_now = {l["batch"]: l for l in _lots(list(want))}
+	for b, kg in want.items():
+		lot = lots_now.get(b)
+		if not lot:
+			frappe.throw(_("Lot {0} is not an estate lot with stock in {1}.").format(b, store))
+		if kg > lot["free_kg"] + 10 ** -PRECISION:
+			frappe.throw(_("Lot {0}: only {1} kg free, {2} kg asked.").format(b, lot["free_kg"], kg))
+		if lot["item_code"] not in prices or flt(prices.get(lot["item_code"])) <= 0:
+			frappe.throw(_("Give a price per kg for {0}.").format(lot["item_code"]))
+
+	currency, conversion_rate = _currency(customer, company)
+	so = frappe.new_doc("Sales Order")
+	so.update({"company": company, "customer": customer, "transaction_date": nowdate(), "delivery_date": nowdate(),
+		"currency": currency, "conversion_rate": conversion_rate, "custom_coffee_sale": 1,
+		"custom_coffee_contract": contract, "reserve_stock": 0, "ignore_pricing_rule": 1})
+	for f in ("business_unit", "custom_business_unit"):
+		if so.meta.has_field(f):
+			so.set(f, BUSINESS_UNIT)
+	for b, kg in want.items():
+		lot = lots_now[b]
+		so.append("items", {"item_code": lot["item_code"], "qty": kg, "uom": "Kilogram", "conversion_factor": 1,
+			"rate": flt(prices[lot["item_code"]]), "warehouse": store, "delivery_date": nowdate(),
+			"description": f"{lot['grade']} - outturn {lot['outturn']}"})
+	_stamp(so)
+
+	frappe.db.savepoint("coffee_allocate")
+	try:
+		so.insert()
+		so.submit()
+		for row, b in zip(so.items, want):
+			sre = frappe.new_doc("Stock Reservation Entry")
+			sre.update({"item_code": row.item_code, "warehouse": store, "has_serial_no": 0, "has_batch_no": 1,
+				"voucher_type": "Sales Order", "voucher_no": so.name, "voucher_detail_no": row.name,
+				"available_qty": lots_now[b]["free_kg"], "voucher_qty": row.stock_qty, "reserved_qty": want[b],
+				"company": company, "stock_uom": row.stock_uom, "reservation_based_on": "Serial and Batch"})
+			sre.append("sb_entries", {"batch_no": b, "qty": want[b], "warehouse": store})
+			sre.insert()
+			sre.submit()
+	except Exception:
+		frappe.db.rollback(save_point="coffee_allocate")
+		raise
+	return so.name

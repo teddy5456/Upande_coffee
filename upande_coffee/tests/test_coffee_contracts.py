@@ -40,6 +40,10 @@ def unittest_skip(reason):
 def make_lot(outturn, item_code, kg):
 	"""Batch {outturn}-{item_code}, with kg of it received into the estate clean store. Returns the batch name."""
 	batch = f"{outturn}-{item_code}"
+	# grades are batched on live (dev/_parity.py); some bench sites still have them unbatched
+	if not frappe.db.get_value("Item", item_code, "has_batch_no"):
+		frappe.db.set_value("Item", item_code, "has_batch_no", 1)
+		frappe.clear_document_cache("Item", item_code)
 	if not frappe.db.exists("Batch", batch):
 		frappe.get_doc({"doctype": "Batch", "batch_id": batch, "item": item_code}).insert(ignore_permissions=True)
 	store = estate_store()
@@ -173,3 +177,64 @@ class TestContractSetup(IntegrationTestCase):
 		self.assertFalse(so.get("custom_outturn_number"))
 		self.assertEqual([i.item_code for i in so.items], [GRADE])
 		self.assertNotIn(so.name, [b["name"] for b in bookingapi.list_bookings(limit=500)])
+
+
+class TestAllocate(IntegrationTestCase):
+	# each test starts from the same stock: the lot batch is shared ({outturn}-{grade}), so undo every test
+	def setUp(self):
+		frappe.db.savepoint("contract_test")
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback(save_point="contract_test")
+
+	def test_estate_lots_lists_free_kg(self):
+		b = make_lot(estate_outturn(), GRADE, 300)
+		lot = next(l for l in contractapi.estate_lots() if l["batch"] == b)
+		self.assertEqual((lot["in_store_kg"], lot["held_kg"], lot["free_kg"]), (300, 0, 300))
+
+	def test_allocate_holds_exact_batch_as_harvest_manager(self):
+		after_migrate()  # the role's permissions
+		b = make_lot(estate_outturn(), GRADE, 300); c = buyer()
+		frappe.set_user(harvest_manager())
+		so = frappe.get_doc("Sales Order", contractapi.allocate(c, "TEST-1", {GRADE: 4.5}, [{"batch": b, "kg": 200}]))
+		self.assertEqual((so.docstatus, so.custom_coffee_sale, so.custom_coffee_contract), (1, 1, "TEST-1"))
+		self.assertEqual((so.items[0].qty, so.items[0].rate), (200, 4.5))
+		sre = frappe.get_all("Stock Reservation Entry", filters={"voucher_no": so.name, "docstatus": 1}, pluck="name")
+		self.assertEqual(len(sre), 1)
+		self.assertEqual([(e.batch_no, e.qty) for e in frappe.get_doc("Stock Reservation Entry", sre[0]).sb_entries], [(b, 200)])
+		lot = next(l for l in contractapi.estate_lots() if l["batch"] == b)
+		self.assertEqual((lot["held_kg"], lot["free_kg"]), (200, 100))
+		self.assertEqual([(h["contract"], h["customer"], h["sales_order"], h["kg"]) for h in lot["held_for"]],
+			[("TEST-1", c, so.name, 200)])
+		self.assertEqual(contractapi.row_lot(so.items[0].name), {"batch": b, "outturn": estate_outturn(),
+			"item_code": GRADE, "held_kg": 200, "delivered_kg": 0})
+		self.assertIn({"contract": "TEST-1", "currency": so.currency, "orders": [so.name]}, contractapi.buyer_contracts(c))
+
+	def test_allocate_more_than_free_refused(self):
+		b = make_lot(estate_outturn(), GRADE, 300); c = buyer()
+		contractapi.allocate(c, "TEST-1", {GRADE: 4.5}, [{"batch": b, "kg": 200}])
+		n = frappe.db.count("Sales Order")
+		with self.assertRaisesRegex(frappe.ValidationError, b):
+			contractapi.allocate(buyer("KES"), "TEST-2", {GRADE: 4.5}, [{"batch": b, "kg": 150}])
+		self.assertEqual(frappe.db.count("Sales Order"), n)
+
+	def test_usd_buyer_gets_usd_order(self):
+		# site default currency forced to KES inside the test (restored after), as on live
+		was = frappe.db.get_default("currency")
+		frappe.db.set_default("currency", "KES")
+		try:
+			so = frappe.get_doc("Sales Order", contractapi.allocate(buyer("USD"), "TEST-1", {GRADE: 4.5},
+								[{"batch": make_lot(estate_outturn(), GRADE, 100), "kg": 100}]))
+			self.assertEqual(so.currency, "USD")
+		finally:
+			frappe.db.set_default("currency", was)
+			frappe.defaults._clear_cache("__default")
+
+	def test_grade_without_price_refused(self):
+		b = make_lot(estate_outturn(), GRADE, 100)
+		with self.assertRaisesRegex(frappe.ValidationError, GRADE):
+			contractapi.allocate(buyer(), "TEST-1", {}, [{"batch": b, "kg": 50}])
+
+	def test_next_contract_ref(self):
+		self.assertRegex(contractapi.next_contract_ref(buyer()), r"^[A-Z]{1,4}-\d{4}-\d+$")

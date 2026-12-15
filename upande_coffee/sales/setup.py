@@ -10,6 +10,11 @@ PERMISSIONS = {
 	"Sales Order": ("read", "write", "create", "submit", "cancel"),
 	"Stock Reservation Entry": ("read", "write", "create", "submit", "cancel"),
 	"Delivery Note": ("read", "write", "create", "submit"),
+	# a Sales Order reads its customer's details and receivable account as the user saving it
+	"Customer": ("read", "select"),
+	"Account": ("select",),
+	# reserving stock reads the stock balance, which checks Item read
+	"Item": ("read", "select"),
 }
 
 
