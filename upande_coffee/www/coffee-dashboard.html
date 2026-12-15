@@ -740,6 +740,7 @@ body.sb-collapsed{--sbw:64px}
     <button class="snav" data-view="milling"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 10v6M4.22 4.22l4.24 4.24m7.08 7.08l4.24 4.24M1 12h6m10 0h6M4.22 19.78l4.24-4.24m7.08-7.08l4.24-4.24"/></svg><span>Milling</span></button>
     <button class="snav" data-view="transfers"><svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span>Transfers</span></button>
     <button class="snav" data-view="stock"><svg viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><rect x="1" y="3" width="22" height="5" rx="1"/><line x1="10" y1="12" x2="14" y2="12"/></svg><span>Stock</span></button>
+    <button class="snav" data-view="sales" title="Hold estate lots for buyers, load trucks, release"><svg viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span>Estate Sales</span></button>
   </nav>
   <div class="sidebar__foot">
     <div class="avatar" id="sb-avatar">·</div>
@@ -1027,10 +1028,6 @@ body.sb-collapsed{--sbw:64px}
       <div class="card__head"><h3>Outturn Statements</h3><div class="meta" id="m-outcnt"></div></div>
       <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Grower</th><th class="num">Parchment kg</th><th class="num">Output kg</th><th class="num">Loss %</th><th>Status</th><th>Charges</th><th>Dispatch</th></tr></thead><tbody id="m-out"></tbody></table></div>
     </div>
-    <div class="card card--padded">
-      <div class="card__head"><h3>Estate Outturns · Allocate to Buyer</h3><div class="meta" id="m-alcnt"></div></div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Milled</th><th class="num">Clean kg</th><th>Grades</th><th>Buyer</th><th>Sales Order</th><th></th></tr></thead><tbody id="m-alloc"></tbody></table></div>
-    </div>
   </div>
 
   <!-- DISPATCH -->
@@ -1160,6 +1157,18 @@ body.sb-collapsed{--sbw:64px}
     </div>
     <div id="jr-detail"><div class="card card--padded"><div class="emptybox">Pick a booking on the left to follow its coffee.</div></div></div>
   </div>
+</div>
+
+<div class="view" id="v-sales">
+  <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Sales</div>
+  <h1 class="pagehead__title">Estate Sales</h1><p class="pagehead__sub">The estate's clean lots held for buyers under a contract: hold lots, load trucks against them, release what the buyer does not take</p></div>
+  <div class="pagehead__tools"><button class="btn btn--sm" id="sl-new">+ New allocation</button><button class="iconbtn" id="sl-refresh" title="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div></div>
+  <div id="sl-err"></div>
+  <div class="card card--padded">
+    <div class="card__head"><h3>Contracts</h3><div class="meta" id="sl-cnt"></div></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Contract</th><th>Buyer</th><th>Currency</th><th class="num">Held kg</th><th class="num">Dispatched kg</th><th class="num">Released kg</th><th class="num">Left kg</th><th class="num">Value</th></tr></thead><tbody id="sl-body"><tr><td colspan="8"><div class="loading"><div class="spin"></div>Loading…</div></td></tr></tbody></table></div>
+  </div>
+  <div id="sl-detail"></div>
 </div>
 
 <div class="drawer-bg" id="drawer-bg"></div>
@@ -1817,52 +1826,7 @@ function loadDrying() {
   }).catch(function (e) { $("d-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
 
-function loadAllocations() {
-  api("outgrowerapi.estate_outturns").then(function (rows) {
-    var open = rows.filter(function (r) { return !r.sales_order; }).length;
-    $("m-alcnt").textContent = rows.length + " estate outturns · " + open + " not allocated";
-    $("m-alloc").innerHTML = rows.map(function (r) {
-      return "<tr><td>" + deskLink("outturn-statement", r.name, r.outturn || r.name) + "</td><td>" + fd(r.date) + '</td><td class="num">' + n(r.clean_kg) + "</td><td>" +
-        (r.grades || []).map(function (g) { return chip("", g.grade + " " + n(g.kg)); }).join(" ") + "</td><td>" + (r.customer ? esc(r.customer) : '<span style="color:var(--ink-mute)">—</span>') +
-        "</td><td>" + (r.sales_order ? deskLink("sales-order", r.sales_order) : "—") + '</td><td><button class="btn btn--sm' + (r.sales_order ? " btn--ghost" : "") + '" data-al="' + esc(r.name) + '">' +
-        (r.sales_order ? "Change" : "Allocate") + "</button></td></tr>";
-    }).join("") || '<tr><td colspan="7"><div class="emptybox">No submitted estate outturns yet.</div></td></tr>';
-    $("m-alloc").querySelectorAll("[data-al]").forEach(function (b) {
-      b.addEventListener("click", function () { openAllocate(rows.filter(function (r) { return r.name === b.dataset.al; })[0]); });
-    });
-  }).catch(function (e) { $("m-alloc").innerHTML = '<tr><td colspan="7"><div class="emptybox">' + esc(e.message) + "</div></td></tr>"; });
-}
-function openAllocate(r) {
-  openDrawer("Estate outturn", "Outturn " + (r.outturn || r.name), n(r.clean_kg) + " kg clean · choose the buyer, then their sales order");
-  api("outgrowerapi.list_buyers").then(function (buyers) {
-    $("dr-body").innerHTML = figs((r.grades || []).map(function (g) { return [g.grade + " · " + n(g.bags) + " bags", n(g.kg) + " kg"]; })) +
-      '<div class="formgrid"><div class="field"><label>Buyer</label><select id="al-cust"><option value=""></option>' +
-      buyers.map(function (b) { return '<option value="' + esc(b.name) + '"' + (b.name === r.customer ? " selected" : "") + ">" + esc(b.customer_name || b.name) + "</option>"; }).join("") +
-      '</select></div><div class="field"><label>Sales Order</label><select id="al-so"><option value=""></option></select></div></div>' +
-      '<div style="display:flex;gap:8px"><button class="btn" id="al-go">Save allocation</button>' + (r.customer ? '<button class="btn btn--ghost" id="al-clear">Clear</button>' : "") + "</div>" +
-      '<div class="note">Sets the buyer and sales order on the outturn statement, so the clean coffee of this outturn (batches ' + esc((r.outturn || "") + "-grade") + ') is known to be theirs when it is dispatched.</div>';
-    var loadSOs = function () {
-      var c = $("al-cust").value, sel = $("al-so");
-      sel.innerHTML = '<option value=""></option>';
-      if (!c) return;
-      api("outgrowerapi.buyer_orders", { customer: c }).then(function (sos) {
-        sel.innerHTML = '<option value="">(no sales order yet)</option>' + sos.map(function (o) {
-          return '<option value="' + esc(o.name) + '"' + (o.name === r.sales_order ? " selected" : "") + ">" + esc(o.name + " · " + fd(o.transaction_date) + " · " + (o.currency || "") + " " + n(o.grand_total)) + "</option>";
-        }).join("");
-      });
-    };
-    $("al-cust").addEventListener("change", loadSOs); loadSOs();
-    var save = function (c, so) {
-      post("outgrowerapi.allocate_outturn", { outturn: r.name, customer: c, sales_order: so })
-        .then(function () { toast(c ? "Outturn " + (r.outturn || r.name) + " allocated to " + c + "." : "Allocation cleared."); closeDrawer(); loadAllocations(); })
-        .catch(function (e) { toast(e.message); });
-    };
-    $("al-go").addEventListener("click", function () { if (!$("al-cust").value) { toast("Choose the buyer."); return; } save($("al-cust").value, $("al-so").value); });
-    if ($("al-clear")) $("al-clear").addEventListener("click", function () { save("", ""); });
-  });
-}
 function loadMilled() {
-  loadAllocations();
   $("m-err").innerHTML = "";
   api("get_milling", ranges()).then(function (d) {
     var k = d.kpis;
@@ -2930,7 +2894,7 @@ function upgradeSelects() {
 var VIEW_LOADERS = { bookings: loadBookings, weighbridge: loadWeighbridge,
                      dryingops: loadDryingOps, transfers: loadTransfers, milling: loadMilling,
                      stock: loadStock, calendar: loadCalendar, outgrowers: loadOutgrowers,
-                     sundryer: loadSunDryer, journey: loadJourney };
+                     sundryer: loadSunDryer, journey: loadJourney, sales: loadSales };
 var viewLoaded = {};
 document.querySelectorAll(".snav[data-view]").forEach(function (b) {
   b.addEventListener("click", function () {
@@ -4018,7 +3982,7 @@ function jrNextBtn() {
   var ot = d.outturns.filter(function (o) { return o.docstatus === 1; })[0];
   if (s === "Bill the charges" && ot) return jrBtn("note-charges", "Bill charges", ot.name);
   if (s === "Dispatch to the grower" && ot) return jrBtn("note-dispatch", "Dispatch to grower", jrFirstLeft());
-  if (s === "Deliver to the buyer" && ot) return jrBtn("note-sale", "Delivery note to buyer", jrFirstLeft());
+  if (s === "Deliver to the buyer" && ot) return jrBtn("note-sale", "Sell lots", jrFirstLeft());
   if (s === "Invoice the sale" || s === "Invoice the charges") {
     var kind = s === "Invoice the sale" ? "sale" : "charges";
     var x = d.notes.filter(function (x) { return x.kind === kind && x.billed < 99.9; })[0];
@@ -4192,7 +4156,7 @@ function jrNotesSec(cls) {
   var notes = d.notes.filter(function (x) { return x.kind !== "charges"; });
   var left = 0; d.outturns.forEach(function (o) { if (o.docstatus === 1) o.left.forEach(function (g) { left += g.kg; }); });
   var acts = d.outturns.filter(function (o) { return o.docstatus === 1 && o.left.some(function (g) { return g.kg > 0.5; }); }).map(function (o) {
-    return b.estate ? (o.allocated_customer ? jrBtn("note-sale", "Delivery note to buyer" + (d.outturns.length > 1 ? " · " + o.name : ""), o.name) : "")
+    return b.estate ? jrBtn("note-sale", "Sell lots" + (d.outturns.length > 1 ? " · " + o.name : ""), o.name)
       : (o.type === "Super Outturn" ? "" : jrBtn("note-dispatch", "Dispatch to grower" + (d.outturns.length > 1 ? " · " + o.name : ""), o.name));
   }).join("");
   var body = (notes.length ? jrNoteTable(notes) : '<div class="emptybox" style="padding:12px">Nothing sent yet.</div>');
@@ -4227,7 +4191,6 @@ var JR_CONFIRM = {
   "invoice": "Make a draft invoice for this note?",
   "note-charges": "Make the charges note for this outturn?",
   "note-dispatch": "Make the dispatch note sending the grower's clean coffee back?",
-  "note-sale": "Make the delivery note to the buyer?",
   "submit-invoice": "Submit this invoice?",
 };
 function jrDo(p, msg) {
@@ -4288,7 +4251,7 @@ function jrWire() {
       if (act === "delete-outturn") return jrDo(post("journeyapi.delete_outturn", { name: arg }), "Outturn deleted.");
       if (act === "note-charges") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "charges" }), "Charges note made: check it, then submit.");
       if (act === "note-dispatch") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "dispatch" }), "Dispatch note made: check it, then submit.");
-      if (act === "note-sale") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "sale" }), "Delivery note made: check it, then submit.");
+      if (act === "note-sale") { done(); slAllocate({ outturn: arg }); return; }
       if (act === "submit-note") return jrDo(post("journeyapi.submit_note", { name: arg }), "Delivery note submitted.");
       if (act === "undo-note") return jrDo(post("journeyapi.undo_note", { name: arg }), "Delivery note undone.");
       if (act === "invoice") return jrDo(post("journeyapi.make_invoice", { delivery_note: arg }).then(function (r) {
@@ -4341,6 +4304,247 @@ $("jr-new").addEventListener("click", function () {
   goView("bookings"); BK_BACK = true;
   toast("New booking: pick the grower and the parchment types, then Create. It opens in Outturn Journey.");
 });
+/* ── Estate Sales: contracts of held lots (contractapi) ─────────────────────
+   A contract = a buyer + a reference over one or more contract Sales Orders (one
+   per allocation round); each order row holds one lot (batch {outturn}-{grade}). */
+var SL = { sel: null, st: null, trucks: [], busy: false };
+function slList(doctype, filters, fields, order) {
+  var qp = new URLSearchParams({ filters: JSON.stringify(filters), fields: JSON.stringify(fields), limit_page_length: "0" });
+  if (order) qp.set("order_by", order);
+  return fetch("/api/resource/" + encodeURIComponent(doctype) + "?" + qp, {
+    credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+  }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (j) { return j.data || []; });
+}
+function slKg(v) { return v == null || isNaN(v) ? "—" : Number(v).toLocaleString(undefined, { maximumFractionDigits: 3 }); }
+function slTot(st) {
+  var t = { held: 0, disp: 0, rel: 0, left: 0, value: 0 };
+  st.lots.forEach(function (l) { t.held += l.held_kg; t.disp += l.dispatched_kg; t.rel += l.released_kg; t.left += l.left_kg; });
+  st.grades.forEach(function (g) { t.value += g.value; });
+  return t;
+}
+function loadSales() {
+  $("sl-err").innerHTML = "";
+  slList("Sales Order", [["custom_coffee_sale", "=", 1], ["docstatus", "=", 1]], ["custom_coffee_contract"], "creation desc").then(function (sos) {
+    var seen = {}, refs = [];
+    sos.forEach(function (o) { var c = o.custom_coffee_contract; if (c && !seen[c]) { seen[c] = 1; refs.push(c); } });
+    return Promise.all(refs.map(function (c) { return api("contractapi.contract_status", { contract: c }); }));
+  }).then(function (rows) {
+    $("sl-cnt").textContent = rows.length + (rows.length === 1 ? " contract · " : " contracts · ") + rows.filter(function (r) { return !r.done; }).length + " with coffee left";
+    $("sl-body").innerHTML = rows.map(function (r) {
+      var t = slTot(r);
+      return '<tr style="cursor:pointer" data-c="' + esc(r.contract) + '"' + (r.contract === SL.sel ? ' class="short"' : "") + "><td><b>" + esc(r.contract) + "</b>" +
+        (r.done ? " " + chip("counted", "Done") : "") + "</td><td>" + esc(r.customer) + "</td><td>" + esc(r.currency) +
+        '</td><td class="num">' + slKg(t.held) + '</td><td class="num">' + slKg(t.disp) + '</td><td class="num">' + slKg(t.rel) +
+        '</td><td class="num">' + slKg(t.left) + '</td><td class="num">' + esc(r.currency) + " " + n(t.value, 2) + "</td></tr>";
+    }).join("") || '<tr><td colspan="8"><div class="emptybox">No contracts yet: + New allocation holds estate lots for a buyer.</div></td></tr>';
+    $("sl-body").querySelectorAll("[data-c]").forEach(function (tr) {
+      tr.addEventListener("click", function () {
+        $("sl-body").querySelectorAll("[data-c]").forEach(function (x) { x.classList.toggle("short", x === tr); });
+        slOpen(tr.dataset.c);
+      });
+    });
+  }).catch(function (e) { $("sl-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+  if (SL.sel) slOpen(SL.sel, true);
+}
+function slOpen(c, quiet) {
+  SL.sel = c;
+  if (!quiet) $("sl-detail").innerHTML = '<div class="card card--padded"><div class="loading"><div class="spin"></div>Loading…</div></div>';
+  return api("contractapi.contract_status", { contract: c }).then(function (st) {
+    return slList("Delivery Note", [["Delivery Note Item", "against_sales_order", "in", st.orders], ["docstatus", "<", 2]],
+      ["name", "posting_date", "docstatus", "vehicle_no", "custom_dispatch_destination", "total_qty"], "creation desc")
+      .catch(function () { return []; })
+      .then(function (dns) {
+        var seen = {};
+        SL.st = st; SL.trucks = dns.filter(function (x) { return !seen[x.name] && (seen[x.name] = 1); });
+        if (SL.sel === c) slRender();
+      });
+  }).catch(function (e) { $("sl-detail").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+function slPrint(dn) {
+  return '<a href="/printview?doctype=Delivery%20Note&name=' + encodeURIComponent(dn) + '&format=Coffee%20Dispatch%20Note" target="_blank">Dispatch note</a>';
+}
+function slRender() {
+  var st = SL.st, t = slTot(st), cur = st.currency;
+  var lots = st.lots.map(function (l) {
+    return "<tr><td>" + deskLink("sales-order", l.sales_order) + "</td><td>" + esc(l.outturn) + "</td><td>" + esc(l.grade) +
+      '</td><td class="num">' + n(l.rate, 2) + '</td><td class="num">' + slKg(l.held_kg) + '</td><td class="num">' + slKg(l.dispatched_kg) +
+      '</td><td class="num">' + slKg(l.released_kg) + '</td><td class="num"><b>' + slKg(l.left_kg) + "</b></td><td>" +
+      (l.left_kg > 0.0005 ? '<button class="btn btn--sm btn--ghost" data-rel="' + esc(l.so_detail) + '">Release</button>' : "") + "</td></tr>";
+  }).join("");
+  var grades = st.grades.map(function (g) {
+    return "<tr><td>" + esc(g.grade) + '</td><td class="num">' + n(g.rate, 2) + '</td><td class="num">' + slKg(g.kg) + '</td><td class="num">' + n(g.value, 2) + "</td></tr>";
+  }).join("") + '<tr><td><b>Total</b></td><td></td><td class="num"><b>' + slKg(sum(st.grades.map(function (g) { return g.kg; }))) +
+    '</b></td><td class="num"><b>' + esc(cur) + " " + n(t.value, 2) + "</b></td></tr>";
+  var trucks = SL.trucks.length ? '<table class="minitbl"><thead><tr><th>Note</th><th>Date</th><th>Vehicle</th><th>Destination</th><th class="num">kg</th><th>Status</th><th></th></tr></thead><tbody>' +
+    SL.trucks.map(function (x) {
+      return "<tr><td>" + deskLink("delivery-note", x.name) + "</td><td>" + fd(x.posting_date) + "</td><td>" + esc(x.vehicle_no) + "</td><td>" + esc(x.custom_dispatch_destination) +
+        '</td><td class="num">' + slKg(x.total_qty) + "</td><td>" + jrState(x.docstatus, ["Draft: submit it", "Dispatched", "Cancelled"]) + "</td><td>" + slPrint(x.name) + "</td></tr>";
+    }).join("") + "</tbody></table>" : '<div class="emptybox" style="padding:12px">No trucks loaded yet.</div>';
+  $("sl-detail").innerHTML = '<div class="card card--padded">' +
+    '<div class="jr-row"><div><div class="pagehead__eyebrow">Contract · ' + st.orders.map(function (o) { return deskLink("sales-order", o); }).join(" · ") + "</div>" +
+    '<h2 style="margin:4px 0 0;font:600 22px var(--sans)">' + esc(st.contract) + ' <span style="font:500 14px var(--sans);color:var(--ink-mute)">' + esc(st.customer) + " · " + esc(cur) + "</span></h2></div>" +
+    '<div class="jr-acts"><button class="btn btn--sm btn--ghost" id="sl-add">+ Add lots</button><button class="btn btn--sm" id="sl-truck"' + (t.left > 0.0005 ? "" : " disabled") + ">Load a truck</button></div></div>" +
+    '<div style="margin-top:14px">' + figs([["Held kg", slKg(t.held)], ["Dispatched kg", slKg(t.disp)], ["Released kg", slKg(t.rel)], ["Left kg", slKg(t.left)], ["Value " + esc(cur), n(t.value, 2)]]) + "</div>" +
+    '<h4 style="font:600 10px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute);margin:20px 0 8px">Lots</h4>' +
+    '<div class="tblwrap"><table class="minitbl"><thead><tr><th>Order</th><th>Outturn</th><th>Grade</th><th class="num">Rate / kg</th><th class="num">Held kg</th><th class="num">Dispatched kg</th><th class="num">Released kg</th><th class="num">Left kg</th><th></th></tr></thead><tbody>' + lots + "</tbody></table></div>" +
+    '<h4 style="font:600 10px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute);margin:20px 0 8px">By grade · dispatched + left</h4>' +
+    '<table class="minitbl"><thead><tr><th>Grade</th><th class="num">Rate / kg</th><th class="num">kg</th><th class="num">Value</th></tr></thead><tbody>' + grades + "</tbody></table>" +
+    '<h4 style="font:600 10px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute);margin:20px 0 8px">Trucks</h4><div class="tblwrap">' + trucks + "</div></div>";
+  $("sl-add").addEventListener("click", function () { slAllocate({ customer: st.customer, contract: st.contract }); });
+  $("sl-truck").addEventListener("click", slTruck);
+  $("sl-detail").querySelectorAll("[data-rel]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var l = st.lots.filter(function (x) { return x.so_detail === b.dataset.rel; })[0];
+      var v = prompt("Release how many kg of lot " + l.batch + " back to free stock?\nLeft on contract " + st.contract + ": " + slKg(l.left_kg) + " kg.", l.left_kg);
+      if (v === null) return;
+      if (!(parseFloat(v) > 0)) { toast("Give the kg to release."); return; }
+      b.disabled = true;
+      post("contractapi.release_lot", { so_detail: l.so_detail, kg: v }).then(function () {
+        toast(slKg(parseFloat(v)) + " kg of " + l.batch + " released."); loadSales();
+      }).catch(function (e) { b.disabled = false; toast(e.message); });
+    });
+  });
+}
+
+/* New allocation (or Add lots to a contract: o.customer + o.contract fixed); o.outturn ticks that outturn's free lots */
+function slAllocate(o) {
+  o = o || {};
+  var fixed = !!o.contract;
+  openDrawer("Estate sales", fixed ? "Add lots · " + o.contract : "New allocation",
+    fixed ? esc(o.customer) + " · a new order on the same contract" : "Hold estate lots for a buyer: each lot is held by its batch until a truck takes it or it is released");
+  Promise.all([fixed ? Promise.resolve([]) : api("outgrowerapi.list_buyers"), api("contractapi.estate_lots")]).then(function (r) {
+    var buyers = r[0], lots = r[1], prices = {};
+    $("dr-body").innerHTML =
+      '<div class="formgrid"><div class="field"><label>Buyer</label>' + (fixed ? '<input value="' + esc(o.customer) + '" disabled>'
+        : '<select id="sa-cust"><option value=""></option>' + buyers.map(function (b) { return '<option value="' + esc(b.name) + '">' + esc(b.customer_name || b.name) + "</option>"; }).join("") + "</select>") + "</div>" +
+      '<div class="field"><label>Contract</label>' + (fixed ? '<input value="' + esc(o.contract) + '" disabled>' : '<select id="sa-con"><option value="">Choose the buyer first</option></select>') + "</div>" +
+      (fixed ? "" : '<div class="field" id="sa-newf" style="display:none"><label>New contract reference</label><input id="sa-ref"></div>') + "</div>" +
+      "<h4>Lots in the estate clean store</h4>" +
+      '<div class="tblwrap"><table class="minitbl"><thead><tr><th></th><th>Outturn</th><th>Grade</th><th class="num">In store</th><th>Held for</th><th class="num">Free</th><th class="num">kg</th></tr></thead><tbody id="sa-lots">' +
+      (lots.map(function (l, i) {
+        var can = l.free_kg > 0.0005, on = can && o.outturn && l.outturn === o.outturn;
+        return '<tr data-i="' + i + '"' + (can ? "" : ' style="opacity:.5"') + '><td><input type="checkbox" class="sa-t"' + (on ? " checked" : "") + (can ? "" : " disabled") + "></td><td>" + esc(l.outturn) +
+          "</td><td>" + esc(jrShort(l.grade)) + '</td><td class="num">' + slKg(l.in_store_kg) + "</td><td>" +
+          (l.held_for.length ? l.held_for.map(function (h) { return esc(h.contract) + " · " + esc(h.customer) + " " + slKg(h.kg); }).join("<br>") : "—") +
+          '</td><td class="num">' + slKg(l.free_kg) + '</td><td class="num"><input type="number" class="sa-kg" min="0" step="any" value="' + (can ? l.free_kg : 0) + '" style="width:84px"' + (can ? "" : " disabled") + "></td></tr>";
+      }).join("") || '<tr><td colspan="7"><div class="emptybox">No estate lots in the clean store.</div></td></tr>') + "</tbody></table></div>" +
+      '<h4>Price per kg · buyer\'s currency</h4><div class="formgrid" id="sa-prices"><div class="emptybox" style="padding:8px">Tick a lot to price its grade.</div></div>' +
+      '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="sa-go">Hold lots</button></div>' +
+      '<div class="note">Each round is a new sales order on the contract; the order is in the buyer\'s currency and each lot is reserved by its batch. Prices are per kg, as agreed.</div>';
+    var ticked = function () {
+      var out = [];
+      $("sa-lots").querySelectorAll("tr[data-i]").forEach(function (tr) {
+        if (tr.querySelector(".sa-t").checked) out.push({ lot: lots[+tr.dataset.i], kg: tr.querySelector(".sa-kg").value });
+      });
+      return out;
+    };
+    var drawPrices = function () {
+      var items = [];
+      ticked().forEach(function (t) { if (items.indexOf(t.lot.item_code) === -1) items.push(t.lot.item_code); });
+      var names = {}; lots.forEach(function (l) { names[l.item_code] = l.grade; });
+      $("sa-prices").innerHTML = items.map(function (it) {
+        return '<div class="field"><label>' + esc(names[it]) + " · per kg</label>" + '<input type="number" min="0" step="any" class="sa-p" data-item="' + esc(it) + '" value="' + esc(prices[it] || "") + '"></div>';
+      }).join("") || '<div class="emptybox" style="padding:8px">Tick a lot to price its grade.</div>';
+      $("sa-prices").querySelectorAll(".sa-p").forEach(function (p) { p.addEventListener("input", function () { prices[p.dataset.item] = p.value; }); });
+    };
+    $("sa-lots").querySelectorAll(".sa-t").forEach(function (c) { c.addEventListener("change", drawPrices); });
+    drawPrices();
+    if (!fixed) {
+      var con = $("sa-con");
+      var showNew = function () { $("sa-newf").style.display = con.value === "__new" ? "" : "none"; };
+      $("sa-cust").addEventListener("change", function () {
+        var c = $("sa-cust").value;
+        con.innerHTML = '<option value="">Choose the buyer first</option>'; showNew();
+        if (!c) return;
+        Promise.all([api("contractapi.buyer_contracts", { customer: c }), api("contractapi.next_contract_ref", { customer: c })]).then(function (x) {
+          if ($("sa-cust").value !== c) return;
+          con.innerHTML = '<option value="__new">New contract</option>' + x[0].map(function (k) {
+            return '<option value="' + esc(k.contract) + '">' + esc(k.contract + " · " + (k.currency || "") + " · " + k.orders.length + (k.orders.length > 1 ? " orders" : " order")) + "</option>";
+          }).join("");
+          con.value = "__new"; $("sa-ref").value = x[1]; showNew();
+          if (con._comboSync) con._comboSync();
+        }).catch(function (e) { toast(e.message); });
+      });
+      con.addEventListener("change", showNew);
+    }
+    $("sa-go").addEventListener("click", function () {
+      var cust = fixed ? o.customer : $("sa-cust").value;
+      var ref = fixed ? o.contract : ($("sa-con").value === "__new" ? $("sa-ref").value.trim() : $("sa-con").value);
+      var rows = ticked(), p = {};
+      if (!cust) return toast("Choose the buyer.");
+      if (!ref) return toast("Give the contract reference.");
+      if (!rows.length) return toast("Tick at least one lot.");
+      for (var i = 0; i < rows.length; i++) {
+        var kg = parseFloat(rows[i].kg);
+        if (!(kg > 0)) return toast("Lot " + rows[i].lot.batch + ": give the kg to hold.");
+        if (kg > rows[i].lot.free_kg + 0.0005) return toast("Lot " + rows[i].lot.batch + ": only " + slKg(rows[i].lot.free_kg) + " kg free.");
+        var pr = parseFloat(prices[rows[i].lot.item_code]);
+        if (!(pr > 0)) return toast("Give a price per kg for " + rows[i].lot.grade + ".");
+        p[rows[i].lot.item_code] = pr;
+      }
+      var go = $("sa-go"); go.disabled = true;
+      post("contractapi.allocate", { customer: cust, contract: ref, prices: JSON.stringify(p),
+        lots: JSON.stringify(rows.map(function (x) { return { batch: x.lot.batch, kg: parseFloat(x.kg) }; })) })
+        .then(function (so) {
+          toast("Lots held on " + so + " · contract " + ref + ".");
+          closeDrawer(); SL.sel = ref;
+          if (_ACTIVE_VIEW === "sales") loadSales(); else goView("sales");
+        }).catch(function (e) { go.disabled = false; toast(e.message); });
+    });
+  }).catch(function (e) { $("dr-body").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+
+/* Load a truck: bags + pockets per lot still left on the contract → draft Delivery Note */
+function slTruck() {
+  var st = SL.st, bag = JR_BAG || 60;
+  var left = st.lots.filter(function (l) { return l.left_kg > 0.0005; });
+  var last = SL.trucks.filter(function (x) { return x.docstatus < 2 && x.custom_dispatch_destination; })[0];
+  openDrawer("Contract " + st.contract, "Load a truck", esc(st.customer) + " · bag = " + bag + " kg · pockets are loose kg under a bag",
+    '<div class="tblwrap"><table class="minitbl"><thead><tr><th>Outturn</th><th>Grade</th><th class="num">Left kg</th><th class="num">Bags</th><th class="num">Pockets kg</th><th class="num">kg</th></tr></thead><tbody id="tk-lots">' +
+    left.map(function (l, i) {
+      return '<tr data-i="' + i + '"><td>' + esc(l.outturn) + "</td><td>" + esc(jrShort(l.grade)) + '</td><td class="num">' + slKg(l.left_kg) +
+        '</td><td class="num"><input type="number" class="tk-b" min="0" step="1" style="width:64px"></td><td class="num"><input type="number" class="tk-p" min="0" step="any" style="width:70px"></td>' +
+        '<td class="num tk-kg">0</td></tr>';
+    }).join("") + '</tbody><tfoot><tr><td colspan="5"><b>On the truck</b></td><td class="num"><b id="tk-tot">0</b></td></tr></tfoot></table></div>' +
+    '<div class="formgrid" style="margin-top:14px"><div class="field"><label>Movement permit</label><input id="tk-permit"></div>' +
+    '<div class="field"><label>Vehicle</label><input id="tk-veh"></div><div class="field"><label>Driver</label><input id="tk-drv"></div>' +
+    '<div class="field"><label>Destination</label><input id="tk-dest" value="' + esc(last ? last.custom_dispatch_destination : "") + '"></div></div>' +
+    '<div style="display:flex;gap:8px"><button class="btn" id="tk-go">Make the delivery note</button></div>' +
+    '<div class="note">Makes a draft delivery note taking each lot from its own batch. Check it in the desk and submit it; the truck leaves the clean store on submit.</div>');
+  var calc = function () {
+    var tot = 0, over = false;
+    $("tk-lots").querySelectorAll("tr[data-i]").forEach(function (tr) {
+      var l = left[+tr.dataset.i], b = parseFloat(tr.querySelector(".tk-b").value) || 0, p = parseFloat(tr.querySelector(".tk-p").value) || 0;
+      var kg = Math.round((b * bag + p) * 1000) / 1000, bad = kg > l.left_kg + 0.0005 || p >= bag || b !== Math.floor(b);
+      var cell = tr.querySelector(".tk-kg"); cell.textContent = slKg(kg); cell.style.color = bad ? "var(--neg)" : ""; cell.style.fontWeight = bad ? "600" : "";
+      tot += kg; over = over || bad;
+    });
+    $("tk-tot").textContent = slKg(tot);
+    return { tot: tot, over: over };
+  };
+  $("tk-lots").querySelectorAll("input").forEach(function (i) { i.addEventListener("input", calc); });
+  $("tk-go").addEventListener("click", function () {
+    var c = calc();
+    if (c.over) return toast("A lot in red: more than is left, pockets of a full bag or more, or part bags.");
+    var lines = [];
+    $("tk-lots").querySelectorAll("tr[data-i]").forEach(function (tr) {
+      var b = parseFloat(tr.querySelector(".tk-b").value) || 0, p = parseFloat(tr.querySelector(".tk-p").value) || 0;
+      if (b * bag + p > 0) lines.push({ so_detail: left[+tr.dataset.i].so_detail, bags: b, pockets: p });
+    });
+    if (!lines.length) return toast("Put bags or pockets on the truck.");
+    var go = $("tk-go"); go.disabled = true;
+    post("contractapi.load_truck", { contract: st.contract, lines: JSON.stringify(lines), permit: $("tk-permit").value,
+      vehicle: $("tk-veh").value, driver: $("tk-drv").value, destination: $("tk-dest").value }).then(function (dn) {
+      toast("Draft delivery note " + dn + " made: check it, then submit.");
+      window.open("/app/delivery-note/" + encodeURIComponent(dn), "_blank");
+      $("dr-body").innerHTML = figs([["Delivery note", esc(dn)], ["kg on the truck", slKg(c.tot)], ["Lots", lines.length]]) +
+        '<div style="display:flex;gap:14px;margin-top:14px;font:500 13px var(--sans)">' + deskLink("delivery-note", dn, "Open " + dn + " to check and submit") + slPrint(dn) + "</div>";
+      loadSales();
+    }).catch(function (e) { go.disabled = false; toast(e.message); });
+  });
+}
+$("sl-new").addEventListener("click", function () { slAllocate({}); });
+$("sl-refresh").addEventListener("click", loadSales);
 api("millingapi.get_defaults").then(function (m) { JR_BAG = m.bag_kg || 60; }).catch(function () {});
 
 })();
