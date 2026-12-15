@@ -363,7 +363,7 @@ class TestContractStatus(IntegrationTestCase):
 		self.assertEqual((lot["held_kg"], lot["free_kg"]), (150, 150))
 		self.assertEqual((st["lots"][0]["released_kg"], st["lots"][0]["left_kg"], st["done"]), (50, 150, False))
 		self.assertEqual(contractapi.contract_status("TEST-1")["lots"][0]["left_kg"], 150)
-		self.assertEqual(frappe.db.get_value("Sales Order", so, "status") == "Closed", False)
+		self.assertNotEqual(frappe.db.get_value("Sales Order", so, "status"), "Closed")
 
 	def test_release_more_than_left_refused(self):
 		b, c, so, row = self._allocated()
@@ -371,15 +371,27 @@ class TestContractStatus(IntegrationTestCase):
 			contractapi.release_lot(row, 250)
 
 	def test_release_after_partial_truck(self):
+		from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
+
 		b, c, so, row = self._allocated()
-		_truck(so, 120)
+		dn = _truck(so, 120)
 		st = contractapi.release_lot(row)
 		lot = st["lots"][0]
 		self.assertEqual((lot["dispatched_kg"], lot["released_kg"], lot["left_kg"]), (120, 80, 0))
 		self.assertTrue(st["done"])
-		self.assertEqual(frappe.db.get_value("Sales Order", so, "status"), "Closed")
+		# delivered kg are not invoiced yet: the order stays open so the truck can still be invoiced
+		self.assertNotEqual(frappe.db.get_value("Sales Order", so, "status"), "Closed")
 		free = next(l for l in contractapi.estate_lots() if l["batch"] == b)
 		self.assertEqual(free["held_kg"], 0)
+		frappe.set_user("Administrator")
+		si = make_sales_invoice(dn.name)
+		si.insert(ignore_permissions=True)  # validate runs the Closed-order check
+
+	def test_release_all_without_deliveries_closes_order(self):
+		b, c, so, row = self._allocated()
+		st = contractapi.release_lot(row)
+		self.assertTrue(st["done"])
+		self.assertEqual(frappe.db.get_value("Sales Order", so, "status"), "Closed")
 
 	def test_held_lot_blocks_outturn_cancel_with_contract_name(self):
 		b, c, so, row = self._allocated()
@@ -394,12 +406,12 @@ class TestContractStatus(IntegrationTestCase):
 		self.assertIsNone(contractapi.held_lots_message([b]))
 
 	def test_outturn_cancel_blocked_when_lot_held(self):
-		from upande_coffee.upande_coffee.doctype.outturn_statement.outturn_statement import before_cancel_check_holds
-
 		b, c, so, row = self._allocated()
+		frappe.set_user("Administrator")
 		doc = frappe.get_doc("Outturn Statement", estate_outturn())
 		with self.assertRaisesRegex(frappe.ValidationError, "TEST-1"):
-			before_cancel_check_holds(doc, "before_cancel")
+			doc.cancel()  # through the real before_cancel hook
+		self.assertEqual(frappe.db.get_value("Outturn Statement", doc.name, "docstatus"), 1)
 
 	def test_stock_reset_blocked_when_lot_held(self):
 		from upande_coffee import stock_reset

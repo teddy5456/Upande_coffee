@@ -321,7 +321,6 @@ def contract_status(contract):
 	orders = _contract_orders(contract)
 	if not orders:
 		frappe.throw(_("No contract {0}.").format(contract))
-	names = {}
 	lots = []
 	for o in orders:
 		for r in frappe.get_all("Sales Order Item", filters={"parent": o.name, "parenttype": "Sales Order"},
@@ -344,10 +343,19 @@ def contract_status(contract):
 		"done": all(l["left_kg"] <= 0.001 for l in lots)}
 
 
+def _all_delivered_billed(order):
+	"""Is everything delivered on the order already invoiced? Per row, billed_amt covers delivered_qty x rate
+	(a Closed order refuses invoices from its Delivery Notes and blocks cancelling them, so it may only be
+	closed once nothing delivered is left to bill)."""
+	return all(flt(r.billed_amt) + 0.005 >= flt(r.delivered_qty) * flt(r.rate)
+		for r in frappe.get_all("Sales Order Item", filters={"parent": order, "parenttype": "Sales Order"},
+			fields=["billed_amt", "delivered_qty", "rate"]))
+
+
 @frappe.whitelist(methods=["POST"])
 def release_lot(so_detail, kg=None):
 	"""Give back kg (default: all that is left) of one contract lot: cancels the row's reservation and, when
-	kg remains, reserves the remainder again on the same batch. Closes each order whose rows are all done.
+	kg remains, reserves the remainder again on the same batch. Closes each order whose rows are all done and whose deliveries are all invoiced.
 	Returns contract_status. (Sales Order's "Update Items" is not used: it re-creates reservations without batches.)"""
 	from erpnext.selling.doctype.sales_order.sales_order import update_status
 
@@ -392,7 +400,8 @@ def release_lot(so_detail, kg=None):
 	status = contract_status(so.custom_coffee_contract)
 	for order in status["orders"]:
 		mine = [l for l in status["lots"] if l["sales_order"] == order]
-		if mine and all(l["left_kg"] <= 0.001 for l in mine) and frappe.db.get_value("Sales Order", order, "status") != "Closed":
+		if mine and all(l["left_kg"] <= 0.001 for l in mine) and _all_delivered_billed(order) \
+				and frappe.db.get_value("Sales Order", order, "status") != "Closed":
 			update_status("Closed", order)
 	return contract_status(so.custom_coffee_contract)
 
