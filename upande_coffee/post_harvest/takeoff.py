@@ -53,9 +53,11 @@ def still_on(doc):
 
 def _tables(emptied):
 	if isinstance(emptied, str):
-		emptied = json.loads(emptied) if emptied.strip() else []
+		# a JSON list from a client, or the comma-separated text the trip rows store
+		emptied = json.loads(emptied) if emptied.strip().startswith("[") else emptied.split(",")
 	out = []
 	for t in emptied or []:
+		t = str(t).strip()
 		if t and t not in out:
 			out.append(t)
 	return out
@@ -151,6 +153,11 @@ def _take_off(assignment, coffee_type, dry_kg, target_bin, emptied_tables=None, 
 def undo_trip(assignment, stock_entry):
 	"""Cancel a trip's stock entry, drop its row and put its emptied tables back. Newest trip of a type first."""
 	frappe.has_permission("Drying Assignment", "write", assignment, throw=True)
+	return _undo_trip(assignment, stock_entry)
+
+
+def _undo_trip(assignment, stock_entry):
+	"""undo_trip without the permission check: the weighbridge cancel has done its own."""
 	doc = frappe.get_doc("Drying Assignment", assignment, for_update=True)
 	if doc.docstatus != 0:
 		frappe.throw(_("{0} is submitted: cancel it instead.").format(assignment))
@@ -160,7 +167,10 @@ def undo_trip(assignment, stock_entry):
 		frappe.throw(_("{0} is not a trip of {1}.").format(stock_entry, assignment))
 	later = [r for r in rows if r.coffee_type == row.coffee_type and r.idx > row.idx and r.stock_entry]
 	if later:
-		frappe.throw(_("Undo the later {0} trip {1} first.").format(row.coffee_type, later[-1].stock_entry))
+		nxt = later[-1]
+		which = _("{0} (weighbridge ticket {1})").format(nxt.stock_entry, nxt.weighbridge_ticket) \
+			if nxt.weighbridge_ticket else nxt.stock_entry
+		frappe.throw(_("Undo the later {0} trip {1} first.").format(row.coffee_type, which))
 	tables = [t.strip() for t in (row.emptied_tables or "").split(",") if t.strip()]
 	_cancel_entry(stock_entry)
 	doc.set("early_removals", [r for r in doc.early_removals if r.name != row.name])

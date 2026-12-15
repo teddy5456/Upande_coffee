@@ -110,3 +110,52 @@ function choose_pickups(frm) {
 		d.show();
 	});
 }
+
+// Tables now empty: pick from the tables of this assignment that still hold the row's coffee type.
+frappe.ui.form.on("Coffee Weighbridge Allocation Row", {
+	form_render(frm, cdt, cdn) {
+		if (frm.doc.handler !== "Coffee Drying Removal") return;
+		const field = frm.fields_dict.rows.grid.grid_rows_by_docname[cdn].grid_form.fields_dict.emptied_tables;
+		if (!field || !field.$input) return;
+		field.$input.off("focus.pick").on("focus.pick", () => pick_tables(frm, cdt, cdn));
+	},
+});
+
+function pick_tables(frm, cdt, cdn) {
+	const row = locals[cdt][cdn];
+	if (!frm.doc.drying_assignment || !row.coffee_type) {
+		frappe.show_alert({ message: __("Choose the drying assignment and the coffee type first."), indicator: "orange" });
+		return;
+	}
+	frappe
+		.call("upande_coffee.api.stockflowapi.tables_on", {
+			assignment: frm.doc.drying_assignment,
+			coffee_type: row.coffee_type,
+		})
+		.then((r) => {
+			const tables = r.message || [];
+			if (!tables.length) {
+				frappe.show_alert({ message: __("No {0} left on any table.", [row.coffee_type]), indicator: "orange" });
+				return;
+			}
+			const chosen = (row.emptied_tables || "").split(",").map((t) => t.trim());
+			const d = new frappe.ui.Dialog({
+				title: __("Tables now empty of {0}", [row.coffee_type]),
+				fields: [
+					{
+						fieldname: "tables",
+						fieldtype: "MultiCheck",
+						label: __("Tables"),
+						columns: 3,
+						options: tables.map((t) => ({ label: t, value: t, checked: chosen.includes(t) })),
+					},
+				],
+				primary_action_label: __("Set"),
+				primary_action(values) {
+					frappe.model.set_value(cdt, cdn, "emptied_tables", (values.tables || []).join(","));
+					d.hide();
+				},
+			});
+			d.show();
+		});
+}

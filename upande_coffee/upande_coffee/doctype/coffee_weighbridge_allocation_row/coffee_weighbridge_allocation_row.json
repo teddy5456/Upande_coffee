@@ -12,7 +12,8 @@
   "parchment_type",
   "qty_kg",
   "bags",
-  "warehouse"
+  "warehouse",
+  "emptied_tables"
  ],
  "fields": [
   {
@@ -79,6 +80,13 @@
    "options": "Warehouse",
    "in_list_view": 1,
    "description": "Drying removal: target bin. Estate intake: source bin."
+  },
+  {
+   "fieldname": "emptied_tables",
+   "fieldtype": "Small Text",
+   "label": "Tables now empty",
+   "depends_on": "eval:parent.handler=='Coffee Drying Removal'",
+   "description": "Tables this trip emptied (comma-separated). Leave blank if coffee is still on them."
   }
  ],
  "index_web_pages_for_search": 0,

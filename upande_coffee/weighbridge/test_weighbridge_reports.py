@@ -69,8 +69,7 @@ class IntegrationTestWeighbridgeReports(IntegrationTestCase):
 		receive_into_bin(P1, BIN, 1000)
 		da = make_da(["P1"])
 		t = push_one(TABLES, 3500, 3000, {"location": BIN})  # net 500
-		alloc(t, [{"coffee_type": "P1", "qty_kg": 500, "warehouse": BIN}], drying_assignment=da.name,
-			last_load=1).submit()
+		alloc(t, [{"coffee_type": "P1", "qty_kg": 500, "warehouse": BIN}], drying_assignment=da.name).submit()
 		push_one(INTERNAL, 9000, 8800, {"location": BIN})  # net 200, auto
 		row = day_row()
 		self.assertEqual(flt(row["in_tables_kg"]), 500)

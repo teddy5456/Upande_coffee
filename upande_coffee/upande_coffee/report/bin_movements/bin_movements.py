@@ -99,6 +99,12 @@ def _voucher_sets(vouchers):
 		WHERE da.docstatus = 1 AND da.linked_repack_entry IN %s AND IFNULL(r.weighbridge_ticket, '') != ''
 		GROUP BY da.linked_repack_entry, r.target_bin""", [vouchers], as_dict=True):
 		tables[(r.se, r.bin)] = flt(r.kg, 3)
+	# A ticketed trip posts its own entry the moment the truck tips: one entry, one row.
+	for r in frappe.db.sql("""SELECT r.stock_entry AS se, IFNULL(r.target_bin, '') AS bin, SUM(r.final_weight_kg) AS kg
+		FROM `tabDrying Assignment` da JOIN `tabDrying Early Removal` r ON r.parent = da.name
+		WHERE da.docstatus < 2 AND IFNULL(r.weighbridge_ticket, '') != '' AND r.stock_entry IN %s
+		GROUP BY r.stock_entry, r.target_bin""", [vouchers], as_dict=True):
+		tables[(r.se, r.bin)] = flt(r.kg, 3)
 	pair = {r[0] for r in frappe.db.sql("""SELECT stock_entry FROM `tabCoffee Weighbridge Allocation`
 		WHERE docstatus = 1 AND stock_entry IN %s""", [vouchers])}
 	intake = {r[0] for r in frappe.db.sql("""SELECT intake_stock_entry FROM `tabCoffee Intake`

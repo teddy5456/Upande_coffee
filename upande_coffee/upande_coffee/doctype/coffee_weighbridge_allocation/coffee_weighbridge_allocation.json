@@ -124,11 +124,11 @@
   },
   {
    "default": "0",
-   "depends_on": "eval:doc.handler=='Coffee Drying Removal'",
-   "description": "Tick on the final trip from this drying assignment. When every coffee type has been taken off, the drying assignment closes itself.",
+   "description": "Retired: trips now tick the tables they empty.",
    "fieldname": "last_load",
    "fieldtype": "Check",
-   "label": "Last load off these tables"
+   "label": "Last load off these tables",
+   "hidden": 1
   },
   {
    "fieldname": "delivery_note",

@@ -19,6 +19,7 @@ from frappe.model.workflow import get_transitions, get_workflow
 from frappe.utils import add_days, cint, flt, getdate
 
 from upande_coffee import parchment
+from upande_coffee.post_harvest import takeoff
 
 OPEN_PICKUP_STATES = ("Draft", "Pending Weigh Approval")
 
@@ -182,8 +183,6 @@ class DryingRemoval:
 		da = frappe.get_doc("Drying Assignment", alloc.drying_assignment)
 		if da.docstatus != 0:
 			frappe.throw(_("{0} is already submitted.").format(da.name))
-		if da.removal_mode and da.removal_mode != "Per Coffee Type":
-			frappe.throw(_("{0} uses removal mode {1}; set it to Per Coffee Type to take weighbridge loads.").format(da.name, da.removal_mode))
 		if not alloc.rows:
 			frappe.throw(_("Add the coffee type, kg and target bin."))
 		# Same rule the DA applies when it is submitted: only types that went on its tables come off them.
@@ -198,35 +197,19 @@ class DryingRemoval:
 
 	@staticmethod
 	def on_submit(alloc):
-		da = frappe.get_doc("Drying Assignment", alloc.drying_assignment)
-		da.removal_mode = "Per Coffee Type"
+		# Each row is one trip off the tables: its Stock Entry posts now, so the bins
+		# are right the moment the truck tips. The permission check was the
+		# allocator's own, so the internal engine is called, not the whitelisted one.
+		first = None
 		for row in alloc.rows:
-			da.append("type_removals", {"coffee_type": row.coffee_type, "final_weight_kg": flt(row.qty_kg, 3),
-				"target_bin": row.warehouse, "weighbridge_ticket": alloc.ticket})
-		da.flags.ignore_permissions = True
-		# A type can need several trips, so the office ticks "Last load" on the final
-		# one. Only then, and only once every type that went on the tables has come
-		# off, is the assignment done; its own submit checks still run and post
-		# tables → bins. Unticked, it stays open (closed by hand, as before).
-		if cint(alloc.get("last_load")) and DryingRemoval._all_off(da):
-			da.drying_status = "Completed"
-			da.completed_drying = 1
-			da.submit()
-		else:
-			da.save()
-			if cint(alloc.get("last_load")):
-				frappe.msgprint(_("{0} stays open: not every coffee type on its tables has been taken off yet.").format(
-					da.name), indicator="orange", alert=True)
-
-	@staticmethod
-	def _all_off(da):
-		# By parchment type, not stock item: two types can share one item (both
-		# on the Coffee Settings fallback), and one of them off is not both.
-		loaded = {parchment.parchment_type_for(r.coffee_type) for r in da.table_assignments
-			if r.coffee_type and flt(r.debes_quantity)}
-		removed = {parchment.parchment_type_for(r.coffee_type, throw=False) for r in da.type_removals
-			if r.coffee_type and flt(r.final_weight_kg) > 0}
-		return bool(loaded) and loaded <= removed
+			res = takeoff._take_off(alloc.drying_assignment, row.coffee_type, row.qty_kg, row.warehouse,
+				emptied_tables=row.get("emptied_tables"),
+				weighbridge_ticket=alloc.ticket)
+			first = first or res["stock_entry"]
+			for w in res["warnings"]:
+				frappe.msgprint(w, indicator="orange", alert=True)
+		alloc.stock_entry = first
+		alloc.db_set("stock_entry", first, update_modified=False)
 
 	@staticmethod
 	def on_cancel(alloc):
@@ -235,9 +218,10 @@ class DryingRemoval:
 			return  # cancelled: its own cancel already took the coffee back off the bins
 		if da.docstatus == 1:
 			frappe.throw(_("{0} is submitted; cancel it first.").format(da.name))
-		da.set("type_removals", [r for r in da.type_removals if r.weighbridge_ticket != alloc.ticket])
-		da.flags.ignore_permissions = True
-		da.save()
+		# newest first, as the trips were taken
+		for row in reversed(takeoff.trips(da)):
+			if row.weighbridge_ticket == alloc.ticket and row.stock_entry:
+				takeoff._undo_trip(da.name, row.stock_entry)
 
 
 # ── Parchment → Coffee Intake (estate bins or outgrower) ────────────────────
