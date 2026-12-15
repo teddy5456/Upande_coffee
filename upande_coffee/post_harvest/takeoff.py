@@ -14,7 +14,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import flt, getdate, today
+from frappe.utils import flt, getdate, nowtime, today
 
 from upande_coffee import parchment
 from upande_coffee.post_harvest import bins
@@ -27,11 +27,6 @@ from upande_coffee.upande_coffee.doctype.drying_assignment.drying_assignment imp
 	_refresh_drying_table,
 	_settings,
 )
-
-
-def _lock(assignment):
-	if not frappe.db.sql("select name from `tabDrying Assignment` where name=%s for update", assignment):
-		frappe.throw(_("Drying Assignment {0} does not exist.").format(assignment))
 
 
 def trips(doc):
@@ -68,12 +63,17 @@ def _tables(emptied):
 
 @frappe.whitelist(methods=["POST"])
 def take_off(assignment, coffee_type, dry_kg, target_bin, emptied_tables=None, moisture_pct=None,
+		posting_date=None):
+	"""One trip off the tables, for a user with write access to the assignment."""
+	frappe.has_permission("Drying Assignment", "write", assignment, throw=True)
+	return _take_off(assignment, coffee_type, dry_kg, target_bin, emptied_tables, moisture_pct, posting_date)
+
+
+def _take_off(assignment, coffee_type, dry_kg, target_bin, emptied_tables=None, moisture_pct=None,
 		posting_date=None, weighbridge_ticket=None):
-	"""One trip off the tables. Posts its Stock Entry now; returns what moved."""
-	if not weighbridge_ticket:  # the weighbridge handler already runs with ignore_permissions
-		frappe.has_permission("Drying Assignment", "write", assignment, throw=True)
-	_lock(assignment)
-	doc = frappe.get_doc("Drying Assignment", assignment)
+	"""One trip off the tables. Posts its Stock Entry now; returns what moved.
+	No permission check: callers (the weighbridge handler) have done their own."""
+	doc = frappe.get_doc("Drying Assignment", assignment, for_update=True)
 	if doc.docstatus != 0:
 		frappe.throw(_("{0} is already submitted: nothing more can come off its tables.").format(assignment))
 	dry = flt(dry_kg, 3)
@@ -118,8 +118,10 @@ def take_off(assignment, coffee_type, dry_kg, target_bin, emptied_tables=None, m
 	bins.check_targets({(item, target_bin): dry})
 
 	settings = _settings()
+	# 14:00 sits after the day's load entry (13:00); a trip dated today must not be stamped in the future
+	at = min(nowtime(), "14:00:00") if day == getdate(today()) else "14:00:00"
 	se = _new_entry("Repack" if wet_out > 0 else "Material Receipt", day,
-		f"Drying Assignment {doc.name}: {coffee_type} trip -> {target_bin}", _company(settings), posting_time="14:00:00")
+		f"Drying Assignment {doc.name}: {coffee_type} trip -> {target_bin}", _company(settings), posting_time=at)
 	if wet_out > 0:
 		se.append("items", {"item_code": item, "qty": wet_out, "uom": "Kilogram",
 			"s_warehouse": settings.drying_tables_warehouse, "allow_zero_valuation_rate": 1})
@@ -149,8 +151,7 @@ def take_off(assignment, coffee_type, dry_kg, target_bin, emptied_tables=None, m
 def undo_trip(assignment, stock_entry):
 	"""Cancel a trip's stock entry, drop its row and put its emptied tables back. Newest trip of a type first."""
 	frappe.has_permission("Drying Assignment", "write", assignment, throw=True)
-	_lock(assignment)
-	doc = frappe.get_doc("Drying Assignment", assignment)
+	doc = frappe.get_doc("Drying Assignment", assignment, for_update=True)
 	if doc.docstatus != 0:
 		frappe.throw(_("{0} is submitted: cancel it instead.").format(assignment))
 	rows = trips(doc)

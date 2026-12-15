@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, flt, today
+from frappe.utils import add_days, flt, get_time, nowtime, today
 
 from upande_coffee import parchment
 from upande_coffee.post_harvest.takeoff import still_on, take_off, undo_trip
@@ -160,3 +160,23 @@ class IntegrationTestDryingTakeoff(IntegrationTestCase):
 		self.assertEqual(r["wet_kg"], 0)
 		self.assertEqual(frappe.db.get_value("Stock Entry", r["stock_entry"], "stock_entry_type"), "Material Receipt")
 		self.assertEqual(qty("P1", BIN), bin_before + 40)
+
+	def test_user_without_write_permission_is_refused(self):
+		da = make_da2([("T_A", "P1", 10)])
+		email = "takeoff-noperm@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc({"doctype": "User", "email": email, "first_name": "NoPerm", "send_welcome_email": 0,
+				"roles": [{"role": "Guest"}]}).insert(ignore_permissions=True)
+		frappe.set_user(email)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				take_off(da.name, "P1", 10, BIN, [])
+		finally:
+			frappe.set_user("Administrator")
+		self.assertEqual(len(self.fresh(da).early_removals), 0)
+
+	def test_trip_today_is_not_stamped_in_the_future(self):
+		da = make_da2([("T_A", "P1", 10)])
+		r = take_off(da.name, "P1", 10, BIN, [])
+		at = frappe.db.get_value("Stock Entry", r["stock_entry"], "posting_time")
+		self.assertLessEqual(get_time(at), get_time(nowtime()))
