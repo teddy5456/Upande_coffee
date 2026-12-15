@@ -3978,7 +3978,8 @@ function jrNextBtn() {
   if (s === "Send to the dry mill") { var o = d.loads.filter(function (l) { return l.in_og_bin; })[0]; return o ? jrBtn("send-mill", "Send to mill", o.name) : ""; }
   if (s === "Record the outturn") return jrBtn("add-outturn", "+ Record outturn");
   if (s === "Finish the outturn") { var x = d.outturns.filter(function (o) { return o.docstatus === 0; })[0]; return x ? jrBtn("submit-outturn", "Submit outturn", x.name) : ""; }
-  if (s === "Allocate to a buyer") return '<a href="#jr-sale" class="btn btn--sm">Choose buyer ↓</a>';
+  // estate only (journeyapi): sales go through Estate Sales contracts, never a whole-outturn allocation
+  if (s === "Allocate to a buyer") { var so1 = d.outturns.filter(function (o) { return o.docstatus === 1; })[0]; return so1 ? jrBtn("note-sale", "Sell lots", jrFirstLeft() || so1.name) : ""; }
   var ot = d.outturns.filter(function (o) { return o.docstatus === 1; })[0];
   if (s === "Bill the charges" && ot) return jrBtn("note-charges", "Bill charges", ot.name);
   if (s === "Dispatch to the grower" && ot) return jrBtn("note-dispatch", "Dispatch to grower", jrFirstLeft());
@@ -4139,15 +4140,15 @@ function jrCharges(cls) {
   return jrSec(4, "Charges", "Milling, handling, bags and transport from the booking, billed to the grower", cls, body, acts);
 }
 function jrSale(cls) {
+  // estate outturns are sold as lots on Estate Sales contracts: nothing is allocated here
   var d = JR.d, ots = d.outturns.filter(function (o) { return o.docstatus === 1; });
   var body = ots.length ? ots.map(function (o) {
-    return '<div class="jr-ot"><div class="jr-row"><div>' + esc(o.name) + " · " + n(o.clean_kg) + " kg clean · " +
-      (o.allocated_customer ? "allocated to <b>" + esc(o.allocated_customer) + "</b>" + (o.allocated_so ? " on " + deskLink("sales-order", o.allocated_so) : "") : '<span style="color:var(--warn)">not allocated</span>') + "</div></div>" +
-      '<div class="formgrid" style="margin-top:8px"><div class="field"><label>Buyer</label><select class="jr-buyer" data-ot="' + esc(o.name) + '" data-cur="' + esc(o.allocated_customer || "") + '"><option value="">Loading…</option></select></div>' +
-      '<div class="field"><label>Buyer\'s sales order</label><select class="jr-bso" data-ot="' + esc(o.name) + '" data-cur="' + esc(o.allocated_so || "") + '"><option value=""></option></select></div>' +
-      '<div class="field" style="justify-content:flex-end">' + jrBtn("allocate", "Save allocation", o.name, 1).replace("<button", "<button disabled data-wait=\"1\"") + "</div></div></div>";
-  }).join("") : '<div class="emptybox" style="padding:12px">The buyer is chosen once the coffee is milled.</div>';
-  return '<div id="jr-sale"></div>' + jrSec(4, "Buyer", "Estate coffee is sold: allocate each outturn to the buyer and their sales order", cls, body, "");
+    return '<div class="jr-ot"><div class="jr-row"><div>' + esc(o.name) + " · " + n(o.clean_kg) + " kg clean · sold as lots on " +
+      '<a href="/coffee-dashboard?view=sales">Estate Sales</a> contracts' +
+      (o.allocated_customer ? ' <span style="color:var(--ink-mute)">(earlier allocated to ' + esc(o.allocated_customer) + ")</span>" : "") + "</div>" +
+      '<div class="jr-acts">' + jrBtn("note-sale", "Sell lots", o.name) + "</div></div></div>";
+  }).join("") : '<div class="emptybox" style="padding:12px">The lots are sold once the coffee is milled.</div>';
+  return '<div id="jr-sale"></div>' + jrSec(4, "Sale", "Estate coffee is sold through Estate Sales: hold this outturn's lots for a buyer on a contract", cls, body, "");
 }
 
 /* 5 notes */
@@ -4397,10 +4398,13 @@ function slRender() {
       var l = st.lots.filter(function (x) { return x.so_detail === b.dataset.rel; })[0];
       var v = prompt("Release how many kg of lot " + l.batch + " back to free stock?\nLeft on contract " + st.contract + ": " + slKg(l.left_kg) + " kg.", l.left_kg);
       if (v === null) return;
-      if (!(parseFloat(v) > 0)) { toast("Give the kg to release."); return; }
+      v = String(v).trim();
+      var kg = /^\d+(\.\d+)?$/.test(v) ? Number(v) : NaN;
+      if (!(kg > 0)) { toast("Give the kg to release as a number, e.g. 12.5."); return; }
+      if (kg > l.left_kg + 0.0005) { toast("Only " + slKg(l.left_kg) + " kg is left on this lot."); return; }
       b.disabled = true;
-      post("contractapi.release_lot", { so_detail: l.so_detail, kg: v }).then(function () {
-        toast(slKg(parseFloat(v)) + " kg of " + l.batch + " released."); loadSales();
+      post("contractapi.release_lot", { so_detail: l.so_detail, kg: kg }).then(function () {
+        toast(slKg(kg) + " kg of " + l.batch + " released."); loadSales();
       }).catch(function (e) { b.disabled = false; toast(e.message); });
     });
   });
@@ -4515,7 +4519,7 @@ function slTruck() {
     var tot = 0, over = false;
     $("tk-lots").querySelectorAll("tr[data-i]").forEach(function (tr) {
       var l = left[+tr.dataset.i], b = parseFloat(tr.querySelector(".tk-b").value) || 0, p = parseFloat(tr.querySelector(".tk-p").value) || 0;
-      var kg = Math.round((b * bag + p) * 1000) / 1000, bad = kg > l.left_kg + 0.0005 || p >= bag || b !== Math.floor(b);
+      var kg = Math.round((b * bag + p) * 1000) / 1000, bad = b < 0 || p < 0 || kg > l.left_kg + 0.0005 || p >= bag || b !== Math.floor(b);
       var cell = tr.querySelector(".tk-kg"); cell.textContent = slKg(kg); cell.style.color = bad ? "var(--neg)" : ""; cell.style.fontWeight = bad ? "600" : "";
       tot += kg; over = over || bad;
     });
@@ -4525,7 +4529,7 @@ function slTruck() {
   $("tk-lots").querySelectorAll("input").forEach(function (i) { i.addEventListener("input", calc); });
   $("tk-go").addEventListener("click", function () {
     var c = calc();
-    if (c.over) return toast("A lot in red: more than is left, pockets of a full bag or more, or part bags.");
+    if (c.over) return toast("A lot in red: more than is left, pockets of a full bag or more, part or negative bags, or negative pockets.");
     var lines = [];
     $("tk-lots").querySelectorAll("tr[data-i]").forEach(function (tr) {
       var b = parseFloat(tr.querySelector(".tk-b").value) || 0, p = parseFloat(tr.querySelector(".tk-p").value) || 0;
