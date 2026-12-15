@@ -441,6 +441,24 @@ def outturn_room(outturn, item_code, kg):
 			"idx": 99}).db_insert()
 
 
+def second_estate_outturn(name="TESTOT-2"):
+	"""A second submitted estate outturn (a copy of the first, children included), written straight to the DB
+	inside the test's savepoint: two lots of one grade need two outturns ({outturn}-{grade} batches)."""
+	if not frappe.db.exists("Outturn Statement", name):
+		src = frappe.get_doc("Outturn Statement", estate_outturn())
+		doc = frappe.copy_doc(src)
+		doc.name = name
+		doc.docstatus = 1
+		for f in ("outturn_number", "linked_delivery_note"):
+			if doc.meta.has_field(f):
+				doc.set(f, name if f == "outturn_number" else None)
+		doc.db_insert()
+		for child in doc.get_all_children():
+			child.parent, child.docstatus = name, 1
+			child.db_insert()
+	return name
+
+
 class TestTruck(IntegrationTestCase):
 	def setUp(self):
 		frappe.db.savepoint("contract_test")
@@ -453,11 +471,12 @@ class TestTruck(IntegrationTestCase):
 		except Exception:
 			frappe.db.rollback()
 
-	def _round(self, customer, item_code, kg, contract="TEST-1", price=4.5):
-		"""One allocation round of one lot of kg (as the harvest manager). Returns (batch, so, so_detail)."""
-		o = estate_outturn()
-		outturn_room(o, item_code, kg)
-		b = make_lot(o, item_code, kg)
+	def _round(self, customer, item_code, kg, contract="TEST-1", price=4.5, outturn=None, lot_kg=None):
+		"""One allocation round of kg of one lot (lot_kg in store, default kg), as the harvest manager.
+		Returns (batch, so, so_detail)."""
+		o = outturn or estate_outturn()
+		outturn_room(o, item_code, lot_kg or kg)
+		b = make_lot(o, item_code, lot_kg or kg)
 		frappe.set_user(harvest_manager())
 		so = contractapi.allocate(customer, contract, {item_code: price}, [{"batch": b, "kg": kg}])
 		frappe.set_user("Administrator")
@@ -511,6 +530,42 @@ class TestTruck(IntegrationTestCase):
 		self.assertIn("&lt;b&gt;X&lt;/b&gt;", body)
 		self.assertNotIn("<b>X</b>", body)
 		self.assertNotIn("<img src=x", body)
+
+	def test_truck_same_grade_from_two_rounds_submits(self):
+		# ERPNext's reserved-batch check compares a row with every reservation of the same item in the note;
+		# the other round's lot is another batch, so it is no conflict (each lot leaves whole: qty >= its stock)
+		c = buyer()
+		b1, so1, r1 = self._round(c, GRADE, 60)
+		b2, so2, r2 = self._round(c, GRADE, 60, outturn=second_estate_outturn())
+		self.assertNotEqual(b1, b2)
+		dn = self._load([{"so_detail": r1, "bags": 1, "pockets": 0}, {"so_detail": r2, "bags": 1, "pockets": 0}])
+		dn.submit()
+		self.assertEqual(sorted(l["left_kg"] for l in contractapi.contract_status("TEST-1")["lots"]), [0, 0])
+
+	def test_shared_lot_reserved_for_other_contract_still_checked(self):
+		# one lot held by two contracts: a truck leaving no more in the batch than the other contract holds
+		# still meets ERPNext's reserved-batch check (the wrapper keeps it for the row's own batch)
+		c = buyer()
+		b, so_a, r_a = self._round(c, GRADE, 60, lot_kg=120, outturn=second_estate_outturn("TESTOT-3"))  # a fresh batch
+		frappe.set_user(harvest_manager())
+		so_b = contractapi.allocate(c, "TEST-2", {GRADE: 4.5}, [{"batch": b, "kg": 60}])
+		dn = self._load([{"so_detail": r_a, "bags": 1, "pockets": 0}])
+		with self.assertRaisesRegex(frappe.ValidationError, f"already reserved.*{so_b}"):
+			dn.submit()
+
+	def test_note_without_outturns_uses_erpnext_check(self):
+		from unittest.mock import patch
+
+		from erpnext.stock.doctype.delivery_note.delivery_note import DeliveryNote
+
+		from upande_coffee.overrides.delivery_note import CoffeeDeliveryNote
+
+		dn = frappe.new_doc("Delivery Note")
+		self.assertIsInstance(dn, CoffeeDeliveryNote)  # the hook extends the class
+		dn.append("items", {"item_code": GRADE, "qty": 1})
+		with patch.object(DeliveryNote, "validate_reserved_batches", autospec=True) as erpnext_check:
+			dn.validate_reserved_batches()
+		erpnext_check.assert_called_once_with(dn)
 
 	def test_truck_over_held_refused(self):
 		b, so, r = self._round(buyer(), GRADE, 100)

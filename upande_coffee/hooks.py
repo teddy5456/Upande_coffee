@@ -92,6 +92,13 @@ doctype_js = {
 	"Sales Order":   ["public/js/sales_order.js", "public/js/sales_order_reservation.js"],
 }
 
+# Extend standard doctype classes
+# ------------------------------
+# Delivery Note: ERPNext's reserved-batch check compared per batch on coffee trucks (overrides/delivery_note.py)
+extend_doctype_class = {
+	"Delivery Note": ["upande_coffee.overrides.delivery_note.CoffeeDeliveryNote"],
+}
+
 # Document Events
 # ---------------
 doc_events = {
