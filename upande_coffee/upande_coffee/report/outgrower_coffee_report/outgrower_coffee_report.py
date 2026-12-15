@@ -16,7 +16,7 @@ from frappe import _
 from frappe.utils import flt
 
 GRADE_ORDER = ["AA", "AB", "TT", "PB", "C", "T", "E", "HE", "MH", "ML", "SB", "UG", "UG1", "UG2", "UG3"]
-CHARGES = [("milling", "Milling"), ("handling", "Handling"), ("export_bags", "Export Bags"),
+CHARGES = [("milling", "Milling"), ("handling", "Handling"), ("export_bags", "Bag Charge"),
 	("transport", "Transport"), ("other_charges", "Other"), ("vat", "VAT")]
 
 
@@ -60,7 +60,7 @@ def get_outturns(filters):
 
 	rows = frappe.db.sql(
 		f"""SELECT os.name, TRIM(os.grower) AS grower, DATE(os.creation) AS milled, os.outturn_type,
-			os.custom_source_sales_order AS sales_order, os.parchment_weight, os.output_weight,
+			os.custom_source_sales_order AS sales_order, os.parchment_weight, os.initial_weight, os.output_weight,
 			os.linked_delivery_note
 		FROM `tabOutturn Statement` os WHERE {' AND '.join(cond)}
 		ORDER BY TRIM(os.grower), DATE(os.creation), os.name""",
@@ -134,13 +134,13 @@ def charges(dn_name):
 	return res
 
 
-NUM = ["export_bags_count", "parchment_weight", "output_weight", "charges_total"] + [k for k, _l in CHARGES]
+NUM = ["export_bags_count", "parchment_weight", "net_parchment", "output_weight", "charges_total"] + [k for k, _l in CHARGES]
 
 
 def _row(o, grades):
 	row = {"grower": o.grower, "mill_class": o.mill_class, "outturn": o.name, "milled": o.milled,
-		"export_bags_count": o.bag_count, "parchment_weight": o.parchment_weight, "output_weight": o.output_weight,
-		"milling_loss": loss(o.parchment_weight, o.output_weight), "linked_delivery_note": o.linked_delivery_note,
+		"export_bags_count": o.bag_count, "parchment_weight": o.parchment_weight, "net_parchment": net_parchment(o),
+		"output_weight": o.output_weight, "milling_loss": loss(net_parchment(o), o.output_weight), "linked_delivery_note": o.linked_delivery_note,
 		"note_status": o.note_status, "sales_invoice": o.sales_invoice, "invoice_status": o.invoice_status,
 		"currency": o.currency}
 	for k, _l in CHARGES:
@@ -156,7 +156,7 @@ def _sum(rows, grades, label):
 	for k in NUM + [_gkey(g) for g in grades]:
 		vals = [r.get(k) for r in rows if r.get(k) is not None]
 		s[k] = sum(flt(v) for v in vals) if vals else None
-	s["milling_loss"] = loss(s.get("parchment_weight"), s.get("output_weight"))
+	s["milling_loss"] = loss(s.get("net_parchment"), s.get("output_weight"))
 	cur = {r.get("currency") for r in rows if r.get("currency")}
 	s["currency"] = cur.pop() if len(cur) == 1 else None
 	return s
@@ -178,6 +178,12 @@ def build_rows(outturns, grades):
 	return data
 
 
+def net_parchment(o):
+	"""Parchment that went into the huller: received weight less the empty bags (the outturn's
+	input weight), as the outturn's own milling loss and the mill sheet's NET use."""
+	return flt(o.initial_weight) or flt(o.parchment_weight)
+
+
 def loss(parchment, clean):
 	return flt((flt(parchment) - flt(clean)) / flt(parchment) * 100, 2) if flt(parchment) else None
 
@@ -194,6 +200,7 @@ def get_columns(grades):
 		{"label": _("Milled"), "fieldname": "milled", "fieldtype": "Date", "width": 95},
 		{"label": _("Export Bags"), "fieldname": "export_bags_count", "fieldtype": "Int", "width": 90},
 		{"label": _("Parchment (kg)"), "fieldname": "parchment_weight", "fieldtype": "Float", "precision": 0, "width": 110},
+		{"label": _("Net Parchment (kg)"), "fieldname": "net_parchment", "fieldtype": "Float", "precision": 0, "width": 120},
 		{"label": _("Clean (kg)"), "fieldname": "output_weight", "fieldtype": "Float", "precision": 0, "width": 100},
 		{"label": _("Milling Loss %"), "fieldname": "milling_loss", "fieldtype": "Percent", "width": 100},
 	]

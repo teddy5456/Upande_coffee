@@ -17,6 +17,8 @@ PERMISSIONS = {
 	"Item": ("read", "select"),
 	# a truck (Delivery Note) of batched grades makes a Serial and Batch Bundle as the user loading it
 	"Serial and Batch Bundle": ("read", "write", "create", "submit"),
+	# the Outgrower Coffee Report (on Outturn Statement) is exported to Excel; Frappe offers Export only with this
+	"Outturn Statement": ("read", "report", "export"),
 }
 
 

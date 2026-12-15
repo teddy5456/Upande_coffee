@@ -263,6 +263,10 @@ def create_booking(parchment_type=None, no_of_bags=0, gross_weight=0,
 			"source_warehouse":   l.source_bin,
 		})
 
+	# A booking with no charge lines has no totals, and ERPNext then fails inside its own code.
+	if not (settings.get("endebess_milling_item") or settings.get("endebess_handling_item")):
+		frappe.throw(_("Set the Milling and Handling items (and the charges price list) in Coffee Settings before booking."))
+
 	# The milling / handling / transport lines are added by the Sales Order's own
 	# before_validate hook (selling_hooks.sync_endebess_service_items) from the
 	# weight and transport flag above, priced in the order's currency.

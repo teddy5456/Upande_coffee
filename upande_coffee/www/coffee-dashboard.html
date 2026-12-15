@@ -2736,12 +2736,22 @@ function post(fn, args) {
     return r.json().then(function (j) {
       if (!r.ok) {
         var msg = "HTTP " + r.status;
-        try { msg = JSON.parse(j._server_messages)[0]; msg = JSON.parse(msg).message || msg; } catch (e) {}
+        msg = serverError(j) || msg;
         throw new Error(msg.replace(/<[^>]+>/g, ""));
       }
       return j.message;
     });
   });
+}
+// The error a failed call threw: the last server message that is not a side notice (alert), else
+// the exception text. The first message can be a notice ERPNext printed before failing.
+function serverError(j) {
+  var msgs = [];
+  try { msgs = JSON.parse(j._server_messages || "[]").map(function (m) { try { return JSON.parse(m); } catch (e) { return { message: m }; } }); } catch (e) {}
+  var real = msgs.filter(function (m) { return m && m.message && !m.alert; });
+  if (real.length) return String(real[real.length - 1].message);
+  if (j.exception) return String(j.exception).replace(/^[\w.]+(Error|Exception)?:\s*/, "");
+  return msgs.length ? String(msgs[msgs.length - 1].message) : "";
 }
 function toast(msg) {
   var t = $("toast"); t.textContent = msg; t.classList.add("show");

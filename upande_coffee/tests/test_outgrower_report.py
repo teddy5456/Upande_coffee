@@ -48,3 +48,11 @@ class TestOutgrowerReport(IntegrationTestCase):
 		self.assertAlmostEqual(total["output_weight"], sum(r["output_weight"] or 0 for r in plain))
 		grade_keys = [c["fieldname"] for c in cols if c["fieldname"].startswith("g_")]
 		self.assertAlmostEqual(sum(total[k] or 0 for k in grade_keys), sum(sum(r[k] or 0 for k in grade_keys) for r in plain))
+
+	def test_harvest_manager_can_export(self):
+		from upande_coffee.sales.setup import after_migrate
+
+		after_migrate()
+		row = frappe.db.get_value("Custom DocPerm", {"parent": "Outturn Statement", "role": "Coffee Harvest Manager",
+			"permlevel": 0, "if_owner": 0}, ["read", "report", "export"], as_dict=True)
+		self.assertEqual((row.read, row.report, row.export), (1, 1, 1))
