@@ -243,11 +243,21 @@ class TestAllocate(IntegrationTestCase):
 	def test_next_contract_ref(self):
 		self.assertRegex(contractapi.next_contract_ref(buyer()), r"^[A-Z]{1,4}-\d{4}-\d+$")
 
-	def test_allocate_sees_hold_committed_after_its_snapshot(self):
-		# Two users at once: the other user's hold is committed (second DB connection) after this
-		# transaction took its REPEATABLE-READ snapshot. allocate must still see it and refuse.
+	def _snapshot_isolation_var(self):
+		"""True when the server has innodb_snapshot_isolation (MariaDB >= 11.6)."""
+		return bool(frappe.db.sql("show variables like 'innodb\\_snapshot\\_isolation'"))
+
+	def _hold_committed_after_snapshot(self, snapshot_isolation):
+		"""Two users at once: the other user's hold is committed (second DB connection) after this
+		transaction took its REPEATABLE-READ snapshot. allocate must still see it and refuse, naming the
+		lot. Returns the refusal message."""
 		from frappe.database import get_db
 
+		has_var = self._snapshot_isolation_var()
+		if snapshot_isolation and not has_var:
+			self.skipTest("server has no innodb_snapshot_isolation (MariaDB < 11.6)")
+		if has_var:
+			frappe.db.sql(f"set session innodb_snapshot_isolation = {'ON' if snapshot_isolation else 'OFF'}")
 		b = make_lot(estate_outturn(), GRADE, 300); c = buyer()
 		sre, sbe = "TEST-CONC-SRE", "TEST-CONC-SBE"
 		frappe.db.sql("select count(*) from `tabStock Reservation Entry`")  # snapshot taken
@@ -267,13 +277,28 @@ class TestAllocate(IntegrationTestCase):
 			db2.commit()
 			# a plain read in this transaction still sees the old snapshot
 			self.assertFalse(frappe.db.sql("select name from `tabStock Reservation Entry` where name = %s", sre))
-			with self.assertRaisesRegex(frappe.ValidationError, b):
+			with self.assertRaisesRegex(frappe.ValidationError, b) as refused:
 				contractapi.allocate(c, "TEST-1", {GRADE: 4.5}, [{"batch": b, "kg": 150}])
+			return str(refused.exception)
 		finally:
-			db2.sql("delete from `tabSerial and Batch Entry` where name = %s", sbe)
-			db2.sql("delete from `tabStock Reservation Entry` where name = %s", sre)
-			db2.commit()
-			db2.close()
+			# end this transaction first: its share locks on the fake hold would block db2's delete
+			frappe.db.rollback()
+			if has_var:
+				frappe.db.sql("set session innodb_snapshot_isolation = @@global.innodb_snapshot_isolation")
+			try:
+				db2.sql("delete from `tabSerial and Batch Entry` where name = %s", sbe)
+				db2.sql("delete from `tabStock Reservation Entry` where name = %s", sre)
+				db2.commit()
+			finally:
+				db2.close()
+
+	def test_allocate_sees_hold_committed_after_its_snapshot(self):
+		# as on MariaDB 10.x (no snapshot isolation): the locking read sees the hold, the free-kg check refuses
+		self.assertIn("only 100", self._hold_committed_after_snapshot(snapshot_isolation=False))
+
+	def test_allocate_refuses_when_snapshot_isolation_trips(self):
+		# MariaDB >= 11.6 default: the locking read raises "Record has changed", turned into a refusal
+		self.assertIn("changed while you were allocating", self._hold_committed_after_snapshot(snapshot_isolation=True))
 
 	def test_contract_ref_uses_coffee_season(self):
 		# season starts 1 Oct: a contract dated in January belongs to the previous year's season
