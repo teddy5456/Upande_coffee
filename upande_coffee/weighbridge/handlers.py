@@ -328,6 +328,12 @@ class Dispatch:
 			frappe.throw(_("{0} is cancelled.").format(dn.name))
 		if ticket.party and ticket.party != dn.customer:
 			frappe.throw(_("{0} is for {1}, but the ticket's customer is {2}.").format(dn.name, dn.customer, ticket.party))
+		# one weighing per truck: a second ticket would replace the first on the note and both would count as used
+		other = frappe.db.get_value("Coffee Weighbridge Allocation", {"delivery_note": dn.name, "docstatus": 1,
+			"name": ["!=", alloc.name or ""], "ticket": ["!=", alloc.ticket]}, ["name", "ticket"], as_dict=True)
+		if other:
+			frappe.throw(_("{0} was already weighed out on ticket {1} ({2}). Cancel that allocation first if this ticket is the right one.").format(
+				dn.name, other.ticket, other.name))
 		alloc.set("rows", [])
 		alloc.allocated_kg = flt(sum(flt(i.qty) for i in dn.items), 3)
 		net = flt(alloc.net_kg)

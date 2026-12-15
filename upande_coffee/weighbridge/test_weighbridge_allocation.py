@@ -181,6 +181,22 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Delivery Note", dn.name, "weighbridge_ticket"), t)
 		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "Allocated")
 
+	def test_dispatch_truck_takes_one_ticket(self):
+		cust = ensure_customer("WB Test Buyer")
+		dn = frappe.get_doc({"doctype": "Delivery Note", "customer": cust, "company": "Kaitet Ltd.",
+			"posting_date": today(), "set_warehouse": frappe.db.get_single_value("Coffee Settings", "milled_store_warehouse"),
+			"items": [{"item_code": "Coffee Grade AA", "qty": 600, "rate": 1}]})
+		dn.flags.ignore_mandatory = True
+		dn.insert()
+		first = push_ticket(DISPATCH, 5000, 5600, party_name=cust)
+		alloc(first, [], delivery_note=dn.name).submit()
+		second = push_ticket(DISPATCH, 5000, 5600, party_name=cust)
+		with self.assertRaises(frappe.ValidationError) as e:
+			alloc(second, [], delivery_note=dn.name, difference_reason="a second weighing")
+		self.assertIn(first, str(e.exception))
+		self.assertEqual(frappe.db.get_value("Delivery Note", dn.name, "weighbridge_ticket"), first)
+		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", second, "allocation_status"), "To Allocate")
+
 	def test_dashboard_queue_and_totals(self):
 		from upande_coffee.weighbridge.dashboard import get_dashboard
 
