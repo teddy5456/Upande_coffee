@@ -517,17 +517,33 @@ def load_truck(contract, lines, permit, vehicle, driver, destination):
 
 
 def validate_contract_truck(doc, method=None):
-	"""Delivery Note validate: a row of a contract order takes only the batch its order row holds, and no more
-	than is still held on that row (this note not yet counted: drafts and submit both read the reservation
-	before it delivers). Notes with no outturn rows (roses, charges) leave at once, without a DB read."""
-	if not any(row.get("custom_outturn_number") for row in doc.items):
+	"""Delivery Note validate: a row of a contract order must come from load_truck (it carries its outturn), take
+	only the batch its order row holds, and no more than is still held on that row (this note not yet counted:
+	drafts and submit both read the reservation before it delivers). Notes with no outturn rows and no Endebess
+	order rows (roses, charges) leave at once, without a DB read."""
+	from upande_coffee.selling_hooks import is_coffee_document
+
+	if not any(row.get("custom_outturn_number") for row in doc.items) and not (
+			is_coffee_document(doc) and any(row.get("against_sales_order") for row in doc.items)):
 		return
 	if doc.get("is_return"):
 		return  # a return brings coffee back; it takes nothing held
-	orders = {row.against_sales_order for row in doc.items if row.get("against_sales_order") and row.get("so_detail")}
+	orders = {row.against_sales_order for row in doc.items if row.get("against_sales_order")}
 	if not orders:
 		return
-	contract = set(frappe.get_all("Sales Order", filters={"name": ["in", list(orders)], "custom_coffee_sale": 1}, pluck="name"))
+	contract = {o.name: o.custom_coffee_contract for o in frappe.get_all("Sales Order",
+		filters={"name": ["in", list(orders)], "custom_coffee_sale": 1}, fields=["name", "custom_coffee_contract"])}
+	if not contract:
+		return
+	for row in doc.items:
+		if row.get("against_sales_order") in contract and (not row.get("custom_outturn_number") or not row.get("so_detail")):
+			frappe.throw(_("Contract {0}: load trucks with Load truck so each line keeps its lot (row {1}).").format(
+				contract[row.against_sales_order], row.idx))
+	details = sorted({row.so_detail for row in doc.items if row.get("against_sales_order") in contract})
+	# lock the lots, as allocate and release_lot do: two trucks of one lot submit one after the other
+	lot_batches = {b for sd in details for b in [(_row_batch(sd) or [[None]])[0][0]] if b}
+	if lot_batches:
+		frappe.db.sql("select name from `tabBatch` where name in %s for update", (tuple(lot_batches),))
 	taken = {}
 	for row in doc.items:
 		if row.get("against_sales_order") not in contract or not row.get("so_detail"):

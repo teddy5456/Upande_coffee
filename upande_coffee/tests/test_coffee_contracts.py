@@ -314,18 +314,17 @@ class TestAllocate(IntegrationTestCase):
 
 
 def _truck(so_name, kg):
-	"""A submitted Delivery Note taking kg from the order's reserved lot (stands in for Task 4's load_truck)."""
-	from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note
-
+	"""A submitted truck taking kg from the order's first lot, loaded with load_truck as the current user."""
+	row = frappe.db.get_value("Sales Order Item", {"parent": so_name}, ["name", "item_code"], as_dict=True)
 	user = frappe.session.user
-	frappe.set_user("Administrator")  # the Serial and Batch Bundle needs stock rights the manager lacks (Task 4 handles that)
-	try:
-		dn = make_delivery_note(so_name, kwargs={"for_reserved_stock": 1})
-		dn.items[0].qty = kg
-		dn.insert(ignore_permissions=True)
-		dn.submit()
-	finally:
-		frappe.set_user(user)
+	frappe.set_user("Administrator")
+	outturn_room(estate_outturn(), row.item_code, kg)
+	frappe.set_user(user)
+	contract = frappe.db.get_value("Sales Order", so_name, "custom_coffee_contract")
+	bag = contractapi._bag_kg()
+	dn = frappe.get_doc("Delivery Note", contractapi.load_truck(contract,
+		[{"so_detail": row.name, "bags": int(kg // bag), "pockets": kg % bag}], "1", "V", "D", "X"))
+	dn.submit()
 	return dn
 
 
@@ -501,9 +500,17 @@ class TestTruck(IntegrationTestCase):
 			contractapi.load_truck("TEST-1", [{"so_detail": r, "bags": 0, "pockets": 0}], "1", "V", "D", "X")
 		self.assertEqual(frappe.db.count("Delivery Note"), n)
 
+	def _stock_settings_cache_matches_db(self):
+		# runs after tearDown's savepoint rollback, which fires no after_rollback hook: drop the cached
+		# Stock Settings the test re-cached with batch fields off, so other tests and sessions read the DB again
+		frappe.clear_document_cache("Stock Settings", "Stock Settings")
+		db = frappe.db.sql("select value from tabSingles where doctype = 'Stock Settings' and field = 'use_serial_batch_fields'")
+		self.assertEqual(frappe.get_single_value("Stock Settings", "use_serial_batch_fields"), int((db or [[0]])[0][0] or 0))
+
 	def test_truck_with_batch_fields_off(self):
 		# ERPNext then maps each reserved row with a saved bundle of the whole reservation: the truck takes
 		# less, so it must carry the batch on the row instead and leave no orphan bundle behind
+		self.addCleanup(self._stock_settings_cache_matches_db)
 		frappe.db.set_single_value("Stock Settings", "use_serial_batch_fields", 0)
 		frappe.clear_document_cache("Stock Settings", "Stock Settings")
 		b, so, r = self._round(buyer(), GRADE, 200)
@@ -513,6 +520,30 @@ class TestTruck(IntegrationTestCase):
 		self.assertEqual(frappe.db.count("Serial and Batch Bundle", {"docstatus": 0}), bundles)
 		dn.submit()
 		self.assertEqual(contractapi.row_lot(r)["held_kg"], 75)
+
+	def test_desk_note_from_contract_order_refused(self):
+		# Create > Delivery Note on a contract order: rows without their lot's outturn are refused
+		from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note
+
+		b, so, r = self._round(buyer(), GRADE, 200)
+		frappe.set_user(harvest_manager())
+		dn = make_delivery_note(so, kwargs={"for_reserved_stock": 1})
+		self.assertEqual(dn.get("business_unit"), "Endebess Coffee")  # the in-memory gate holds for mapped notes
+		self.assertFalse([i for i in dn.items if i.get("custom_outturn_number")])
+		with self.assertRaisesRegex(frappe.ValidationError, "TEST-1.*Load truck"):
+			dn.insert()
+
+	def test_booking_note_unaffected(self):
+		# an Endebess note against a booking (not a contract order) passes the guard untouched
+		booking = draft_order(buyer(), "Endebess Coffee", GRADE, 10, 5, custom_harvest_date=today())
+		frappe.set_user(harvest_manager())
+		dn = frappe.new_doc("Delivery Note")
+		dn.update({"customer": buyer(), "business_unit": "Endebess Coffee", "posting_date": today()})
+		dn.append("items", {"item_code": GRADE, "qty": 5, "rate": 1, "warehouse": estate_store(),
+			"against_sales_order": booking.name, "so_detail": booking.items[0].name})
+		before = dn.as_dict()
+		contractapi.validate_contract_truck(dn)
+		self.assertEqual(dn.as_dict(), before)
 
 	def test_truck_other_contract_refused(self):
 		b, so, r = self._round(buyer(), GRADE, 100)
