@@ -92,9 +92,6 @@ def t2_bins():
 	ok("suggest P1: most room first", bins.suggest("P1")[0]["warehouse"] == "BIN 6 - KL")
 	expect_error("re-typing a bin that holds P1",
 		lambda: set_bins([("BIN 1 - KL", "P2", 0, 1), ("BIN 6 - KL", "P1", 0, 1)]), "still holds")
-	da = _da([("Aerobic", "Naturals", 5)], drying_status="Completed", completed_drying=1, removal_mode="Per Coffee Type")
-	da.append("type_removals", {"coffee_type": "Naturals", "final_weight_kg": 20, "target_bin": "BIN 1 - KL"})
-	expect_error("a drying assignment checks its bins", lambda: da.run_method("validate"), "holds P1")
 	set_bins([])
 
 
@@ -155,13 +152,14 @@ def bin_wh(label):
 
 
 def off_tables(da, rows):
-	"""Finish a drying assignment: rows = [(coffee_type, kg, bin)]."""
+	"""Finish a drying assignment with trips: rows = [(coffee_type, kg, bin)]. Each trip empties every
+	table still holding that type, so the last one submits the assignment itself."""
+	from upande_coffee.post_harvest.takeoff import _take_off, still_on
+
 	da.reload()
-	da.update({"drying_status": "Completed", "completed_drying": 1, "end_date": da.start_date,
-		"removal_mode": "Per Coffee Type"})
-	da.set("type_removals", [{"coffee_type": t, "final_weight_kg": kg, "target_bin": b} for t, kg, b in rows])
-	da.save()
-	da.submit()
+	for t, kg, b in rows:
+		_take_off(da.name, t, kg, b, still_on(da)[t]["tables_on"])
+		da.reload()
 	frappe.message_log = []
 	return da
 
@@ -211,7 +209,12 @@ def t4_anaerobic():
 	tank.reload()
 	ok("container empty again", flt(tank.cherry_kg) == 0 and not tank.current_batch)
 	in_bin = bal(ana_item, ana_bin)
-	off_tables(an, [("Anaerobic", 30, ana_bin)])
+	from upande_coffee.post_harvest.takeoff import _take_off, still_on
+
+	expect_error("a trip checks its bins", lambda: _take_off(an.name, "Anaerobic", 10, "BIN 1 - KL",
+		still_on(an)["Anaerobic"]["tables_on"]), "not a Post Harvest bin")
+	an = off_tables(an, [("Anaerobic", 30, ana_bin)])
+	ok("the last trip submitted the assignment", an.docstatus == 1 and an.drying_status == "Completed")
 	check("30 kg Anaerobic parchment in its bin", bal(ana_item, ana_bin) - in_bin, 30)
 	return {"batch": batch, "wet_da": wm.name, "tank": tank.name, "ana_bin": ana_bin}
 

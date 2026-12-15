@@ -11,7 +11,7 @@ links, exactly as the PC sends it. The auto-allocation hook is enqueued after
 commit; this script runs those jobs inline once the push has committed, as the
 worker would (as Administrator). The coffee office (wb-receiver) allocates two
 Tables trips against one Drying Assignment (the first leaves it open, the second
-is ticked "Last load" and closes it); the supervisor then runs Bin Movements
+names the emptied table and closes it); the supervisor then runs Bin Movements
 (all three views) and Kg per Debe through the report runner.
 
 Everything is committed for real (so the commit-then-enqueue path is the one
@@ -189,7 +189,7 @@ def make_da():
 	batch = frappe.db.get_value("Batch", {"item": frappe.db.get_single_value("Coffee Settings", "cherry_item")})
 	table = next(t["name"] for t in get_available_tables() if t["free_debes"] >= 1)
 	da = frappe.get_doc({"doctype": "Drying Assignment", "batch": batch, "start_date": today(),
-		"drying_status": "In Progress", "removal_mode": "Per Coffee Type",
+		"drying_status": "In Progress",
 		"table_assignments": [{"drying_table": table, "coffee_type": "P1", "debes_quantity": 1}]}).insert()
 	made("Drying Assignment", da.name)
 	return da
@@ -257,6 +257,7 @@ def cleanup():
 				v = frappe.db.get_value("Drying Assignment", name, f)
 				if v:
 					ses.add(v)
+			ses.update(frappe.get_all("Drying Early Removal", filters={"parent": name}, pluck="stock_entry"))
 	# a Drying Assignment that closed itself is cancelled first, then its allocation
 	for name in das:
 		if frappe.db.get_value("Drying Assignment", name, "docstatus") == 1:
@@ -333,7 +334,7 @@ def run(keep=0, fail=0):
 		ok("Cherry", "2 pickups Weighed, 1000 + 3000 kg")
 
 		# --- Tables -> bins: left for the office, then the office allocates against the DA.
-		# P1 needs two trips: the first leaves the DA open, the second is ticked "Last load" and closes it.
+		# P1 needs two trips: the first leaves the DA open, the second names the emptied table and closes it.
 		t_tab = push(device_user, TABLES, 3200, 2800, {"location": DST_BIN})  # net 400
 		t_tab2 = push(device_user, TABLES, 3000, 2700, {"location": DST_BIN})  # net 300
 		check("tables left for office", (allocation_for(t_tab), ticket(t_tab).allocation_status, ticket(t_tab).allocation_flag),
@@ -350,23 +351,23 @@ def run(keep=0, fail=0):
 			frappe.set_user("Administrator")
 		frappe.db.commit()
 		da.reload()
-		check("DA open after first trip (not ticked)", (da.docstatus, len(da.type_removals)), (0, 1))
+		check("DA open after first trip (no table emptied)", (da.docstatus, len(da.early_removals)), (0, 1))
 		frappe.set_user(OFFICE)
 		try:
 			d2 = frappe.get_doc({"doctype": "Coffee Weighbridge Allocation", "ticket": t_tab2, "drying_assignment": da.name,
-				"last_load": 1, "rows": [{"coffee_type": "P1", "qty_kg": 300, "warehouse": DST_BIN}]})
+				"rows": [{"coffee_type": "P1", "qty_kg": 300, "warehouse": DST_BIN, "emptied_tables": da.table_assignments[0].drying_table}]})
 			d2.insert()
 			d2.submit()
 		finally:
 			frappe.set_user("Administrator")
 		frappe.db.commit()
 		da.reload()
-		check("DA closed on the last load", (da.docstatus, da.drying_status, da.completed_drying), (1, "Completed", 1))
-		check("both trips on the DA", sorted(flt(r.final_weight_kg) for r in da.type_removals), [300, 400])
-		check("repack posted", frappe.db.get_value("Stock Entry", da.linked_repack_entry, "docstatus"), 1)
+		check("DA closed when its last table emptied", (da.docstatus, da.drying_status, da.completed_drying), (1, "Completed", 1))
+		check("both trips on the DA", sorted(flt(r.final_weight_kg) for r in da.early_removals), [300, 400])
+		check("one entry per trip", [frappe.db.get_value("Stock Entry", r.stock_entry, "docstatus") for r in da.early_removals], [1, 1])
 		check("tables tickets", (ticket(t_tab).allocation_status, ticket(t_tab2).allocation_status), ("Allocated", "Allocated"))
 		check("tables allocation by office", (d.owner, d.auto_allocated, d2.owner, d2.auto_allocated), (OFFICE, 0, OFFICE, 0))
-		ok("Tables", "left for office; 2 trips allocated; DA stayed open, then closed itself on the Last load")
+		ok("Tables", "left for office; 2 trips allocated; DA stayed open, then closed itself when its last table emptied")
 
 		# --- Bins -> dry mill: auto intake on the weekly estate order, stock out of the bin
 		before = bin_qty(P1, DST_BIN)

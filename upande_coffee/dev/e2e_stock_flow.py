@@ -133,30 +133,35 @@ def run(keep=0):
 		check("P1 on tables", bal(P1, tables) - start[(P1, tables)], 250)
 		check("cherry still all on tables", batch_bal(batch, wet), 0)
 
-		print("4. wrong removals are refused")
-		da.drying_status, da.completed_drying, da.end_date = "Completed", 1, today()
-		da.removal_mode, da.full_batch_final_weight, da.full_batch_target_bin = "Full Batch", 200, "BIN 6 - KL"
-		expect_error("one weight for three types", da.save, "coffee types")
-		da.modified = frappe.db.get_value("Drying Assignment", da.name, "modified")  # a failed save moved it
-		da.removal_mode = "Per Coffee Type"
-		da.set("type_removals", [{"coffee_type": "P3", "final_weight_kg": 10, "target_bin": "BIN 6 - KL"}])
-		expect_error("type never on the tables", da.save, "no P3 was put")
-		da.modified = frappe.db.get_value("Drying Assignment", da.name, "modified")
+		print("4. wrong trips are refused")
+		from upande_coffee.post_harvest.takeoff import take_off
 
-		print("5. remove: dry weights by type into the bins")
-		da.set("type_removals", [
-			{"coffee_type": "P1", "final_weight_kg": 120, "target_bin": "BIN 6 - KL"},
-			{"coffee_type": "Naturals", "final_weight_kg": 60, "target_bin": "BIN 4 - KL"},
-			{"coffee_type": "P-Lite", "final_weight_kg": 30, "target_bin": "BIN 1 - KL"}])
-		da.save()
-		da.submit()
+		expect_error("type never on the tables", lambda: take_off(da.name, "P3", 10, "BIN 6 - KL", []), "no P3")
+		expect_error("a table that never held it", lambda: take_off(da.name, "P1", 10, "BIN 6 - KL", [T[1]]),
+			"has no P1")
+		expect_error("no dry weight", lambda: take_off(da.name, "P1", 0, "BIN 6 - KL", []), "dry kg")
+
+		print("5. trips: dry weights by type into the bins; the last trip closes the batch")
+		take_off(da.name, "P1", 100, "BIN 6 - KL", [])  # a partial trip: the tables stay ticked on
 		da.reload()
+		check("DA open after a partial trip", da.docstatus, 0)
+		check("P1 still on tables", bal(P1, tables) - start[(P1, tables)], 250 - 100)
+		take_off(da.name, "P1", 20, "BIN 6 - KL", [T[0]])  # empties the P1 table: the rest of the wet goes
+		take_off(da.name, "Naturals", 60, "BIN 4 - KL", [T[1]])
+		da.reload()
+		check("DA open until the last table empties", da.docstatus, 0)
+		take_off(da.name, "P-Lite", 30, "BIN 1 - KL", [T[2]])
+		da.reload()
+		check("last trip submitted the DA", (da.docstatus, da.drying_status), (1, "Completed"))
 		for item in (P1, NAT, PL):
 			check(f"{item} back to opening on tables", bal(item, tables), start[(item, tables)], 0.05)
 		check("P1 into BIN 6", bal(P1, "BIN 6 - KL") - start[(P1, "BIN 6 - KL")], 120)
 		check("Naturals into BIN 4", bal(NAT, "BIN 4 - KL") - start[(NAT, "BIN 4 - KL")], 60)
 		check("PL into BIN 1", bal(PL, "BIN 1 - KL") - start[(PL, "BIN 1 - KL")], 30)
-		check("yield %", da.yield_percentage, 210 / da.total_initial_weight_kg * 100, 0.01)
+		trips = da.early_removals
+		dry_out, wet_out = sum(flt(r.final_weight_kg) for r in trips), sum(flt(r.wet_kg) for r in trips)
+		check("wet taken off = wet loaded", wet_out, da.total_initial_weight_kg, 0.05)
+		check("yield % (dry out / wet in)", dry_out / wet_out * 100, 210 / da.total_initial_weight_kg * 100, 0.01)
 
 		print("6. estate intake: 5,000 kg P1 from BIN 1 to the dry mill")
 		from upande_coffee.dev.e2e_post_harvest import customers
