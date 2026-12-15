@@ -76,8 +76,7 @@ Outgrower coffee keeps its own path (Dispatch to Grower, per outturn) and is out
   held for someone (and whom), kg free.
 - Creates and submits a Sales Order:
   - one row per lot: item = grade item, qty = kg held, uom Kilogram, rate = that grade's price,
-    warehouse = estate clean store, `custom_outturn_number` = outturn, the batch named on the row
-    (custom field if no standard one), bags / pockets.
+    warehouse = estate clean store; the lot (batch) lives on the row's Stock Reservation Entry only.
   - business unit, farm, cost centre stamped as for other coffee notes (`journeyapi._stamp`).
   - reserves each row's batch via ERPNext stock reservation (Serial and Batch based).
 - Only lots of **estate** outturns are offered (`ownership` says estate), from the estate store.
@@ -124,6 +123,32 @@ Outgrower coffee keeps its own path (Dispatch to Grower, per outturn) and is out
 - Test with the rolled-back end-to-end script pattern (`backups/coffee-dispatch-2026-12-14/dispatch_e2e.py`),
   as a real coffee user, with the site default currency forced to KES.
 
+## Field placement (user, 2026-12-15): Sales Order is shared and sensitive
+
+Live: 7,703 Roses Sales Orders vs 48 Endebess in 90 days; Sales Order Item carries 40 packhouse custom
+fields and none from coffee. Therefore:
+
+- **Sales Order Item: no new fields.** A row's lot is the batch on its Stock Reservation Entry
+  (`sb_entries`); outturn = the batch name before the first `-` of the grade item
+  (`{outturn}-{grade item}`); bags / pockets are computed from kg; released kg is read from the
+  reservation entries (cancelled / reduced), not stored on the row.
+- **Sales Order header: 2 fields only**, `custom_coffee_sale` (Check) and `custom_coffee_contract`
+  (Data), inside the existing Coffee tab (`custom_endebess_tab`), gated like the other coffee fields
+  (`depends_on` business unit contains "endebess") and listed in `sales_order.js` TAB_FIELDS.
+- **Delivery Note header: 2 fields**, `custom_dispatch_permit`, `custom_dispatch_destination`, next to
+  `weighbridge_ticket`, gated by the same endebess `depends_on`. Delivery Note Item: none new (it already
+  has coffee's `custom_outturn_number`, `custom_no_of_bags`, `custom_no_of_pockets`).
+- **Hooks that run for every order / note exit first**: the Sales Order guard sits inside
+  `sync_endebess_service_items` after its non-Endebess exit; the Delivery Note check returns at once
+  unless a row has `custom_outturn_number` (no DB reads for Roses / milk notes).
+- **No permission change to any non-coffee role.**
+- **Stock reservation UI hidden outside coffee**: with reservation enabled company-wide, ERPNext shows
+  Stock Reservation → Reserve / Unreserve / Reserved Stock buttons on submitted Sales Orders and a
+  "Reserve Stock" tick on the order and its rows. A separate client script (not `sales_order.js`,
+  whose rule is "no-op on non-Endebess orders") removes the buttons and hides the ticks on every
+  Sales Order except contract orders, where only "Reserved Stock" (view) stays; Reserve / Unreserve are
+  hidden there too, because holds change only through the coffee screens.
+
 ## Decided by the user after the builder check (2026-12-15)
 
 - **Price is per kg**, entered and stored as is (no conversion), per grade.
@@ -151,8 +176,8 @@ Outgrower coffee keeps its own path (Dispatch to Grower, per outturn) and is out
 
 ## Facts the builder check found in the code
 
-- Sales Order Item has no `custom_outturn_number`, `custom_no_of_bags`, `custom_no_of_pockets`; add them
-  with the same fieldnames as on Delivery Note Item so SO→DN mapping carries them.
+- Sales Order Item has no coffee fields and gets none (see Field placement): the truck step fills the
+  Delivery Note rows' `custom_outturn_number`, bags, pockets and batch from the row's reservation.
 - ERPNext's SO→DN mapping only attaches the reserved batch bundle when `use_serial_batch_fields` is off;
   otherwise `calculate_item_weights` fills the batch from `{outturn}-{grade}`. Either is fine, test it.
 - ERPNext blocks other use of reserved batches (`validate_reserved_batches`, `validate_reserved_batch_nos`).
@@ -164,7 +189,6 @@ Outgrower coffee keeps its own path (Dispatch to Grower, per outturn) and is out
 ## Left to the builder
 
 - Exact screen layout of the allocation and truck screens within the dashboard's existing style.
-- Whether the batch on SO rows uses a standard field or a custom one.
 - Naming of the new DN fields.
 - How the old whole-outturn path (`allocate_outturn`, journey "Delivery note to buyer") is retired or
   routed into the new contract screen, without breaking estate outturns already allocated.

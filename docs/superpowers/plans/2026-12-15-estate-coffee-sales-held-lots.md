@@ -4,7 +4,7 @@
 
 **Goal:** Endebess sells estate clean coffee to buyers as contracts: lots (outturn × grade batches) are allocated at a per-kg grade price onto a Sales Order that reserves those exact batches, and trucks are loaded from the held lots into Delivery Notes printed in the March dispatch-note layout.
 
-**Architecture:** A contract is one or more Sales Orders (one per allocation round) sharing `custom_coffee_contract`, flagged `custom_coffee_sale`. Each row is one lot and is held by a Stock Reservation Entry based on Serial and Batch with that one batch. Trucks are Delivery Notes mapped from the contract's orders with ERPNext's reserved-stock mapping. All server logic lives in `upande_coffee/api/contractapi.py`; UI is a new "Estate Sales" view in `www/coffee-dashboard.html`.
+**Architecture:** A contract is one or more Sales Orders (one per allocation round) sharing `custom_coffee_contract`, flagged `custom_coffee_sale`. Each row is one lot and is held by a Stock Reservation Entry based on Serial and Batch with that one batch; the reservation is the only place the lot is recorded (Sales Order Item gets no fields). Trucks are Delivery Notes mapped from the contract's orders with ERPNext's reserved-stock mapping. All server logic lives in `upande_coffee/api/contractapi.py`; UI is a new "Estate Sales" view in `www/coffee-dashboard.html`.
 
 **Tech Stack:** Frappe/ERPNext v16 (Stock Reservation Entry, `erpnext.selling.doctype.sales_order.sales_order.make_delivery_note`), Python, vanilla JS in the www dashboard page, Jinja print format.
 
@@ -19,6 +19,9 @@
 - Only **estate** lots (`ownership.outturn_owners` has `estate`) in the estate clean store (`Coffee Settings.milled_store_warehouse`).
 - Batch name of a lot = `{outturn}-{grade item_code}`; bag kg = `Coffee Settings.bag_weight_kg` (60).
 - Contract orders carry the Endebess business unit but must never get a header `custom_outturn_number`, service/charge rows, or appear in booking / intake / weighbridge party lists.
+- **Sales Order is shared and sensitive** (7,703 Roses orders vs 48 coffee in 90 days on live). Sales Order Item: **no new fields**. Sales Order header: only `custom_coffee_sale` and `custom_coffee_contract`, inside the existing Coffee tab (`custom_endebess_tab`), `depends_on` = `custom_fields._GATE_HDR`, added to `TAB_FIELDS` in `public/js/sales_order.js`. Delivery Note header: only `custom_dispatch_permit` and `custom_dispatch_destination`, `insert_after` `weighbridge_ticket`, `depends_on` = `_GATE_HDR`. No permission change to any non-coffee role.
+- Every hook that runs for all Sales Orders / Delivery Notes exits first for non-coffee documents with no DB reads (SO: inside `sync_endebess_service_items` after its existing non-Endebess exit; DN: return unless a row has `custom_outturn_number`).
+- A lot's outturn is read from the batch name: `batch.rsplit("-" + item_code, 1)[0]` (batch = `{outturn}-{item_code}`; item codes contain spaces and no fixed prefix, so never split on the first `-`).
 - Do not reuse removed legacy DN fieldnames (`custom_movement_permit_number`, `custom_coffee_driver_name`, `custom_coffee_number_plate`, `custom_coffee_transporter`). New DN fields: `custom_dispatch_permit`, `custom_dispatch_destination`; vehicle and driver use standard `vehicle_no`, `driver_name`.
 - Stock Settings: `enable_stock_reservation` = 1; leave `auto_reserve_stock` = 0.
 - Repo: `apps/upande_coffee` (remote `origin` = teddy5456/Upande_coffee, branch `upande_coffee`). Do not switch the checkout's branch (another session tests there); commit on the current branch, author ghost-mann, no Claude co-author line.
@@ -42,12 +45,15 @@
 - Create: `upande_coffee/sales/__init__.py`, `upande_coffee/sales/setup.py`
 - Modify: `upande_coffee/hooks.py` (`after_migrate` list: add `"upande_coffee.sales.setup.after_migrate"`)
 - Modify: `upande_coffee/selling_hooks.py` (`sync_endebess_service_items`: return first when `doc.get("custom_coffee_sale")`)
-- Modify: `upande_coffee/public/js/sales_order.js` (on refresh of a contract order: remove "Update Items")
+- Modify: `upande_coffee/public/js/sales_order.js` (add the 2 header fields to `TAB_FIELDS`; on refresh of a contract order: remove "Update Items")
+- Create: `upande_coffee/public/js/sales_order_reservation.js`; Modify: `upande_coffee/hooks.py` `doctype_js["Sales Order"]` → list `["public/js/sales_order.js", "public/js/sales_order_reservation.js"]`
 - Test: `upande_coffee/tests/test_coffee_contracts.py`
 
 **Interfaces:**
-- Produces fields: Sales Order `custom_coffee_sale` (Check, read only), `custom_coffee_contract` (Data, in standard list filter); Sales Order Item `custom_outturn_number` (Link Outturn Statement), `custom_no_of_bags` (Int), `custom_no_of_pockets` (Float), `custom_lot_batch` (Link Batch); Delivery Note `custom_dispatch_permit` (Data), `custom_dispatch_destination` (Data). SO Item fields use the same fieldnames as Delivery Note Item so the SO→DN mapping copies them.
+- Produces fields: Sales Order `custom_coffee_sale` (Check, read only) and `custom_coffee_contract` (Data, read only), both inside the Coffee tab with `_GATE_HDR`; Delivery Note `custom_dispatch_permit` (Data), `custom_dispatch_destination` (Data), after `weighbridge_ticket`, `_GATE_HDR`. Nothing on Sales Order Item or Delivery Note Item.
+- Produces `sales_order_reservation.js`: on Sales Order `refresh` (and after the standard buttons are drawn: run in `refresh` with `setTimeout(..., 0)`), `frm.remove_custom_button(__("Reserve"), __("Stock Reservation"))` and `__("Unreserve")` on every order; also `__("Reserved Stock")` unless `frm.doc.custom_coffee_sale`; hide `reserve_stock` on the order and on the items grid (`frm.set_df_property("reserve_stock", "hidden", 1)`, `frm.fields_dict.items.grid.update_docfield_property("reserve_stock", "hidden", 1)`) on every order. No server calls, no doc mutation.
 - Produces `upande_coffee.sales.setup.after_migrate() -> None`: calls `ensure_stock_reservation()` (sets Stock Settings `enable_stock_reservation` = 1 only) and `ensure_permissions()` (Coffee Harvest Manager: Sales Order read/write/create/submit/cancel; Stock Reservation Entry read/write/create/submit/cancel; Delivery Note read/write/create/submit; via `frappe.permissions.add_permission` + `update_permission_property`, skipping roles that don't exist, idempotent like `weighbridge.setup.ensure_permissions`).
+- Produces helper in `api/contractapi.py` (created here, filled in Task 2): `lot_outturn(batch: str, item_code: str) -> str` per the Global Constraints rule.
 - Produces test helpers in `test_coffee_contracts.py` (later tasks reuse them): `estate_outturn() -> str` (first submitted estate Outturn Statement, `skipTest` if none), `make_lot(outturn: str, item_code: str, kg: float) -> str` (ensures Batch `{outturn}-{item_code}`, receives `kg` of it into the estate clean store by Material Receipt, returns batch name), `buyer(currency="USD") -> str` (customer with a party account in that currency for the store's company), `harvest_manager() -> str` (enabled user with Coffee Harvest Manager role, created if missing).
 
 - [ ] **Step 1: Write the failing tests**
@@ -56,10 +62,26 @@
 class TestContractSetup(IntegrationTestCase):
     def test_fields_exist(self):
         for dt, f in [("Sales Order", "custom_coffee_sale"), ("Sales Order", "custom_coffee_contract"),
-                      ("Sales Order Item", "custom_outturn_number"), ("Sales Order Item", "custom_lot_batch"),
-                      ("Sales Order Item", "custom_no_of_bags"), ("Sales Order Item", "custom_no_of_pockets"),
                       ("Delivery Note", "custom_dispatch_permit"), ("Delivery Note", "custom_dispatch_destination")]:
             self.assertTrue(frappe.get_meta(dt).has_field(f), f"{dt}.{f}")
+            self.assertIn("endebess", frappe.get_meta(dt).get_field(f).depends_on or "")
+        self.assertFalse([f for f in frappe.get_all("Custom Field", filters={"dt": ["in", ["Sales Order Item", "Delivery Note Item"]]}, pluck="fieldname")
+                          if f in ("custom_coffee_sale", "custom_coffee_contract", "custom_lot_batch", "custom_released_kg")])
+
+    def test_contract_fields_in_coffee_tab(self):
+        meta = frappe.get_meta("Sales Order"); names = [d.fieldname for d in meta.fields]
+        tab = names.index("custom_endebess_tab")
+        self.assertGreater(names.index("custom_coffee_contract"), tab)
+        self.assertGreater(names.index("custom_coffee_sale"), tab)
+
+    def test_roses_order_untouched(self):
+        so = <draft Sales Order, business_unit "Roses", one ordinary item>; so.insert()
+        self.assertFalse(so.get("custom_coffee_sale")); self.assertFalse(so.get("custom_coffee_contract"))
+        self.assertEqual(len(so.items), 1)
+
+    def test_lot_outturn(self):
+        self.assertEqual(contractapi.lot_outturn("10EM0001-Coffee Grade AB", "Coffee Grade AB"), "10EM0001")
+        self.assertEqual(contractapi.lot_outturn("99EM0001-1-Coffee Grade AA", "Coffee Grade AA"), "99EM0001-1")
 
     def test_stock_reservation_on_auto_off(self):
         after_migrate()
@@ -84,17 +106,17 @@ class TestContractSetup(IntegrationTestCase):
 Run: `bench --site webstore.localhost run-tests --module upande_coffee.tests.test_coffee_contracts`
 Expected: FAIL (fields missing, `upande_coffee.sales.setup` not importable).
 
-- [ ] **Step 3: Implement fields, `sales/setup.py`, hook entry, guard, and the JS hide; run `bench --site webstore.localhost migrate`**
+- [ ] **Step 3: Implement fields, `sales/setup.py`, hook entries, guard, `lot_outturn`, both JS changes; run `bench --site webstore.localhost migrate`**
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: same command. Expected: PASS (4 tests).
+Run: same command. Expected: PASS (7 tests). Then in the browser on webstore.localhost, as a Roses user and as a Coffee Harvest Manager, open a submitted Roses Sales Order and a submitted contract order: Roses order shows no Stock Reservation buttons and no Reserve Stock tick, its form otherwise unchanged; contract order shows only Stock Reservation → Reserved Stock.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add upande_coffee/custom_fields.py upande_coffee/sales upande_coffee/hooks.py upande_coffee/selling_hooks.py upande_coffee/public/js/sales_order.js upande_coffee/tests/test_coffee_contracts.py
-git commit -m "Estate sales: contract fields, stock reservation on, Coffee Harvest Manager perms, contracts are not bookings"
+git add upande_coffee/custom_fields.py upande_coffee/sales upande_coffee/hooks.py upande_coffee/selling_hooks.py upande_coffee/public/js/sales_order.js upande_coffee/public/js/sales_order_reservation.js upande_coffee/api/contractapi.py upande_coffee/tests/test_coffee_contracts.py
+git commit -m "Estate sales: 2 contract fields in the Coffee tab, reservation on but its buttons hidden outside coffee, contracts are not bookings"
 ```
 
 ---
@@ -109,9 +131,10 @@ git commit -m "Estate sales: contract fields, stock reservation on, Coffee Harve
 - Consumes: Task 1 fields and helpers.
 - Produces (all `@frappe.whitelist()`, POST for writes):
   - `estate_lots() -> list[dict]`: every batch with stock > 0 in the estate clean store whose outturn is estate-owned; keys `batch, outturn, item_code, grade, in_store_kg, held_kg, free_kg, held_for` where `held_for = [{"contract", "customer", "sales_order", "kg"}]` from submitted, uncancelled Stock Reservation Entries (sum of each `sb_entries` row's `qty - delivered_qty` for that batch).
+  - `row_lot(so_detail: str) -> dict`: `{"batch", "outturn", "item_code", "held_kg", "delivered_kg"}` from the row's submitted Stock Reservation Entries (sum over `sb_entries`). Every later function gets a row's lot from here.
   - `buyer_contracts(customer: str) -> list[dict]`: `{"contract", "currency", "orders": [names]}` for the buyer's contract orders.
   - `next_contract_ref(customer: str) -> str`: `"{first 4 letters of customer, upper, letters only}-{season year}-{n}"`, n = 1 + count of that buyer's distinct contracts that season.
-  - `allocate(customer: str, contract: str, prices: dict[str, float], lots: list[dict]) -> str`: `prices` maps grade item_code → rate per kg; `lots` items `{"batch": str, "kg": float}`. Creates and submits one Sales Order (`custom_coffee_sale=1`, `custom_coffee_contract=contract`, currency = buyer's party account currency for the store's company, conversion rate from the exchange rate on today, business unit "Endebess Coffee", farm / cost centre via `journeyapi._stamp`), one row per lot (item = batch's item, qty = kg, uom Kilogram, conversion_factor 1, rate = prices[item], warehouse = estate store, `custom_outturn_number`, `custom_lot_batch`, bags = `int(kg // bag_kg)`, pockets = `kg % bag_kg`), then submits one Stock Reservation Entry per row: `voucher_type "Sales Order"`, `voucher_no`, `voucher_detail_no`, `reservation_based_on "Serial and Batch"`, `reserved_qty = kg`, `sb_entries = [{"batch_no": batch, "qty": kg, "warehouse": store}]`. Returns the Sales Order name. Locks the lots' Batch rows (`select ... for update`) before checking free kg; any lot over its free kg or not estate → `frappe.throw` naming the batch, nothing created. A grade with no price → throw naming the grade.
+  - `allocate(customer: str, contract: str, prices: dict[str, float], lots: list[dict]) -> str`: `prices` maps grade item_code → rate per kg; `lots` items `{"batch": str, "kg": float}`. Creates and submits one Sales Order (`custom_coffee_sale=1`, `custom_coffee_contract=contract`, currency = buyer's party account currency for the store's company, conversion rate from the exchange rate on today, business unit "Endebess Coffee", farm / cost centre via `journeyapi._stamp`), one row per lot (item = batch's item, qty = kg, uom Kilogram, conversion_factor 1, rate = prices[item], warehouse = estate store, description `"{grade} - outturn {outturn}"`; no custom row fields), then submits one Stock Reservation Entry per row: `voucher_type "Sales Order"`, `voucher_no`, `voucher_detail_no`, `reservation_based_on "Serial and Batch"`, `reserved_qty = kg`, `sb_entries = [{"batch_no": batch, "qty": kg, "warehouse": store}]`. Returns the Sales Order name. Locks the lots' Batch rows (`select ... for update`) before checking free kg; any lot over its free kg or not estate → `frappe.throw` naming the batch, nothing created. A grade with no price → throw naming the grade.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -127,7 +150,7 @@ class TestAllocate(IntegrationTestCase):
         frappe.set_user(harvest_manager())
         so = frappe.get_doc("Sales Order", contractapi.allocate(c, "TEST-1", {GRADE: 4.5}, [{"batch": b, "kg": 200}]))
         self.assertEqual((so.docstatus, so.custom_coffee_sale, so.custom_coffee_contract), (1, 1, "TEST-1"))
-        self.assertEqual((so.items[0].qty, so.items[0].rate, so.items[0].custom_lot_batch), (200, 4.5, b))
+        self.assertEqual((so.items[0].qty, so.items[0].rate), (200, 4.5))
         sre = frappe.get_all("Stock Reservation Entry", filters={"voucher_no": so.name, "docstatus": 1}, pluck="name")
         self.assertEqual(len(sre), 1)
         self.assertEqual([(e.batch_no, e.qty) for e in frappe.get_doc("Stock Reservation Entry", sre[0]).sb_entries], [(b, 200)])
@@ -189,7 +212,7 @@ git commit -m "Estate sales: estate lots, allocate a contract round holding exac
 - Consumes: Task 2 `allocate`.
 - Produces:
   - `contract_status(contract: str) -> dict`: `{"contract", "customer", "currency", "orders": [...], "lots": [{"sales_order", "so_detail", "batch", "outturn", "grade", "rate", "held_kg", "dispatched_kg", "released_kg", "left_kg"}], "grades": [{"grade", "rate", "kg", "value"}], "done": bool}`. `held_kg` = row qty; `dispatched_kg` = row `delivered_qty`; `released_kg` = qty closed by release; `left_kg = held_kg - dispatched_kg - released_kg`. `done` when every lot's `left_kg` ≤ 0.001.
-  - `release_lot(so_detail: str, kg: float | None = None) -> dict` (POST): releases `kg` (default all that is left) of one lot: cancels/re-reserves that row's Stock Reservation Entry so only the remaining kg stays held, and records the released kg (store on a new Sales Order Item field `custom_released_kg`, Float, read only, added in `custom_fields.py`). When a row's left kg reaches 0 and every row is done, set the order status to Closed via `erpnext.selling.doctype.sales_order.sales_order.update_status("Closed", name)`. Returns `contract_status(contract)`.
+  - `release_lot(so_detail: str, kg: float | None = None) -> dict` (POST): releases `kg` (default all that is left) of one lot: cancels that row's Stock Reservation Entry and, if kg remains, submits a new one for the remainder on the same batch. Released kg is derived, not stored: `released_kg = row qty - delivered_qty - kg still reserved` (no field on Sales Order Item). When a row's left kg reaches 0 and every row is done, set the order status to Closed via `erpnext.selling.doctype.sales_order.sales_order.update_status("Closed", name)`. Returns `contract_status(contract)`.
   - `held_lots_message(batches: list[str]) -> str | None`: "Held for {customer} on contract {contract} ({sales_order}): {batch} {kg} kg, …" or None. Called by outturn cancel and stock_reset before they move stock; they `frappe.throw` it when not None.
 
 - [ ] **Step 1: Write the failing tests**
@@ -226,7 +249,7 @@ class TestContractStatus(IntegrationTestCase):
 Run: `bench --site webstore.localhost run-tests --module upande_coffee.tests.test_coffee_contracts`
 Expected: FAIL (`contract_status` missing).
 
-- [ ] **Step 3: Implement `contract_status`, `release_lot`, `held_lots_message`, the `custom_released_kg` field, and the two callers; migrate**
+- [ ] **Step 3: Implement `contract_status`, `release_lot`, `held_lots_message`, and the two callers**
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -235,7 +258,7 @@ Run: same. Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add upande_coffee/api/contractapi.py upande_coffee/custom_fields.py upande_coffee/upande_coffee/doctype/outturn_statement/outturn_statement.py upande_coffee/stock_reset.py upande_coffee/tests/test_coffee_contracts.py
+git add upande_coffee/api/contractapi.py upande_coffee/upande_coffee/doctype/outturn_statement/outturn_statement.py upande_coffee/stock_reset.py upande_coffee/tests/test_coffee_contracts.py
 git commit -m "Estate sales: contract status, release held kg, holds named when they block a move"
 ```
 
@@ -251,8 +274,8 @@ git commit -m "Estate sales: contract status, release held kg, holds named when 
 **Interfaces:**
 - Consumes: Tasks 2–3.
 - Produces:
-  - `load_truck(contract: str, lines: list[dict], permit: str, vehicle: str, driver: str, destination: str) -> str` (POST): `lines` items `{"so_detail": str, "bags": int, "pockets": float}`; kg = bags × bag_kg + pockets. Builds one draft Delivery Note from all contract orders named by the lines with `make_delivery_note(so, target_doc=dn, kwargs={"for_reserved_stock": 1})`, keeps only the chosen rows, sets each row's qty / bags / pockets, batch (`custom_lot_batch`), warehouse; sets `custom_dispatch_permit`, `vehicle_no`, `driver_name`, `custom_dispatch_destination`; stamps via `journeyapi._stamp`. Returns the DN name. Refuses (lot named) pockets ≥ bag_kg, kg ≤ 0, kg above the lot's `left_kg`, lines from another contract, or an existing draft truck for the same rows.
-  - `validate_contract_truck(doc, method=None) -> None`: for DN rows whose `against_sales_order` is a contract order: the row's batch must equal that SO row's `custom_lot_batch` and its qty must not exceed `left_kg` (excluding this DN); throws naming the lot. Rows of non-contract orders: untouched.
+  - `load_truck(contract: str, lines: list[dict], permit: str, vehicle: str, driver: str, destination: str) -> str` (POST): `lines` items `{"so_detail": str, "bags": int, "pockets": float}`; kg = bags × bag_kg + pockets. Builds one draft Delivery Note from all contract orders named by the lines with `make_delivery_note(so, target_doc=dn, kwargs={"for_reserved_stock": 1})`, keeps only the chosen rows, sets each row's qty, `custom_no_of_bags`, `custom_no_of_pockets`, `custom_outturn_number` (= `lot_outturn`) and batch from `row_lot(so_detail)`, warehouse; sets `custom_dispatch_permit`, `vehicle_no`, `driver_name`, `custom_dispatch_destination`; stamps via `journeyapi._stamp`. Returns the DN name. Refuses (lot named) pockets ≥ bag_kg, kg ≤ 0, kg above the lot's `left_kg`, lines from another contract, or an existing draft truck for the same rows.
+  - `validate_contract_truck(doc, method=None) -> None`: first line returns unless some row has `custom_outturn_number` (no DB reads for other notes). Then for rows whose `against_sales_order` is a contract order: the row's batch must equal `row_lot(so_detail)["batch"]` and its qty must not exceed `left_kg` (excluding this DN); throws naming the lot. Rows of non-contract orders: untouched.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -301,7 +324,7 @@ Expected: FAIL (`load_truck` missing).
 
 - [ ] **Step 3: Implement `load_truck`, `validate_contract_truck`, the hook entry**
 
-Check after mapping whether the reserved batch arrived on the row (ERPNext attaches it only when `use_serial_batch_fields` is off); set `batch_no` from `custom_lot_batch` with `use_serial_batch_fields = 1` if it did not.
+Check after mapping whether the reserved batch arrived on the row (ERPNext attaches it only when `use_serial_batch_fields` is off); set `batch_no` from `row_lot` with `use_serial_batch_fields = 1` if it did not. Add a test `test_roses_note_skips_contract_check`: a Delivery Note with no `custom_outturn_number` rows saves with `frappe.db.sql` call count unchanged by the hook (patch `contractapi.row_lot` to raise; the save must still pass).
 
 - [ ] **Step 4: Run tests to verify they pass**
 
