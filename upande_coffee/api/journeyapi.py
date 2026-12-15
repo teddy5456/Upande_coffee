@@ -77,7 +77,7 @@ def list_journeys(q=None, stage=None, limit=200):
 			"milled_kg": f.get("milled_kg", 0), "clean_kg": f.get("clean_kg", 0),
 			"draft_outturns": f.get("draft_outturns", 0),
 			"gone_kg": f.get("gone_kg", 0), "charges": f.get("charges"), "unbilled": f.get("unbilled", 0),
-			"allocated": f.get("allocated"),
+			"allocated": f.get("allocated"), "held_kg": f.get("held_kg", 0),
 		}
 		row["stage"], row["next"] = _stage(row)
 		out.append(row)
@@ -113,6 +113,7 @@ def _facts(names):
 	sub = [o.name for o in ots if o.docstatus == 1]
 	gone = _gone_by_outturn(sub)
 	unbilled = _unbilled_by_outturn(sub)
+	held = _held_by_outturn(sub)
 	for o in ots:
 		d = f[o.so]
 		if o.docstatus == 0:
@@ -122,6 +123,7 @@ def _facts(names):
 		d["clean_kg"] = d.get("clean_kg", 0) + flt(o.output_weight)
 		d["gone_kg"] = d.get("gone_kg", 0) + gone.get(o.name, 0)
 		d["unbilled"] = d.get("unbilled", 0) + unbilled.get(o.name, 0)
+		d["held_kg"] = d.get("held_kg", 0) + held.get(o.name, 0)
 		if o.linked_delivery_note:
 			st = frappe.db.get_value("Delivery Note", o.linked_delivery_note, ["docstatus", "per_billed"], as_dict=True)
 			if st and st.docstatus < 2:
@@ -161,6 +163,26 @@ def _gone_by_outturn(outturns):
 		group by i.custom_outturn_number""", (_in(outturns),), as_dict=True)}
 
 
+def _held_by_outturn(outturns):
+	"""Clean kg of each outturn's lots still held for buyers on Estate Sales contracts: what the
+	submitted Stock Reservation Entries of Sales Orders reserve and no truck has taken yet.
+	A lot is batch {outturn}-{grade item}."""
+	if not outturns:
+		return {}
+	from upande_coffee.api.contractapi import lot_outturn
+
+	wanted, out = set(outturns), {}
+	for r in frappe.db.sql("""select sbe.batch_no b, sre.item_code i, sum(sbe.qty - sbe.delivered_qty) kg
+		from `tabSerial and Batch Entry` sbe join `tabStock Reservation Entry` sre on sre.name = sbe.parent
+		where sbe.parenttype = 'Stock Reservation Entry' and sre.docstatus = 1 and sre.voucher_type = 'Sales Order'
+			and ifnull(sbe.batch_no, '') != ''
+		group by sbe.batch_no, sre.item_code""", as_dict=True):
+		o = lot_outturn(r.b, r.i)
+		if o in wanted and flt(r.kg) > 0:
+			out[o] = out.get(o, 0) + flt(r.kg)
+	return out
+
+
 def _unbilled_by_outturn(outturns):
 	"""Submitted stock Delivery Notes of each outturn to a buyer (not back to its own
 	grower) that are not yet fully invoiced."""
@@ -196,10 +218,11 @@ def _stage(r):
 		return "mill", ("Finish the outturn" if r["draft_outturns"] else "Record the outturn")
 	left = r["clean_kg"] - r["gone_kg"]
 	if r["estate"]:
-		if not r["allocated"]:
-			return "milled", "Allocate to a buyer"
+		# sold as lots on Estate Sales contracts: held lots wait for a truck, unheld kg is still to sell
 		if left > 0.5:
-			return "dispatch", "Deliver to the buyer"
+			if r.get("held_kg", 0) > 0.5 or r["allocated"]:
+				return "dispatch", "Deliver to the buyer"
+			return ("dispatch" if r["gone_kg"] > 0.5 else "milled"), "Allocate to a buyer"
 		if r.get("unbilled"):
 			return "dispatch", "Invoice the sale"
 		return "done", "Sold and invoiced"
@@ -282,6 +305,7 @@ def get_journey(name):
 		"in_og_bin": sum(c.kg for c in loads if c.in_og_bin), "clean_kg": clean,
 		"draft_outturns": sum(1 for o in outturns if o["docstatus"] == 0), "estate": estate,
 		"allocated": next((o["allocated_customer"] for o in outturns if o["allocated_customer"]), None),
+		"held_kg": sum(_held_by_outturn(ot_names).values()),
 		"gone_kg": gone, "charges": next((n["status"] for n in notes if n["kind"] == "charges"), None),
 		"unbilled": sum(1 for n in notes if n["kind"] == "sale" and n["docstatus"] == 1 and n["billed"] < 99.9)}
 	stage, nxt = _stage(row)
@@ -296,7 +320,7 @@ def get_journey(name):
 		"stage": stage, "next": nxt, "stages": [{"key": k, "label": l} for k, l in STAGES],
 		"loads": loads, "received_kg": received, "outgrower_bin": og_bin,
 		"outturns": outturns, "milled_kg": milled, "clean_kg": clean, "left_to_mill": max(received - milled, 0),
-		"notes": notes, "dispatched_kg": gone,
+		"notes": notes, "dispatched_kg": gone, "held_kg": row["held_kg"],
 		"bins": _bins(held, settings),
 		"held": held, "type_items": {t["type"]: parchment.item_for(t["type"]) for t in types},
 		"grades": _grades(), "today": nowdate(), "issues": setup_issues(),

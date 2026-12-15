@@ -82,7 +82,7 @@ if __name__ == "__main__":
 
 	from erpnext.stock.doctype.delivery_note.delivery_note import make_sales_invoice
 
-	from upande_coffee.api import contractapi
+	from upande_coffee.api import contractapi, journeyapi
 	from upande_coffee.api.dashboardapi import get_dispatch
 	from upande_coffee.tests.test_coffee_contracts import make_lot, outturn_room, second_estate_outturn
 	from upande_coffee.upande_coffee.report.coffee_dispatch_summary import coffee_dispatch_summary as rpt
@@ -163,6 +163,8 @@ if __name__ == "__main__":
 		check("C10 estate lots show what is held and for whom",
 			(lots[lot1]["held_kg"], lots[lot1]["free_kg"], lots[lot2]["free_kg"]) == (500, 100, 0)
 			and {h["contract"] for h in lots[lot1]["held_for"]} == {ref} and lots[lot1]["held_for"][0]["customer"] == buyer)
+		held = journeyapi._held_by_outturn([ot1, ot2])
+		check("J1 journey sees the held lots (outturn waits for a truck)", held == {ot1: 500, ot2: 400}, held)
 
 		r1 = d1.items[0].name
 		r2a = next(i.name for i in d2.items if i.item_code == AA)
@@ -202,6 +204,8 @@ if __name__ == "__main__":
 		st = contractapi.contract_status(ref)
 		left = {l["so_detail"]: (l["dispatched_kg"], l["left_kg"]) for l in st["lots"]}
 		check("T10 contract status after the truck", left == {r1: (300, 0), r2a: (150, 50), r2b: (400, 0)} and not st["done"], left)
+		held = journeyapi._held_by_outturn([ot1, ot2])
+		check("J2 journey holds only what the truck left", held == {ot1: 50}, held)
 
 		# ══ WEIGHBRIDGE ════════════════════════════════════════════════════════
 		print("\n== Weighbridge")
@@ -226,6 +230,8 @@ if __name__ == "__main__":
 		lot = next(l for l in st["lots"] if l["so_detail"] == r2a)
 		check("L2 rest of the lot released: 150 dispatched, 50 released, 0 left",
 			(lot["dispatched_kg"], lot["released_kg"], lot["left_kg"]) == (150, 50, 0), lot)
+		held = journeyapi._held_by_outturn([ot1, ot2])
+		check("J3 nothing held once released (unsold kg back to 'Allocate to a buyer')", held == {}, held)
 		check("L3 contract done", st["done"], st["grades"])
 		check("L4 contract value by grade = dispatched kg x price",
 			sorted((g["grade"].split()[-1], g["kg"], g["value"]) for g in st["grades"]) == [("AA", 450, 2025), ("AB", 400, 1600)],
