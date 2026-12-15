@@ -1,0 +1,96 @@
+{%- set bag_kg = frappe.db.get_single_value("Coffee Settings", "bag_weight_kg") or 60 -%}
+{%- set og = frappe.db.get_single_value("Coffee Settings", "endebess_og_suffix") or "-OG" -%}
+{%- set logo = frappe.db.get_value("Company", doc.company, "company_logo") -%}
+{%- set t = namespace(bags=0, pockets=0, net=0, lines=0) -%}
+{%- set grades = namespace(by={}) -%}
+{%- for r in doc.items -%}
+	{%- set t.bags = t.bags + (r.custom_no_of_bags or 0) -%}
+	{%- set t.pockets = t.pockets + (r.custom_no_of_pockets or 0) -%}
+	{%- set t.net = t.net + (r.qty or 0) -%}
+	{%- set t.lines = t.lines + 1 -%}
+{%- endfor -%}
+{%- set bag_total = t.bags * bag_kg -%}
+{%- macro n(v) -%}{{ ("%.2f" % (v or 0)) | replace(".00", "") }}{%- endmacro -%}
+{%- macro grade_of(row) -%}
+	{%- set base = row.item_code[:-(og | length)] if og and row.item_code.endswith(og) else row.item_code -%}
+	{%- set rows = frappe.get_all("Outturn Details", filters={"parent": row.custom_outturn_number, "parenttype": "Outturn Statement"}, fields=["grade", "item_code"]) if row.custom_outturn_number else [] -%}
+	{%- set hit = rows | selectattr("item_code", "equalto", base) | list -%}
+	{%- if not hit -%}{%- set hit = rows | selectattr("grade", "equalto", base) | list -%}{%- endif -%}
+	{{- (hit[0].grade if hit and hit[0].grade else (row.item_name or row.item_code or "")) -}}
+{%- endmacro -%}
+<style>
+.cdn { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #111; width: 100%; max-width: 180mm; margin: 0 auto; }
+.cdn table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; }
+.cdn td, .cdn th { padding: 3px 5px !important; font-size: 9.5pt; vertical-align: top !important; overflow: hidden; word-wrap: break-word; }
+.cdn .head td { padding: 0 !important; vertical-align: middle !important; }
+.cdn .logo { min-width: 40mm; max-width: 40mm; width: 40mm; }
+.cdn .logo img { min-width: 40mm; max-width: 40mm; width: 40mm; height: auto; }
+.cdn h1 { font-size: 17pt; font-weight: bold; margin: 0; letter-spacing: 1px; }
+.cdn .sub { color: #555; margin: 2px 0 0; }
+.cdn .meta td { border: 1px solid #bbb; }
+.cdn .meta .k { background: #f1f1f1; font-weight: bold; width: 28mm; min-width: 28mm; max-width: 28mm; }
+.cdn h3 { font-size: 11pt; margin: 12px 0 4px; }
+.cdn .items th { background: #333; color: #fff !important; font-weight: bold; border: 1px solid #333; text-align: left; }
+.cdn .items td { border: 1px solid #bbb; }
+.cdn .num { text-align: right !important; }
+.cdn th { color: #111 !important; font-weight: bold; }
+.cdn .items th { color: #fff !important; }
+.cdn .items tr.total td { font-weight: bold; background: #f1f1f1; }
+.cdn .summary td, .cdn .summary th { border: 1px solid #bbb; }
+.cdn .summary th { background: #f1f1f1; text-align: left; }
+.cdn .sign { margin-top: 12px; }
+.cdn .sign td { border: 1px solid #bbb; height: 12mm; vertical-align: bottom !important; }
+.cdn .sign th { background: #f1f1f1; text-align: left; border: 1px solid #bbb; }
+.cdn .foot { margin-top: 12px; text-align: center; font-size: 8.5pt; color: #555; }
+.cdn tr { page-break-inside: avoid; }
+</style>
+<div class="cdn">
+	<table class="head"><tr>
+		<td>
+			<h1>COFFEE DISPATCH NOTE</h1>
+			<div class="sub">{{ doc.company }}</div>
+		</td>
+		{%- if logo %}<td class="logo" style="width: 40mm; min-width: 40mm; max-width: 40mm; text-align: right;"><img src="{{ logo }}" style="width: 40mm; min-width: 40mm; max-width: 40mm;"></td>{% endif %}
+	</tr></table>
+
+	<table class="meta" style="margin-top: 8px;">
+		<tr><td class="k">Note No.</td><td>{{ doc.name }}</td><td class="k">Dispatch Date</td><td>{{ frappe.utils.formatdate(doc.posting_date, "dd-MM-yyyy") }}</td></tr>
+		<tr><td class="k">Movement Permit</td><td>{{ doc.custom_dispatch_permit or "" }}</td><td class="k">Destination</td><td>{{ doc.custom_dispatch_destination or "" }}</td></tr>
+		<tr><td class="k">Customer</td><td colspan="3">{{ doc.customer_name or doc.customer or "" }}</td></tr>
+		<tr><td class="k">Vehicle</td><td>{{ doc.vehicle_no or "" }}</td><td class="k">Driver</td><td>{{ doc.driver_name or "" }}</td></tr>
+	</table>
+
+	<h3>Dispatch Items</h3>
+	<table class="items">
+		<colgroup>
+			<col style="width: 10mm"><col style="width: 40mm"><col style="width: 28mm"><col style="width: 25mm"><col style="width: 30mm"><col style="width: 37mm">
+		</colgroup>
+		<thead><tr><th>#</th><th>Outturn Number</th><th>Grade</th><th class="num">Bags</th><th class="num">Pocket (kg)</th><th class="num">Net Weight (kg)</th></tr></thead>
+		<tbody>
+		{%- for r in doc.items %}
+			<tr><td>{{ loop.index }}</td><td>{{ r.custom_outturn_number or "" }}</td><td>{{ grade_of(r) }}</td><td class="num">{{ n(r.custom_no_of_bags) }}</td><td class="num">{{ n(r.custom_no_of_pockets) }}</td><td class="num">{{ n(r.qty) }}</td></tr>
+		{%- endfor %}
+			<tr class="total"><td colspan="3">Totals</td><td class="num">{{ n(t.bags) }}</td><td class="num">{{ n(t.pockets) }}</td><td class="num">{{ n(t.net) }}</td></tr>
+		</tbody>
+	</table>
+
+	<h3>Weight Summary</h3>
+	<table class="summary">
+		<colgroup><col style="width: 70mm"><col style="width: 30mm"><col style="width: 20mm"><col style="width: 50mm"></colgroup>
+		<tr><th>Description</th><th class="num">Quantity</th><th>Unit</th><th class="num">Total Weight (kg)</th></tr>
+		<tr><td>Full Bags ({{ n(bag_kg) }}kg each)</td><td class="num">{{ n(t.bags) }}</td><td>bags</td><td class="num">{{ n(bag_total) }}</td></tr>
+		<tr><td>Pockets</td><td class="num">{{ n(t.pockets) }}</td><td>kg</td><td class="num">{{ n(t.pockets) }}</td></tr>
+		<tr><th colspan="3">Grand Total Weight</th><th class="num">{{ n(bag_total + t.pockets) }}</th></tr>
+	</table>
+
+	<p style="margin: 10px 0 0;">Total Items: {{ t.lines }} &nbsp;|&nbsp; Prepared by: {{ doc.owner }}</p>
+
+	<table class="sign">
+		<colgroup><col style="width: 90mm"><col style="width: 90mm"></colgroup>
+		<tr><th>DISPATCH OFFICER</th><th>RECEIVER</th></tr>
+		<tr><td>Name:</td><td>Name:</td></tr>
+		<tr><td>Signature:</td><td>Signature:</td></tr>
+		<tr><td>Date:</td><td>Date:</td></tr>
+	</table>
+	<div class="foot">This is an official dispatch document. All weights are in kilograms (kg).</div>
+</div>

@@ -488,6 +488,20 @@ class TestTruck(IntegrationTestCase):
 		self.assertEqual(sorted(l["left_kg"] for l in st["lots"]), [0, 20])
 		self.assertEqual(contractapi.row_lot(r1)["held_kg"], 20)
 
+	def test_dispatch_note_prints_lines_and_totals(self):
+		c = buyer()
+		b1, so1, r1 = self._round(c, GRADE, 200)
+		b2, so2, r2 = self._round(c, GRADE_2, 100, price=4)
+		o = estate_outturn()
+		dn = self._load([{"so_detail": r1, "bags": 3, "pockets": 0}, {"so_detail": r2, "bags": 1, "pockets": 40}])
+		html = frappe.get_print("Delivery Note", dn.name, print_format="Coffee Dispatch Note")
+		for s in (o, "8196", "NKG Ruiru", "KDB 196Z", "Justus Mutai", "280", "180", "100", "COFFEE DISPATCH NOTE"):
+			self.assertIn(s, html)
+		# the frame's own "Get PDF" link carries letterhead=None, so check the format's own part
+		body = html[html.index('class="cdn"'):]
+		self.assertNotIn("None", body)
+		self.assertIn("This is an official dispatch document", body)
+
 	def test_truck_over_held_refused(self):
 		b, so, r = self._round(buyer(), GRADE, 100)
 		frappe.set_user(harvest_manager())
