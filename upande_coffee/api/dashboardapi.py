@@ -614,26 +614,54 @@ def get_milling(from_date=None, to_date=None, season=None, grower=None, parchmen
 
 	def g(item):
 		return by_grade.setdefault(grades.get(item, item), {"grade": grades.get(item, item), "milled_kg": 0.0,
-			"dispatched_kg": 0.0, "in_store_kg": 0.0})
+			"dispatched_kg": 0.0, "in_store_kg": 0.0, "og_milled_kg": 0.0, "og_dispatched_kg": 0.0, "og_in_store_kg": 0.0})
+
+	# ours (estate) vs outgrowers: by who owns the outturn the coffee was milled from
+	from upande_coffee.ownership import (_all_outgrower_lots, _outturn_by_number, clean_warehouses, internal_customers,
+		is_outgrower_outturn, outturn_of_batch)
+
+	internal = internal_customers()
+	og_of = {}
+
+	def is_og(ot):
+		if not ot:
+			return False
+		if ot not in og_of:
+			og_of[ot] = bool(frappe.db.exists("Outturn Statement", ot)) and is_outgrower_outturn(
+				frappe.get_doc("Outturn Statement", ot), internal)
+		return og_of[ot]
 
 	if outturns:
+		og_names = {o.name for o in outturns if is_og(o.name)}
 		for r in frappe.get_all("Outturn Details", filters={"parent": ["in", [o.name for o in outturns]],
-				"parenttype": "Outturn Statement"}, fields=["item_code", "grade", "net_weight"]):
-			g(r.item_code or r.grade)["milled_kg"] += flt(r.net_weight)
+				"parenttype": "Outturn Statement"}, fields=["parent", "item_code", "grade", "net_weight"]):
+			row = g(r.item_code or r.grade)
+			row["milled_kg"] += flt(r.net_weight)
+			if r.parent in og_names:
+				row["og_milled_kg"] += flt(r.net_weight)
 	if grades:
 		dn_f = _between(_bu_filters("Delivery Note", {"docstatus": 1}), "posting_date", from_date, to_date)
 		dns = frappe.get_all("Delivery Note", filters=dn_f, pluck="name")
 		if dns:
 			for r in frappe.get_all("Delivery Note Item", filters={"parent": ["in", dns], "item_code": ["in", list(grades)]},
-					fields=["item_code", {"SUM": "stock_qty", "as": "qty"}], group_by="item_code"):
-				g(r.item_code)["dispatched_kg"] += flt(r.qty)
-		from upande_coffee.ownership import clean_warehouses
-
+					fields=["item_code", "stock_qty", "batch_no", "custom_outturn_number"]):
+				row = g(r.item_code)
+				row["dispatched_kg"] += flt(r.stock_qty)
+				ot = _outturn_by_number(r.custom_outturn_number) or outturn_of_batch(r.batch_no)
+				if is_og(ot):
+					row["og_dispatched_kg"] += flt(r.stock_qty)
 		store = clean_warehouses()
 		if store:
 			for b in frappe.get_all("Bin", filters={"warehouse": ["in", store], "item_code": ["in", list(grades)], "actual_qty": ["!=", 0]},
 					fields=["item_code", "actual_qty"]):
 				g(b.item_code)["in_store_kg"] += flt(b.actual_qty)
+			for lot in _all_outgrower_lots(internal):
+				if lot["item"] in grades:
+					g(lot["item"])["og_in_store_kg"] += flt(lot["qty"])
+	for row in by_grade.values():
+		for k in ("milled_kg", "dispatched_kg", "in_store_kg"):
+			row["og_" + k] = flt(min(row["og_" + k], row[k]) if row[k] > 0 else row["og_" + k], 3)
+			row["ours_" + k] = flt(row[k] - row["og_" + k], 3)
 	stock = sorted(by_grade.values(), key=lambda r: -(r["milled_kg"] + r["in_store_kg"]))
 
 	return {

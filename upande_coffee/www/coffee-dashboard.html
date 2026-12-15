@@ -221,6 +221,10 @@ a{color:inherit}
 .tbl tr.short td{background:#fdf6ec}
 .tbl .num{text-align:right;font-family:var(--mono);font-size:12.5px}
 .tblwrap{overflow-x:auto}
+.tbl--split tr.grp th{text-align:center;border-bottom:1px solid var(--hairline);padding-bottom:5px}
+.tbl--split tr.grp th+th,.tbl--split td:nth-child(3n+2),.tbl--split tr:not(.grp) th:nth-child(3n+2){border-left:1px solid var(--hairline)}
+.tbl--split td.tot{font-weight:600;color:var(--ink)}
+.tbl--split tr.sum td{font-weight:600;color:var(--ink);border-top:1px solid var(--ink-mute)}
 .tblwrap--scroll{max-height:max(420px,calc(100vh - 230px));overflow-y:auto}
 .tblwrap--scroll thead th{position:sticky;top:0;z-index:1;background:var(--surface-2);padding-top:6px}
 .bkrows{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
@@ -1040,8 +1044,9 @@ body.sb-collapsed{--sbw:64px}
       </div>
     </div>
     <div class="card card--padded">
-      <div class="card__head"><h3>Milled &amp; Dispatched Stock</h3><div class="meta">by grade · milled and dispatched in this range, in store now</div></div>
-      <div class="tblwrap"><table class="tbl"><thead><tr><th>Grade</th><th class="num">Milled kg</th><th class="num">Dispatched kg</th><th class="num">In clean store kg</th></tr></thead><tbody id="m-stock"></tbody></table></div>
+      <div class="card__head"><h3>Milled &amp; Dispatched Stock</h3><div class="meta">by grade · ours (estate) and outgrowers' · milled and dispatched in this range, in store now</div></div>
+      <div class="tblwrap"><table class="tbl tbl--split"><thead><tr class="grp"><th></th><th colspan="3">Milled kg</th><th colspan="3">Dispatched kg</th><th colspan="3">In clean store kg</th></tr>
+        <tr><th>Grade</th><th class="num">Ours</th><th class="num">Outgrowers</th><th class="num">Total</th><th class="num">Ours</th><th class="num">Outgrowers</th><th class="num">Total</th><th class="num">Ours</th><th class="num">Outgrowers</th><th class="num">Total</th></tr></thead><tbody id="m-stock"></tbody></table></div>
     </div>
     <div class="card card--padded">
       <div class="card__head"><h3>Outturn Statements</h3><div class="meta" id="m-outcnt"></div></div>
@@ -1861,10 +1866,17 @@ function loadMilled() {
         k.draft_outturns ? k.draft_outturns + " <small>to submit</small>" : null, "flat") +
       kpiCard("Dispatched", n(k.dispatched_kg), "kg clean on delivery notes", null) +
       kpiCard("In Clean Store", n(k.in_store_kg), "kg milled, not yet dispatched", null);
-    $("m-stock").innerHTML = (d.stock_by_grade || []).map(function (r) {
-      return "<tr><td>" + esc(r.grade) + '</td><td class="num">' + n(r.milled_kg) + '</td><td class="num">' +
-        n(r.dispatched_kg) + '</td><td class="num">' + n(r.in_store_kg) + "</td></tr>";
-    }).join("") || '<tr><td colspan="4"><div class="emptybox">No milled coffee.</div></td></tr>';
+    var SPLIT = ["milled_kg", "dispatched_kg", "in_store_kg"], tot = {};
+    var cells = function (r) {
+      return SPLIT.map(function (k) {
+        return '<td class="num">' + n(r["ours_" + k] || 0) + '</td><td class="num">' + n(r["og_" + k] || 0) + '</td><td class="num tot">' + n(r[k] || 0) + "</td>";
+      }).join("");
+    };
+    var rows = d.stock_by_grade || [];
+    rows.forEach(function (r) { SPLIT.forEach(function (k) { ["", "ours_", "og_"].forEach(function (p) { tot[p + k] = (tot[p + k] || 0) + (r[p + k] || 0); }); }); });
+    $("m-stock").innerHTML = rows.length ? rows.map(function (r) { return "<tr><td>" + esc(r.grade) + "</td>" + cells(r) + "</tr>"; }).join("") +
+      '<tr class="sum"><td>Total</td>' + cells(tot) + "</tr>"
+      : '<tr><td colspan="10"><div class="emptybox">No milled coffee.</div></td></tr>';
     $("m-bookcnt").textContent = (d.bookings || []).length + " bookings";
     $("m-book").innerHTML = (d.bookings || []).map(function (r) {
       return "<tr><td>" + esc(r.outturn_number || r.name) + "</td><td>" + esc(r.grower || "Endebess Coffee Estate") + "</td><td>" +
