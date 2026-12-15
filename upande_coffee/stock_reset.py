@@ -227,6 +227,13 @@ def plan(targets, company, keep_outgrower=True):
 
 def _post(lines, company, posting_date, posting_time, remarks):
 	s = frappe.get_cached_doc("Coffee Settings")
+	# a lot held for a buyer cannot be counted down out of the estate store
+	from upande_coffee.api.contractapi import held_lots_message
+
+	msg = held_lots_message([l["batch"] for l in lines
+		if l["batch"] and l["warehouse"] == s.milled_store_warehouse and l["count"] < l["system"]])
+	if msg:
+		frappe.throw(msg)
 	sr = frappe.new_doc("Stock Reconciliation")
 	sr.company = company
 	sr.purpose = "Stock Reconciliation"

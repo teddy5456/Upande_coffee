@@ -485,6 +485,17 @@ def on_submit_create_milled_stock(doc, method):
     )
 
 
+def before_cancel_check_holds(doc, method):
+    """An outturn's lots cannot be taken out of the estate store while a contract holds them."""
+    from upande_coffee.api.contractapi import held_lots_message
+
+    batches = {f"{doc.name}-{g}" for row in (doc.table_cyvh or []) if row.grade
+        for g in (row.grade, GRADE_ITEM_MAP.get(row.grade, row.grade))}
+    msg = held_lots_message(sorted(batches))
+    if msg:
+        frappe.throw(_("Cannot cancel {0}. {1}. Release the lots first.").format(doc.name, msg))
+
+
 def on_cancel_reverse_milled_stock(doc, method):
     """On cancel: find and cancel the linked milling stock entry."""
     # Try new-style remarks first (uses doc.name)

@@ -294,3 +294,116 @@ def allocate(customer, contract, prices, lots):
 			frappe.db.rollback()  # the server already ended the transaction (deadlock / snapshot error)
 		raise
 	return so.name
+
+
+def _contract_orders(contract):
+	"""[{name, customer, currency}] of the contract's submitted orders, oldest first."""
+	return frappe.get_all("Sales Order", filters={"custom_coffee_contract": contract, "custom_coffee_sale": 1, "docstatus": 1},
+		fields=["name", "customer", "currency"], order_by="creation asc")
+
+
+def _row_batch(so_detail):
+	"""The batch a row ever reserved (any Stock Reservation Entry, cancelled included): a fully
+	released row has no live reservation left to read it from."""
+	return frappe.db.sql("""select sbe.batch_no from `tabSerial and Batch Entry` sbe
+		join `tabStock Reservation Entry` sre on sbe.parent = sre.name
+		where sbe.parenttype = 'Stock Reservation Entry' and sre.voucher_type = 'Sales Order'
+			and sre.voucher_detail_no = %s order by sre.creation desc limit 1""", so_detail)
+
+
+@frappe.whitelist()
+def contract_status(contract):
+	"""A contract as the buyer sees it: one entry per lot row over all its orders, and totals by grade.
+	held_kg = row qty (what was allocated); dispatched_kg = row delivered qty; released_kg = qty given back
+	= qty - delivered - still reserved (derived from the row's live reservation, nothing stored);
+	left_kg = held - dispatched - released. grades count dispatched + left (what the buyer still owes for)."""
+	frappe.has_permission("Sales Order", "read", throw=True)
+	orders = _contract_orders(contract)
+	if not orders:
+		frappe.throw(_("No contract {0}.").format(contract))
+	names = {}
+	lots = []
+	for o in orders:
+		for r in frappe.get_all("Sales Order Item", filters={"parent": o.name, "parenttype": "Sales Order"},
+				fields=["name", "item_code", "item_name", "qty", "rate", "delivered_qty"], order_by="idx asc"):
+			lot = row_lot(r.name)
+			batch = lot["batch"] or (_row_batch(r.name) or [[None]])[0][0]
+			qty, delivered = flt(r.qty, PRECISION), flt(r.delivered_qty, PRECISION)
+			released = max(flt(qty - delivered - lot["held_kg"], PRECISION), 0)
+			lots.append({"sales_order": o.name, "so_detail": r.name, "batch": batch,
+				"outturn": lot_outturn(batch, r.item_code) if batch else None, "grade": r.item_name or r.item_code,
+				"rate": flt(r.rate), "held_kg": qty, "dispatched_kg": delivered, "released_kg": released,
+				"left_kg": flt(qty - delivered - released, PRECISION)})
+	grades = {}
+	for l in lots:
+		g = grades.setdefault((l["grade"], l["rate"]), {"grade": l["grade"], "rate": l["rate"], "kg": 0})
+		g["kg"] = flt(g["kg"] + l["held_kg"] - l["released_kg"], PRECISION)
+	grades = [dict(g, value=flt(g["kg"] * g["rate"], 2)) for g in grades.values()]
+	return {"contract": contract, "customer": orders[0].customer, "currency": orders[0].currency,
+		"orders": [o.name for o in orders], "lots": lots, "grades": grades,
+		"done": all(l["left_kg"] <= 0.001 for l in lots)}
+
+
+@frappe.whitelist(methods=["POST"])
+def release_lot(so_detail, kg=None):
+	"""Give back kg (default: all that is left) of one contract lot: cancels the row's reservation and, when
+	kg remains, reserves the remainder again on the same batch. Closes each order whose rows are all done.
+	Returns contract_status. (Sales Order's "Update Items" is not used: it re-creates reservations without batches.)"""
+	from erpnext.selling.doctype.sales_order.sales_order import update_status
+
+	frappe.has_permission("Sales Order", "submit", throw=True)
+	row = frappe.db.get_value("Sales Order Item", so_detail, ["parent", "item_code", "warehouse", "stock_qty", "stock_uom"], as_dict=True)
+	so = frappe.db.get_value("Sales Order", row.parent, ["docstatus", "custom_coffee_sale", "custom_coffee_contract", "company"], as_dict=True) if row else None
+	if not so or so.docstatus != 1 or not so.custom_coffee_sale:
+		frappe.throw(_("{0} is not a row of a contract order.").format(so_detail))
+	lot = row_lot(so_detail)
+	if not lot["batch"]:
+		frappe.throw(_("Nothing is held on this row."))
+	frappe.db.sql("select name from `tabBatch` where name = %s for update", lot["batch"])
+	lot = row_lot(so_detail)
+	left = lot["held_kg"]
+	kg = left if kg in (None, "") else flt(kg, PRECISION)
+	if kg <= 0 or kg > left + 10 ** -PRECISION:
+		frappe.throw(_("Lot {0}: release between 0 and {1} kg ({2} kg asked).").format(lot["batch"], left, kg))
+	remain = flt(left - kg, PRECISION)
+
+	frappe.db.savepoint("coffee_release")
+	try:
+		for name in frappe.get_all("Stock Reservation Entry", filters={"voucher_type": "Sales Order",
+				"voucher_detail_no": so_detail, "docstatus": 1}, pluck="name"):
+			frappe.get_doc("Stock Reservation Entry", name).cancel()
+		if remain > 0:
+			free = next((l["free_kg"] for l in _lots([lot["batch"]]) if l["batch"] == lot["batch"]), remain)
+			sre = frappe.new_doc("Stock Reservation Entry")
+			sre.update({"item_code": row.item_code, "warehouse": row.warehouse, "has_serial_no": 0, "has_batch_no": 1,
+				"voucher_type": "Sales Order", "voucher_no": row.parent, "voucher_detail_no": so_detail,
+				"available_qty": free, "voucher_qty": row.stock_qty, "reserved_qty": remain,
+				"company": so.company, "stock_uom": row.stock_uom, "reservation_based_on": "Serial and Batch"})
+			sre.append("sb_entries", {"batch_no": lot["batch"], "qty": remain, "warehouse": row.warehouse})
+			sre.insert()
+			sre.submit()
+	except Exception:
+		try:
+			frappe.db.rollback(save_point="coffee_release")
+		except Exception:
+			frappe.db.rollback()
+		raise
+
+	status = contract_status(so.custom_coffee_contract)
+	for order in status["orders"]:
+		mine = [l for l in status["lots"] if l["sales_order"] == order]
+		if mine and all(l["left_kg"] <= 0.001 for l in mine) and frappe.db.get_value("Sales Order", order, "status") != "Closed":
+			update_status("Closed", order)
+	return contract_status(so.custom_coffee_contract)
+
+
+def held_lots_message(batches):
+	"""None, or "Held for {customer} on contract {contract} ({order}): {batch} {kg} kg, ..." naming every hold on
+	these batches in the estate store. Called before the app's own stock moves out of the store (outturn cancel,
+	stock reset); the caller throws it. No batches: no query."""
+	if not batches:
+		return None
+	holds = _holds(_store(), list(batches))
+	parts = [f"Held for {h['customer']} on contract {h['contract']} ({h['sales_order']}): {b} {h['kg']} kg"
+		for b in batches for h in holds.get(b, [])]
+	return ", ".join(parts) or None

@@ -311,3 +311,101 @@ class TestAllocate(IntegrationTestCase):
 		self.assertEqual(contractapi.next_contract_ref(c, on_date="2026-02-01"), "TEST-2025-2")
 		# outside the active season: calendar year, and the January contract is not in it before January
 		self.assertEqual(contractapi.next_contract_ref(c, on_date="2025-06-01"), "TEST-2025-1")
+
+
+def _truck(so_name, kg):
+	"""A submitted Delivery Note taking kg from the order's reserved lot (stands in for Task 4's load_truck)."""
+	from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note
+
+	user = frappe.session.user
+	frappe.set_user("Administrator")  # the Serial and Batch Bundle needs stock rights the manager lacks (Task 4 handles that)
+	try:
+		dn = make_delivery_note(so_name, kwargs={"for_reserved_stock": 1})
+		dn.items[0].qty = kg
+		dn.insert(ignore_permissions=True)
+		dn.submit()
+	finally:
+		frappe.set_user(user)
+	return dn
+
+
+class TestContractStatus(IntegrationTestCase):
+	def setUp(self):
+		frappe.db.savepoint("contract_test")
+		after_migrate()
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		try:
+			frappe.db.rollback(save_point="contract_test")
+		except Exception:
+			frappe.db.rollback()
+
+	def _allocated(self, kg=200, lot_kg=300):
+		b = make_lot(estate_outturn(), GRADE, lot_kg)
+		c = buyer()
+		frappe.set_user(harvest_manager())
+		so = contractapi.allocate(c, "TEST-1", {GRADE: 4.5}, [{"batch": b, "kg": kg}])
+		return b, c, so, frappe.db.get_value("Sales Order Item", {"parent": so}, "name")
+
+	def test_status_after_allocate(self):
+		b, c, so, row = self._allocated()
+		st = contractapi.contract_status("TEST-1")
+		self.assertEqual([(l["held_kg"], l["dispatched_kg"], l["released_kg"], l["left_kg"]) for l in st["lots"]], [(200, 0, 0, 200)])
+		self.assertEqual((st["customer"], st["orders"], st["done"]), (c, [so], False))
+		self.assertEqual(st["lots"][0]["batch"], b)
+		self.assertEqual(st["grades"], [{"grade": "Coffee Grade AA", "rate": 4.5, "kg": 200, "value": 900}])
+
+	def test_release_part_frees_it(self):
+		b, c, so, row = self._allocated()
+		st = contractapi.release_lot(row, 50)
+		lot = next(l for l in contractapi.estate_lots() if l["batch"] == b)
+		self.assertEqual((lot["held_kg"], lot["free_kg"]), (150, 150))
+		self.assertEqual((st["lots"][0]["released_kg"], st["lots"][0]["left_kg"], st["done"]), (50, 150, False))
+		self.assertEqual(contractapi.contract_status("TEST-1")["lots"][0]["left_kg"], 150)
+		self.assertEqual(frappe.db.get_value("Sales Order", so, "status") == "Closed", False)
+
+	def test_release_more_than_left_refused(self):
+		b, c, so, row = self._allocated()
+		with self.assertRaises(frappe.ValidationError):
+			contractapi.release_lot(row, 250)
+
+	def test_release_after_partial_truck(self):
+		b, c, so, row = self._allocated()
+		_truck(so, 120)
+		st = contractapi.release_lot(row)
+		lot = st["lots"][0]
+		self.assertEqual((lot["dispatched_kg"], lot["released_kg"], lot["left_kg"]), (120, 80, 0))
+		self.assertTrue(st["done"])
+		self.assertEqual(frappe.db.get_value("Sales Order", so, "status"), "Closed")
+		free = next(l for l in contractapi.estate_lots() if l["batch"] == b)
+		self.assertEqual(free["held_kg"], 0)
+
+	def test_held_lot_blocks_outturn_cancel_with_contract_name(self):
+		b, c, so, row = self._allocated()
+		msg = contractapi.held_lots_message([b])
+		self.assertIn("TEST-1", msg)
+		self.assertIn(c, msg)
+		self.assertIn(so, msg)
+		self.assertIsNone(contractapi.held_lots_message([]))
+
+	def test_free_lot_has_no_message(self):
+		b = make_lot(estate_outturn(), GRADE, 300)
+		self.assertIsNone(contractapi.held_lots_message([b]))
+
+	def test_outturn_cancel_blocked_when_lot_held(self):
+		from upande_coffee.upande_coffee.doctype.outturn_statement.outturn_statement import before_cancel_check_holds
+
+		b, c, so, row = self._allocated()
+		doc = frappe.get_doc("Outturn Statement", estate_outturn())
+		with self.assertRaisesRegex(frappe.ValidationError, "TEST-1"):
+			before_cancel_check_holds(doc, "before_cancel")
+
+	def test_stock_reset_blocked_when_lot_held(self):
+		from upande_coffee import stock_reset
+
+		b, c, so, row = self._allocated()
+		frappe.set_user("Administrator")  # the reset is an admin script
+		line = {"item": GRADE, "warehouse": estate_store(), "batch": b, "system": 300, "count": 100}
+		with self.assertRaisesRegex(frappe.ValidationError, "TEST-1"):
+			stock_reset._post([line], frappe.db.get_value("Warehouse", estate_store(), "company"), today(), "23:59:00", "t")
