@@ -93,6 +93,8 @@ class DryingAssignment(Document):
 
         if self.docstatus == 1:
             return  # a submitted batch is off the tables: its rows are history, not a placement
+        if self.flags.skip_capacity or frappe.flags.skip_drying_capacity:
+            return  # the one-off draft clean-up: this coffee was placed before, only the capacity re-check is skipped
 
         for drying_table, rows in wanted.items():
             capacity = _table_capacity(drying_table)
