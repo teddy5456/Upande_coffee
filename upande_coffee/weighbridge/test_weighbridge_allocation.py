@@ -514,6 +514,7 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		so.flags.ignore_mandatory = True
 		so.custom_outturn_number = f"WBT{frappe.generate_hash(length=5)}"
 		so.insert()
+		so.submit()  # the weekly estate order is submitted (estate_order.py); intakes refuse draft bookings
 		return so
 
 	def test_auto_allocated_internal_intake_is_submitted(self):
@@ -557,7 +558,33 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		self.assertEqual((da.docstatus, da.drying_status, da.completed_drying), (1, "Completed", 1))
 		self.assertFalse(da.linked_repack_entry)  # every kg already left in the trip
 
-	def test_self_submitted_da_reverses_da_first_then_allocation(self):
+	def test_cancelling_closing_allocation_reopens_da(self):
+		# Cancelling the allocation undoes its take-off, even the trip that closed the batch.
+		da = make_da(["P1"])
+		table = da.table_assignments[0].drying_table
+		tables = frappe.db.get_single_value("Coffee Settings", "drying_tables_warehouse")
+		before, tables_before = bin_qty(P1, "BIN 1 - KL"), bin_qty(P1, tables)
+		t = push_ticket("Tables → storage bins", 3200, 2500)
+		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
+			drying_assignment=da.name)
+		d.submit()
+		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before + 700)
+		da.reload()
+		self.assertEqual(da.docstatus, 1)
+		entry = da.early_removals[0].stock_entry
+		frappe.get_doc(d.doctype, d.name).cancel()
+		da.reload()
+		self.assertEqual((da.docstatus, da.drying_status, da.completed_drying), (0, "In Progress", 0))
+		self.assertEqual(len(da.early_removals), 0)
+		self.assertEqual(frappe.db.get_value("Stock Entry", entry, "docstatus"), 2)
+		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before)
+		self.assertEqual(bin_qty(P1, tables), tables_before)  # the wet kg is back on the tables
+		self.assertEqual(takeoff.still_on(da)["P1"]["tables_on"], [table])
+		self.assertTrue(frappe.db.exists("Comment", {"reference_doctype": "Drying Assignment",
+			"reference_name": da.name, "content": ["like", f"%Reopened%{entry}%"]}))
+		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "To Allocate")
+
+	def test_cancelling_self_submitted_da_directly_reverses_everything(self):
 		da = make_da(["P1"])
 		table = da.table_assignments[0].drying_table
 		before = bin_qty(P1, "BIN 1 - KL")
@@ -565,22 +592,56 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
 			drying_assignment=da.name)
 		d.submit()
-		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before + 700)
-		frappe.db.savepoint("t5_da")
-		with self.assertRaisesRegex(frappe.ValidationError, "cancel it first"):
-			frappe.get_doc(d.doctype, d.name).cancel()
-		frappe.db.rollback(save_point="t5_da")  # as the failed request would
 		da.reload()
-		self.assertEqual(da.docstatus, 1)
 		entries = [r.stock_entry for r in da.early_removals] + [da.load_stock_entry]
 		self.assertEqual(len(entries), 2)
-		da.cancel()  # the normal path: the submitted allocation does not block it
+		da.cancel()  # the submitted allocation does not block it
 		self.assertEqual([frappe.db.get_value("Stock Entry", e, "docstatus") for e in entries], [2, 2])
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before)
 		d.reload()
 		d.cancel()  # the cancelled assignment is not edited; the ticket is free again
 		self.assertEqual(frappe.db.get_value("Weighbridge Ticket", t, "allocation_status"), "To Allocate")
 		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), before)
+
+	def test_cancel_refused_when_a_later_trip_closed_the_da(self):
+		frappe.db.delete("Coffee Bin Setting", {"parent": "Coffee Settings"})  # bin type check off
+		da = make_da(["P1", "P2"])
+		table = da.table_assignments[0].drying_table
+		t1 = push_ticket("Tables → storage bins", 3200, 2500)
+		d1 = alloc(t1, [{"coffee_type": "P1", "qty_kg": 700, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
+			drying_assignment=da.name)
+		d1.submit()
+		t2 = push_ticket("Tables → storage bins", 3000, 2600)
+		alloc(t2, [{"coffee_type": "P2", "qty_kg": 400, "warehouse": "BIN 1 - KL", "emptied_tables": table}],
+			drying_assignment=da.name).submit()
+		da.reload()
+		self.assertEqual(da.docstatus, 1)
+		with self.assertRaisesRegex(frappe.ValidationError, t2):
+			frappe.get_doc(d1.doctype, d1.name).cancel()
+
+	def test_two_types_on_one_truck_both_undone_on_cancel(self):
+		from upande_coffee import parchment
+
+		frappe.db.delete("Coffee Bin Setting", {"parent": "Coffee Settings"})  # bin type check off
+		p2 = parchment.item_for_type(parchment.parchment_type_for("P2"))
+		da = make_da(["P1", "P2"])
+		table = da.table_assignments[0].drying_table
+		b1, b2 = bin_qty(P1, "BIN 1 - KL"), bin_qty(p2, "BIN 3 - KL")
+		t = push_ticket("Tables → storage bins", 3200, 2500)  # net 700
+		d = alloc(t, [{"coffee_type": "P1", "qty_kg": 400, "warehouse": "BIN 1 - KL", "emptied_tables": table},
+			{"coffee_type": "P2", "qty_kg": 300, "warehouse": "BIN 3 - KL", "emptied_tables": table}],
+			drying_assignment=da.name)
+		d.submit()
+		da.reload()
+		self.assertEqual([(r.coffee_type, r.weighbridge_ticket) for r in da.early_removals], [("P1", t), ("P2", t)])
+		self.assertEqual(da.docstatus, 1)  # the second row closed it
+		entries = [r.stock_entry for r in da.early_removals]
+		self.assertEqual(bin_qty(P1, "BIN 1 - KL"), b1 + 400)
+		frappe.get_doc(d.doctype, d.name).cancel()
+		da.reload()
+		self.assertEqual((da.docstatus, len(da.early_removals)), (0, 0))
+		self.assertEqual([frappe.db.get_value("Stock Entry", e, "docstatus") for e in entries], [2, 2])
+		self.assertEqual((bin_qty(P1, "BIN 1 - KL"), bin_qty(p2, "BIN 3 - KL")), (b1, b2))
 
 	def test_two_types_on_one_item_both_must_come_off(self):
 		from upande_coffee import parchment
@@ -796,7 +857,8 @@ class IntegrationTestWeighbridgeAllocation(IntegrationTestCase):
 			setup.ensure_print_defaults()
 			url = frappe.db.get_single_value("Sensor Settings", "print_logo", cache=False)
 			self.assertTrue(url)
-			f = frappe.get_doc("File", {"file_url": url})
+			# the same public URL can also back a copy attached elsewhere (Coffee Settings' weighbridge tab)
+			f = frappe.get_doc("File", {"file_url": url, "attached_to_doctype": "Sensor Settings"})
 			self.assertEqual((f.is_private, f.attached_to_doctype, f.attached_to_name),
 				(0, "Sensor Settings", "Sensor Settings"))
 			self.assertEqual(f.get_content(), app_bytes)

@@ -166,6 +166,11 @@ def _daily(bins, from_date, to_date, only=None):
 			awaiting[(t.posting_date, loc)] = awaiting.get((t.posting_date, loc), 0) + 1
 			days.setdefault((t.posting_date, loc), blank())
 	opening = _opening(bins, from_date)
+	# a bin holding coffee but quiet in the range still shows its balance on the first day
+	quiet = {wh for _d, wh in days}
+	for wh, qty in opening.items():
+		if abs(qty) > 0.001 and wh not in quiet:
+			days[(getdate(from_date), wh)] = blank()
 	data = []
 	running = dict(opening)
 	for (date, wh), d in sorted(days.items(), key=lambda kv: (kv[0][1], kv[0][0])):
