@@ -637,6 +637,35 @@ body.sb-collapsed{--sbw:64px}
 .minitbl tr.click{cursor:pointer}.minitbl tr.click:hover td{background:rgba(10,10,10,.03)}
 .minitbl a{color:var(--acc-600);text-decoration:none}
 .note{background:#f6f1e7;border-radius:10px;padding:10px 12px;font:400 12px var(--meta);color:var(--ink-3);margin-top:10px}
+/* dispatch note editor (popup) */
+.dxm-bg{position:fixed;inset:0;background:rgba(10,10,10,.34);z-index:90;display:none}
+.dxm{position:fixed;inset:3vh 3vw;max-width:1240px;margin:0 auto;background:var(--surface);border-radius:16px;z-index:91;display:none;flex-direction:column;box-shadow:0 24px 70px rgba(10,10,10,.28);overflow:hidden}
+.dxm.on,.dxm-bg.on{display:flex}
+.dxm__hd{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 26px 14px;border-bottom:1px solid var(--hairline);background:var(--surface-2)}
+.dxm__hd h2{font:600 20px var(--sans);margin:2px 0 4px;letter-spacing:-.3px}
+.dxm__hd .meta{font:400 12px var(--sans);color:var(--ink-mute)}
+.dxm__tabs{display:flex;gap:6px;align-items:center}
+.dxm__tabs .dxtab{border:0;background:transparent;font:600 12px var(--sans);color:var(--ink-mute);padding:8px 14px;border-radius:999px;cursor:pointer}
+.dxm__tabs .dxtab.on{background:var(--ink);color:#fafaf6}
+.dxm__body{flex:1;overflow:auto;padding:20px 26px}
+.dxm__pv{flex:1;display:none;background:#e9e7e0}
+.dxm__pv iframe{width:100%;height:100%;border:0;background:#fff}
+.dxm.pv .dxm__body{display:none}.dxm.pv .dxm__pv{display:block}
+.dxm__ft{display:flex;align-items:center;gap:10px;padding:14px 26px;border-top:1px solid var(--hairline);background:var(--surface-2);flex-wrap:wrap}
+.dxm__ft .need{flex:1;font:500 12px var(--sans);color:var(--ink-mute)}
+.dxm__ft .need b{color:var(--neg);font-weight:600}
+.dxm h4{font:600 13px var(--sans);margin:18px 0 8px}
+.dxm .growers{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 4px}
+.dxm .growers span{border:1px solid var(--hairline);background:var(--surface-2);border-radius:999px;padding:5px 12px;font:500 11.5px var(--sans)}
+.dxm .growers b{font-weight:600;margin-left:6px}
+.dxm .addbar{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1.4fr) auto;gap:10px;align-items:end;margin-bottom:12px}
+.dxm .addbar .field{margin:0}
+.dxm input.num{width:84px;border:1px solid var(--hairline);border-radius:8px;padding:6px 8px;font:600 12.5px var(--sans);text-align:right;background:var(--surface)}
+.dxm input.num.over{border-color:var(--neg);color:var(--neg)}
+.dxm .rm{border:0;background:transparent;color:var(--ink-mute);cursor:pointer;font-size:15px;padding:2px 6px}
+.dxm .rm:hover{color:var(--neg)}
+.dxm .ro input,.dxm .ro select{pointer-events:none;opacity:.75}
+@media (max-width:760px){.dxm{inset:0;border-radius:0}.dxm .addbar{grid-template-columns:1fr}.dxm__hd,.dxm__body,.dxm__ft{padding-left:14px;padding-right:14px}}
 /* outgrowers */
 .ogbar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
 .ogbar .combo{width:220px;flex:none}
@@ -771,6 +800,7 @@ body.sb-collapsed{--sbw:64px}
     <button class="snav" data-view="sundryer"><svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M5 20V11l7-5 7 5v9"/><circle cx="12" cy="3" r="1.2"/><path d="M9 20v-5h6v5"/></svg><span>Sun Dryer</span></button>
     <button class="snav" data-view="dryingops"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg><span>Drying Ops</span></button>
     <button class="snav" data-view="milling"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 10v6M4.22 4.22l4.24 4.24m7.08 7.08l4.24 4.24M1 12h6m10 0h6M4.22 19.78l4.24-4.24m7.08-7.08l4.24-4.24"/></svg><span>Milling</span></button>
+    <button class="snav" data-view="dispatch" title="Clean coffee leaving the mill: dispatch notes, trucks, weighbridge"><svg viewBox="0 0 24 24"><path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Dispatch</span></button>
     <button class="snav" data-view="transfers"><svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span>Transfers</span></button>
     <button class="snav" data-view="stock"><svg viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><rect x="1" y="3" width="22" height="5" rx="1"/><line x1="10" y1="12" x2="14" y2="12"/></svg><span>Stock</span></button>
     <button class="snav" data-view="sales" title="Hold estate lots for buyers, load trucks, release"><svg viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span>Estate Sales</span></button>
@@ -1210,6 +1240,18 @@ body.sb-collapsed{--sbw:64px}
   <div class="drawer__body" id="dr-body"></div>
 </aside>
 
+<div class="dxm-bg" id="dxm-bg"></div>
+<section class="dxm" id="dxm" role="dialog" aria-modal="true" aria-labelledby="dxm-title">
+  <div class="dxm__hd">
+    <div><div class="pagehead__eyebrow" id="dxm-kind">Dispatch note</div><h2 id="dxm-title">New dispatch note</h2><div class="meta" id="dxm-meta"></div></div>
+    <div class="dxm__tabs"><button class="dxtab on" data-dxtab="edit">Edit</button><button class="dxtab" data-dxtab="preview">Preview</button>
+      <button class="iconbtn" id="dxm-x" title="Close" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+  </div>
+  <div class="dxm__body" id="dxm-body"></div>
+  <div class="dxm__pv" id="dxm-pv"></div>
+  <div class="dxm__ft" id="dxm-ft"></div>
+</section>
+
 <div class="view" id="v-weighbridge">
   <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Field</div>
   <h1 class="pagehead__title">Pickup Weights</h1><p class="pagehead__sub">Type pickup weights by hand when the weighbridge is down, and drive the approval workflow. Weighed loads come in on the <a href="/coffee-weighbridge">Weighbridge</a> page.</p></div>
@@ -1270,6 +1312,24 @@ body.sb-collapsed{--sbw:64px}
       <div class="card__head"><h3>Recent Outturn Statements</h3><div class="meta" id="ml-cnt"></div></div>
       <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Grower</th><th class="num">In kg</th><th class="num">Out kg</th><th class="num">Loss %</th></tr></thead><tbody id="ml-recent"></tbody></table></div>
     </div>
+  </div>
+</div>
+
+<div class="view" id="v-dispatch">
+  <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Dry Mill</div>
+  <h1 class="pagehead__title">Dispatch</h1><p class="pagehead__sub">After milling: clean coffee leaving the mill · make the note, put the truck on it, print it, submit when the truck leaves</p></div>
+  <div class="pagehead__tools"><button class="btn" id="dx-new">+ New dispatch note</button></div></div>
+  <div id="dx-err"></div>
+  <div class="kpi-grid" id="dx-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
+  <div class="card card--padded">
+    <div class="card__head"><h3>Ready to Dispatch</h3><div class="meta">milled outturns with clean coffee still in store</div></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Owner</th><th>Milled</th><th class="num">Clean kg</th><th class="num">Dispatched kg</th><th class="num">Still to send kg</th><th class="num">In store kg</th><th>Next step</th><th></th></tr></thead><tbody id="dx-ready"></tbody></table></div>
+  </div>
+  <div class="card card--padded" style="margin-top:16px">
+    <div class="card__head"><h3>Dispatch Notes</h3><div class="meta">drafts, and notes submitted in the date range · weighbridge difference over the tolerance in red</div></div>
+    <div class="ogbar"><input type="search" id="dx-search" placeholder="Search by note, customer, outturn, vehicle or permit">
+      <select id="dx-state"><option value="">All notes</option><option value="0">Drafts</option><option value="1">Submitted</option></select></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Note</th><th>Date</th><th>Customer</th><th>Outturns</th><th class="num">Bags</th><th class="num">kg</th><th>Truck</th><th>Permit</th><th>Weighbridge</th><th>Status</th><th></th></tr></thead><tbody id="dx-notes"></tbody></table></div>
   </div>
 </div>
 
@@ -2888,7 +2948,7 @@ function makeSearchable(sel) {
   inp.addEventListener("focus", function () {
     // pull latest data the moment they engage, but never inside Outturn Journey:
     // reloading it rebuilds the booking and throws away a half-filled load/outturn form
-    if (!inp.closest("#v-journey")) refreshActiveView();
+    if (!inp.closest("#v-journey, .dxm")) refreshActiveView();
     inp.value = "";
     render("");
   });
@@ -2949,7 +3009,7 @@ function upgradeSelects() {
 /* ── view router ─────────────────────────────────────────────────────────── */
 var VIEW_LOADERS = { bookings: loadBookings, weighbridge: loadWeighbridge,
                      dryingops: loadDryingOps, transfers: loadTransfers, milling: loadMilling,
-                     stock: loadStock, calendar: loadCalendar, outgrowers: loadOutgrowers,
+                     stock: loadStock, calendar: loadCalendar, outgrowers: loadOutgrowers, dispatch: loadDispatchPage,
                      sundryer: loadSunDryer, journey: loadJourney, sales: loadSales };
 var viewLoaded = {};
 document.querySelectorAll(".snav[data-view]").forEach(function (b) {
@@ -3713,6 +3773,307 @@ $("cal-next").addEventListener("click", function () { CAL.month.setMonth(CAL.mon
 $("cal-today").addEventListener("click", function () { CAL.month = new Date(); CAL.month.setDate(1); CAL.month.setHours(0, 0, 0, 0); refreshCalendar(); });
 $("cal-grower").addEventListener("change", refreshCalendar);
 
+/* ── dispatch (after milling) ──────────────────────────────────────────── */
+var DX = { d: null };
+function loadDispatchPage() {
+  $("dx-err").innerHTML = "";
+  api("dispatchapi.get_board", ranges()).then(function (d) {
+    DX.d = d;
+    var t = d.totals || {};
+    $("dx-kpis").innerHTML =
+      kpiCard("Ready to Dispatch", n(t.ready_kg), "kg clean in store · " + n(t.ready_grower_kg) + " outgrowers' · " + n(t.ready_estate_kg) + " estate" +
+        (t.short_kg > 0.5 ? " · " + n(t.short_kg) + " kg not found in the store" : ""), null) +
+      kpiCard("Draft Notes", n(t.draft_count), n(t.draft_kg) + " kg waiting for a truck or to submit", null) +
+      kpiCard("Dispatched", n(t.sent_kg), "kg on " + n(t.sent_count) + " submitted notes in this range", null) +
+      kpiCard("Not Weighed Out", n(t.sent_unweighed), "submitted notes with no weighbridge ticket", null);
+    dxRender();
+  }).catch(function (e) { $("dx-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+function dxPrintUrl(name) {
+  return "/printview?doctype=Delivery%20Note&name=" + encodeURIComponent(name) + "&format=" + encodeURIComponent("Coffee Dispatch Note") + "&no_letterhead=1";
+}
+function dxRender() {
+  var d = DX.d; if (!d) return;
+  var ACT = { dispatch: "New dispatch note", sale: "Make sale note", open: "Open draft", sales: "Estate Sales" };
+  $("dx-ready").innerHTML = d.ready.map(function (r) {
+    var arg = r.action === "open" ? r.draft : r.outturn;
+    return "<tr><td>" + deskLink("outturn-statement", r.outturn, r.number) + (r.booking ? '<span class="sub"><a href="#" data-dxjr="' + esc(r.booking) + '">journey</a></span>' : "") +
+      "</td><td>" + esc(r.customer || "—") + '<span class="sub">' + (r.estate ? "Estate" : "Outgrower") + "</span></td><td>" + fd(r.milled) +
+      '</td><td class="num">' + n(r.clean_kg) + '</td><td class="num">' + n(r.gone_kg) + '</td><td class="num">' + n(r.left_kg) +
+      '</td><td class="num"><b style="font-weight:600">' + n(r.store_kg) + "</b>" +
+      (r.short_kg > 0.5 ? '<span class="sub" style="color:var(--neg)">' + n(r.short_kg) + " kg not found</span>" : "") +
+      (r.held_kg > 0.5 ? '<span class="sub">' + n(r.held_kg) + " held for buyers</span>" : "") +
+      "</td><td>" + esc(r.next) + (r.draft ? '<span class="sub">' + esc(r.draft) + "</span>" : "") +
+      (!r.estate && !r.charges ? '<span class="sub">charges not billed yet</span>' : "") +
+      "</td><td>" + (r.action === "none" ? "" : jrBtn("dx-" + r.action, ACT[r.action] || r.action, arg, r.action === "sales")) + "</td></tr>";
+  }).join("") || '<tr><td colspan="9"><div class="emptybox">Nothing milled is waiting in the store.</div></td></tr>';
+  if (d.ready.length) {
+    var rs = function (k) { return d.ready.reduce(function (a, r) { return a + (+r[k] || 0); }, 0); };
+    $("dx-ready").innerHTML += '<tr class="total"><td>Total · ' + d.ready.length + (d.ready.length === 1 ? " outturn" : " outturns") +
+      '</td><td></td><td></td><td class="num">' + n(rs("clean_kg")) + '</td><td class="num">' + n(rs("gone_kg")) + '</td><td class="num">' + n(rs("left_kg")) +
+      '</td><td class="num">' + n(rs("store_kg")) + "</td><td></td><td></td></tr>";
+  }
+  var q = ($("dx-search").value || "").toLowerCase(), st = $("dx-state").value;
+  var notes = d.notes.filter(function (x) {
+    if (st !== "" && String(x.docstatus) !== st) return false;
+    return !q || [x.name, x.customer_name, x.customer, x.outturns.join(" "), x.vehicle_no, x.driver_name, x.custom_dispatch_permit, x.ticket_no]
+      .join(" ").toLowerCase().indexOf(q) !== -1;
+  });
+  $("dx-notes").innerHTML = notes.map(function (x) {
+    var wb = x.weighbridge_ticket ? esc(x.ticket_no || x.weighbridge_ticket) + '<span class="sub' + (x.off ? '" style="color:var(--neg);font-weight:600' : "") + '">' +
+      n(x.truck_net_kg) + " kg net · " + (x.diff_kg > 0 ? "+" : "") + n(x.diff_kg) + " (" + n(x.diff_pct, 1) + "%)</span>" : '<span class="mute">not weighed</span>';
+    var state = x.docstatus === 0 ? chip("warn", x.missing.length ? "Draft · no truck" : "Draft")
+      : chip("counted", x.to_grower ? "Sent to grower" : (x.per_billed >= 99.9 ? "Sold · invoiced" : "Sold"));
+    var acts = '<a class="btn btn--sm btn--ghost" href="' + dxPrintUrl(x.name) + '" target="_blank">Print</a>' +
+      jrBtn("dx-open", x.docstatus === 0 ? "Open" : "View", x.name, x.docstatus !== 0);
+    return "<tr><td>" + deskLink("delivery-note", x.name) + "</td><td>" + fd(x.posting_date) + "</td><td>" + esc(x.customer_name || x.customer) +
+      '</td><td>' + esc(x.outturns.join(", ")) + '<span class="sub">' + esc(x.grades.join(" · ")) + '</span></td><td class="num">' + n(x.bags) +
+      (x.pockets ? '<span class="sub">+' + n(x.pockets) + " kg pockets</span>" : "") + '</td><td class="num">' + n(x.kg) +
+      "</td><td>" + (x.vehicle_no ? esc(x.vehicle_no) + '<span class="sub">' + esc(x.driver_name || "no driver") + "</span>" : '<span class="mute">—</span>') +
+      "</td><td>" + (x.custom_dispatch_permit ? esc(x.custom_dispatch_permit) : '<span class="mute">—</span>') +
+      (x.custom_dispatch_destination ? '<span class="sub">to ' + esc(x.custom_dispatch_destination) + "</span>" : "") +
+      "</td><td>" + wb + "</td><td>" + state + '</td><td style="white-space:nowrap">' + acts + "</td></tr>";
+  }).join("") || '<tr><td colspan="11"><div class="emptybox">No coffee dispatch notes' + (q || st ? " match." : " in this range.") + "</div></td></tr>";
+  if (notes.length) {
+    var ns = function (k) { return notes.reduce(function (a, x) { return a + (+x[k] || 0); }, 0); };
+    $("dx-notes").innerHTML += '<tr class="total"><td>Total · ' + notes.length + (notes.length === 1 ? " note" : " notes") +
+      '</td><td></td><td></td><td></td><td class="num">' + n(ns("bags")) + '</td><td class="num">' + n(ns("kg")) +
+      "</td><td></td><td></td><td></td><td></td><td></td></tr>";
+  }
+  dxWire();
+}
+function dxWire() {
+  document.querySelectorAll("#v-dispatch [data-act]").forEach(function (b) {
+    b.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      var act = b.dataset.act, arg = b.dataset.arg;
+      if (act === "dx-sales") { var s = document.querySelector('.snav[data-view="sales"]'); if (s) s.click(); return; }
+      if (act === "dx-open") return dxEditor(arg, { after: loadDispatchPage });
+      if (act === "dx-dispatch") return dxEditor(null, { outturn: arg, after: loadDispatchPage });
+      if (act === "dx-sale") {
+        b.disabled = true;
+        post("journeyapi.make_note", { outturn: arg, kind: act === "dx-sale" ? "sale" : "dispatch" }).then(function (r) {
+          var name = r && (r.name || r);
+          toast("Draft note " + name + " made: put the truck on it.");
+          loadDispatchPage();
+          dxEditor(name, { after: loadDispatchPage });
+        }).catch(function (e) { b.disabled = false; toast(e.message); });
+      }
+    });
+  });
+  document.querySelectorAll("#v-dispatch [data-dxjr]").forEach(function (a) {
+    a.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      var u = new URL(location.href); u.searchParams.set("so", a.dataset.dxjr); history.replaceState(null, "", u);
+      var j = document.querySelector('.snav[data-view="journey"]'); if (j) j.click();
+    });
+  });
+}
+/* ── dispatch note editor (popup): rows of outturn grades, several growers, truck, preview, PDF ── */
+var DXE = { name: null, kind: "outgrower", docstatus: 0, rows: [], opts: null, after: null, dirty: false };
+function dxPdfUrl(name) {
+  return "/api/method/frappe.utils.print_format.download_pdf?doctype=Delivery%20Note&name=" + encodeURIComponent(name) +
+    "&format=" + encodeURIComponent("Coffee Dispatch Note") + "&no_letterhead=1";
+}
+function dxEditor(name, opts) {
+  opts = opts || {};
+  DXE = { name: name || null, kind: "outgrower", docstatus: 0, rows: [], opts: null, after: opts.after || null, dirty: false, head: {} };
+  $("dxm").classList.add("on"); $("dxm-bg").classList.add("on"); $("dxm").classList.remove("pv");
+  dxTab("edit");
+  $("dxm-title").textContent = name || "New dispatch note";
+  $("dxm-kind").textContent = "Dispatch note"; $("dxm-meta").textContent = "";
+  $("dxm-body").innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>'; $("dxm-ft").innerHTML = "";
+  var calls = [api("dispatchapi.editor_options", name ? { name: name } : {})];
+  if (name) calls.push(api("dispatchapi.get_note", { name: name }));
+  Promise.all(calls).then(function (res) {
+    DXE.opts = res[0];
+    if (res[1]) {
+      var d = res[1];
+      DXE.kind = d.kind; DXE.docstatus = d.docstatus; DXE.head = d.header; DXE.ticket = d.ticket;
+      DXE.head.customer_label = d.customer_name;
+      DXE.rows = d.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, grade: r.grade, bags: r.bags, pockets: r.pockets, grower: r.grower, grower_name: r.grower_name }; });
+    } else {
+      DXE.head = { posting_date: DXE.opts.today };
+      if (opts.outturn) dxAddOutturn(opts.outturn);
+    }
+    dxDraw();
+  }).catch(function (e) { $("dxm-body").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+function dxClose() {
+  if (DXE.dirty && !confirm("Close without saving your changes to this note?")) return;
+  $("dxm").classList.remove("on"); $("dxm-bg").classList.remove("on"); $("dxm-pv").innerHTML = "";
+  if (DXE.after) DXE.after();
+}
+function dxTab(t) {
+  document.querySelectorAll("[data-dxtab]").forEach(function (b) { b.classList.toggle("on", b.dataset.dxtab === t); });
+  $("dxm").classList.toggle("pv", t === "preview");
+  if (t !== "preview") return;
+  if (!DXE.name) { $("dxm-pv").innerHTML = '<div class="emptybox" style="margin:40px">Save the note as a draft to see how it prints.</div>'; return; }
+  if (DXE.dirty) { $("dxm-pv").innerHTML = '<div class="emptybox" style="margin:40px">Save your changes first: the preview shows the saved note.</div>'; return; }
+  $("dxm-pv").innerHTML = '<iframe title="Print preview" src="' + dxPrintUrl(DXE.name) + "&_=" + Date.now() + '"></iframe>';
+}
+function dxOutturn(o) { return (DXE.opts.outturns || []).filter(function (x) { return x.outturn === o; })[0]; }
+function dxGradeInfo(o, item) {
+  var ot = dxOutturn(o); if (!ot) return null;
+  return ot.grades.filter(function (g) { return g.item_code === item; })[0] || null;
+}
+function dxAddOutturn(o) {
+  var ot = dxOutturn(o); if (!ot) return toast("Outturn " + o + " has nothing left in the store.");
+  var bag = DXE.opts.bag_kg || 60, added = 0;
+  ot.grades.forEach(function (g) {
+    if (DXE.rows.some(function (r) { return r.outturn === o && r.item_code === g.item_code; })) return;
+    var kg = g.store_kg > 0.5 ? g.store_kg : 0;
+    DXE.rows.push({ outturn: o, item_code: g.item_code, grade: g.grade.replace("Coffee Grade ", ""), bags: Math.floor(kg / bag),
+      pockets: Math.round((kg - Math.floor(kg / bag) * bag) * 100) / 100, grower: ot.grower, grower_name: ot.grower_name });
+    added++;
+  });
+  if (!added) toast("Every grade of " + o + " is already on the note.");
+  DXE.dirty = true;
+}
+function dxKg(r) { return Math.round(((+r.bags || 0) * (DXE.opts.bag_kg || 60) + (+r.pockets || 0)) * 100) / 100; }
+function dxReadHead() {
+  var v = function (id) { var el = $(id); return el ? el.value : undefined; };
+  var h = DXE.head;
+  ["customer", "posting_date", "vehicle_no", "driver_name", "custom_dispatch_permit", "custom_dispatch_destination", "instructions"].forEach(function (f) {
+    var x = v("dxe-" + f); if (x !== undefined) h[f] = x;
+  });
+}
+function dxDraw() {
+  var ro = DXE.docstatus !== 0, est = DXE.kind === "estate", h = DXE.head;
+  $("dxm-kind").textContent = est ? "Estate coffee sale · dispatch note" : "Outgrower coffee · dispatch note";
+  $("dxm-meta").textContent = (DXE.name ? (ro ? "Submitted" : "Draft") : "Not saved yet") + (DXE.ticket ? " · weighbridge " + DXE.ticket : "");
+  var f = function (id, label, val, attrs) {
+    return '<div class="field"><label for="dxe-' + id + '">' + label + '</label><input id="dxe-' + id + '" value="' + esc(val || "") + '"' + (attrs || "") + "></div>";
+  };
+  var growers = {}, order = [];
+  DXE.rows.forEach(function (r) {
+    var k = r.grower_name || r.grower || "—";
+    if (!(k in growers)) { growers[k] = 0; order.push(k); }
+    growers[k] += dxKg(r);
+  });
+  var html = '<div class="' + (ro ? "ro" : "") + '">' +
+    '<div class="formgrid">' +
+      '<div class="field"><label for="dxe-customer">Delivered to</label><input id="dxe-customer" list="dxe-custlist" value="' + esc(h.customer || "") + '" placeholder="' +
+        (est ? "" : "Search customers: the receiver, or leave blank for the first grower") + '"' + (est ? " disabled" : "") + '><datalist id="dxe-custlist"></datalist>' +
+        (h.customer_label && h.customer_label !== h.customer ? '<span class="sub">' + esc(h.customer_label) + "</span>" : "") + "</div>" +
+      f("posting_date", "Dispatch date", h.posting_date, ' type="date"') + f("custom_dispatch_destination", "Destination", h.custom_dispatch_destination) +
+    "</div>" +
+    '<div class="formgrid">' + f("vehicle_no", "Vehicle No", h.vehicle_no, ' placeholder="e.g. KDA 123X"') + f("driver_name", "Driver name", h.driver_name) +
+      f("custom_dispatch_permit", "Dispatch permit no.", h.custom_dispatch_permit) + "</div>" +
+    "<h4>Growers on this note</h4>" +
+    (order.length ? '<div class="growers">' + order.map(function (k) { return "<span>" + esc(k) + "<b>" + n(growers[k]) + " kg</b></span>"; }).join("") + "</div>"
+      : '<p class="mute" style="margin:0">None yet: add an outturn below.</p>');
+  if (!ro && !est) {
+    var gs = {}; (DXE.opts.outturns || []).forEach(function (o) { gs[o.grower] = o.grower_name; });
+    html += "<h4>Add coffee</h4>" +
+      '<div class="addbar"><div class="field"><label for="dxe-pick-grower">Grower</label><select id="dxe-pick-grower"><option value="">All growers</option>' +
+        Object.keys(gs).sort(function (a, b) { return gs[a].localeCompare(gs[b]); }).map(function (g) { return '<option value="' + esc(g) + '">' + esc(gs[g]) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label for="dxe-pick-ot">Outturn</label><select id="dxe-pick-ot"></select></div>' +
+      '<button class="btn btn--sm" id="dxe-add">Add its grades</button></div>';
+  }
+  html += '<div class="tblwrap"><table class="tbl"><thead><tr><th>Grower</th><th>Outturn</th><th>Grade</th>' + (ro ? "" : '<th class="num">In store kg</th>') +
+    '<th class="num">Bags</th><th class="num">Pockets kg</th><th class="num">Net kg</th>' + (ro || est ? "" : "<th></th>") + "</tr></thead><tbody>";
+  var tb = 0, tp = 0, tk = 0;
+  html += DXE.rows.map(function (r, i) {
+    var g = dxGradeInfo(r.outturn, r.item_code), kg = dxKg(r), over = g && kg > g.store_kg + 0.01;
+    tb += +r.bags || 0; tp += +r.pockets || 0; tk += kg;
+    var edit = !ro && !est;
+    return "<tr><td>" + esc(r.grower_name || r.grower || "") + "</td><td>" + esc(r.outturn) + "</td><td>" + esc(r.grade) + "</td>" +
+      (ro ? "" : '<td class="num">' + (g ? n(g.store_kg) : "—") + "</td>") +
+      '<td class="num">' + (edit ? '<input class="num" type="number" min="0" step="1" data-row="' + i + '" data-f="bags" value="' + (+r.bags || 0) + '" aria-label="Bags">' : n(r.bags)) + "</td>" +
+      '<td class="num">' + (edit ? '<input class="num" type="number" min="0" step="0.01" data-row="' + i + '" data-f="pockets" value="' + (+r.pockets || 0) + '" aria-label="Pockets kg">' : n(r.pockets)) + "</td>" +
+      '<td class="num"><b style="font-weight:600' + (over ? ";color:var(--neg)" : "") + '" title="' + (over ? "More than the store holds" : "") + '">' + n(kg) + "</b></td>" +
+      (edit ? '<td><button class="rm" data-rm="' + i + '" title="Remove row" aria-label="Remove row">✕</button></td>' : "") + "</tr>";
+  }).join("") || '<tr><td colspan="8"><div class="emptybox">No coffee on the note yet.</div></td></tr>';
+  if (DXE.rows.length) html += '<tr class="total"><td>Total · ' + DXE.rows.length + (DXE.rows.length === 1 ? " row" : " rows") + "</td><td></td><td></td>" + (ro ? "" : "<td></td>") +
+    '<td class="num">' + n(tb) + '</td><td class="num">' + n(tp, tp % 1 ? 2 : 0) + '</td><td class="num">' + n(tk) + "</td>" + (ro || est ? "" : "<td></td>") + "</tr>";
+  html += "</tbody></table></div>" + (est && !ro ? '<p class="mute" style="margin-top:8px">Estate sale rows come from the buyer\'s held lots on Estate Sales: change them there. Here you set the truck.</p>' : "") +
+    f("instructions", "Notes", h.instructions) + "</div>";
+  $("dxm-body").innerHTML = html;
+  dxFoot();
+  dxWireEditor();
+}
+function dxMissing() {
+  var h = DXE.head, m = [];
+  if (!(h.vehicle_no || "").trim()) m.push("vehicle");
+  if (!(h.driver_name || "").trim()) m.push("driver");
+  if (!(h.custom_dispatch_permit || "").trim()) m.push("permit");
+  return m;
+}
+function dxFoot() {
+  var ro = DXE.docstatus !== 0, m = dxMissing();
+  $("dxm-ft").innerHTML = '<div class="need">' + (ro ? "Submitted: the coffee has left the store." :
+      (m.length ? "To submit, still needs: <b>" + m.join(", ") + "</b>" : "Truck details complete: ready to submit.")) + "</div>" +
+    (DXE.name ? '<a class="btn btn--ghost" href="' + dxPdfUrl(DXE.name) + '" target="_blank" rel="noopener">Download PDF</a>' : "") +
+    (ro ? "" : '<button class="btn btn--ghost" id="dxe-save">Save draft</button><button class="btn" id="dxe-submit"' + (m.length ? " disabled" : "") + ">Save &amp; submit</button>");
+  if (ro) return;
+  $("dxe-save").addEventListener("click", function () { dxSave(0); });
+  $("dxe-submit").addEventListener("click", function () {
+    if (confirm("Submit " + (DXE.name || "this note") + "? The coffee leaves the store and the note can no longer change.")) dxSave(1);
+  });
+}
+function dxFillOutturns() {
+  var sel = $("dxe-pick-ot"); if (!sel) return;
+  var g = $("dxe-pick-grower").value;
+  sel.innerHTML = (DXE.opts.outturns || []).filter(function (o) { return !g || o.grower === g; }).map(function (o) {
+    var kg = o.grades.reduce(function (a, x) { return a + x.store_kg; }, 0);
+    return '<option value="' + esc(o.outturn) + '">' + esc(o.number + " · " + o.grower_name + " · " + n(kg) + " kg in store") + "</option>";
+  }).join("") || '<option value="">Nothing in the store</option>';
+  if (sel._comboSync) sel._comboSync();
+}
+function dxWireEditor() {
+  var body = $("dxm-body");
+  body.querySelectorAll("input[id^='dxe-']").forEach(function (el) {
+    el.addEventListener("input", function () { DXE.dirty = true; dxReadHead(); dxFoot(); });
+  });
+  var cust = $("dxe-customer"), t;
+  if (cust && !cust.disabled) cust.addEventListener("input", function () {
+    clearTimeout(t);
+    t = setTimeout(function () {
+      api("dispatchapi.search_customers", { q: cust.value }).then(function (list) {
+        $("dxe-custlist").innerHTML = list.map(function (c) { return '<option value="' + esc(c.name) + '">' + esc(c.customer_name + " · " + (c.customer_group || "")) + "</option>"; }).join("");
+      });
+    }, 250);
+  });
+  body.querySelectorAll("input.num[data-row]").forEach(function (el) {
+    el.addEventListener("change", function () {
+      DXE.rows[+el.dataset.row][el.dataset.f] = Math.max(0, +el.value || 0);
+      DXE.dirty = true; dxReadHead(); dxDraw();
+    });
+  });
+  body.querySelectorAll("[data-rm]").forEach(function (b) {
+    b.addEventListener("click", function () { DXE.rows.splice(+b.dataset.rm, 1); DXE.dirty = true; dxReadHead(); dxDraw(); });
+  });
+  if ($("dxe-pick-grower")) {
+    $("dxe-pick-grower").addEventListener("change", dxFillOutturns);
+    dxFillOutturns();
+    $("dxe-add").addEventListener("click", function () {
+      var o = $("dxe-pick-ot").value; if (!o) return;
+      dxReadHead(); dxAddOutturn(o); dxDraw();
+    });
+  }
+}
+function dxSave(submit) {
+  dxReadHead();
+  var btns = $("dxm-ft").querySelectorAll("button"); btns.forEach(function (b) { b.disabled = true; });
+  var data = { name: DXE.name || "", header: DXE.head,
+    rows: DXE.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, bags: r.bags, pockets: r.pockets }; }) };
+  post("dispatchapi.save_note", { data: JSON.stringify(data), submit: submit ? 1 : 0 }).then(function (r) {
+    toast(submit ? r.name + " submitted: the coffee has left the store." : r.name + " saved as a draft.");
+    var after = DXE.after;
+    DXE.dirty = false;
+    dxEditor(r.name, { after: after });
+    if (after) after();
+  }).catch(function (e) { btns.forEach(function (b) { b.disabled = false; }); toast(e.message); });
+}
+$("dxm-x").addEventListener("click", dxClose);
+$("dxm-bg").addEventListener("click", dxClose);
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("dxm").classList.contains("on")) dxClose(); });
+document.querySelectorAll("[data-dxtab]").forEach(function (b) { b.addEventListener("click", function () { dxTab(b.dataset.dxtab); }); });
+$("dx-new").addEventListener("click", function () { dxEditor(null, { after: loadDispatchPage }); });
+$("dx-search").addEventListener("input", dxRender);
+$("dx-state").addEventListener("change", dxRender);
+
 /* ── outgrowers ─────────────────────────────────────────────────────────── */
 var OG = { rows: [], rcv: [], open: {} };
 function loadOutgrowers() {
@@ -4299,7 +4660,7 @@ function jrNoteTable(notes) {
       return "Invoice " + deskLink("sales-invoice", i.name) + " " + jrState(i.docstatus, ["Draft", "Submitted", "Cancelled"]) +
         (i.docstatus === 0 ? " " + jrBtn("submit-invoice", "Submit", i.name) : "");
     }).join("<br>") : (x.kind === "dispatch" ? "" : '<span class="mute">Not invoiced yet</span>');
-    var acts = x.docstatus === 0 ? jrBtn("submit-note", "Submit", x.name) + jrBtn("undo-note", "Delete", x.name, 1)
+    var acts = x.docstatus === 0 ? jrBtn(x.kind === "charges" ? "submit-note" : "truck-note", x.kind === "charges" ? "Submit" : "Open & submit", x.name) + jrBtn("undo-note", "Delete", x.name, 1)
       : (x.kind !== "dispatch" && x.billed < 99.9 && !x.invoices.some(function (i) { return i.docstatus === 0; }) ? jrBtn("invoice", "Invoice", x.name) : "")
         + (x.invoices.length ? "" : jrBtn("undo-note", "Undo", x.name, 1));
     var state = x.kind === "dispatch" && x.docstatus === 1 ? chip("counted", "Sent")
@@ -4392,6 +4753,7 @@ function jrWire() {
       if (act === "note-dispatch") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "dispatch" }), "Dispatch note made: check it, then submit.");
       if (act === "note-sale") { done(); slAllocate({ outturn: arg }); return; }
       if (act === "submit-note") return jrDo(post("journeyapi.submit_note", { name: arg }), "Delivery note submitted.");
+      if (act === "truck-note") { done(); return dxEditor(arg, { after: function () { jrList(); jrOpen(JR.sel); } }); }
       if (act === "undo-note") return jrDo(post("journeyapi.undo_note", { name: arg }), "Delivery note undone.");
       if (act === "invoice") return jrDo(post("journeyapi.make_invoice", { delivery_note: arg }).then(function (r) {
         if (r && r.unpriced && r.unpriced.length) alert("Draft invoice " + r.name + " has no price on: " + r.unpriced.join(", ") + ".\nOpen it in the desk and put in the agreed rate before submitting.");

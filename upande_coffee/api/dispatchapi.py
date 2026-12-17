@@ -1,0 +1,399 @@
+# Copyright (c) 2026, Upande and contributors
+# For license information, please see license.txt
+
+"""Coffee dashboard → Dispatch: clean coffee leaving the mill, the step after milling.
+
+Ready to dispatch: every milled (submitted) outturn with clean kg still in store, and
+what to do next — a dispatch note back to an outgrower, a sale note for an allocated
+estate outturn, or allocation / a contract truck on Estate Sales first.
+Dispatch notes: coffee Delivery Notes (stock rows tied to an outturn), drafts always,
+submitted ones in the date range, with their truck details and weighbridge ticket.
+Notes are made with journeyapi.make_note and submitted with journeyapi.submit_note,
+the same calls the Outturn Journey uses; submitting needs the truck
+(upande_coffee.dispatch.require_truck)."""
+
+import frappe
+from frappe import _
+from frappe.utils import cint, flt, getdate
+
+from upande_coffee.api.journeyapi import _gone_by_outturn, _held_by_outturn, _internal
+from upande_coffee.dispatch import missing_truck_details
+
+TRUCK = ("vehicle_no", "driver_name", "custom_dispatch_permit", "custom_dispatch_destination")
+
+
+def _coffee_notes(from_date=None, to_date=None):
+	"""Coffee Delivery Notes: draft ones, and submitted ones posted in the range."""
+	cond, args = "", {}
+	if from_date:
+		cond += " and (d.docstatus = 0 or d.posting_date >= %(f)s)"
+		args["f"] = getdate(from_date)
+	if to_date:
+		cond += " and (d.docstatus = 0 or d.posting_date <= %(t)s)"
+		args["t"] = getdate(to_date)
+	extra = [f for f in TRUCK + ("weighbridge_ticket",) if frappe.db.has_column("Delivery Note", f)]
+	cols = "".join(f", d.{f}" for f in extra)
+	rows = frappe.db.sql(f"""select d.name, d.docstatus, d.posting_date, d.customer, d.customer_name, d.owner,
+			d.per_billed, d.grand_total, d.currency{cols},
+			i.custom_outturn_number o, i.item_code, i.stock_qty, i.custom_no_of_bags bags, i.custom_no_of_pockets pockets
+		from `tabDelivery Note` d join `tabDelivery Note Item` i on i.parent = d.name
+		join `tabItem` it on it.name = i.item_code
+		where d.docstatus < 2 and d.is_return = 0 and it.is_stock_item = 1
+			and ifnull(i.custom_outturn_number, '') != ''{cond}
+		order by d.docstatus, d.posting_date desc, d.name desc""", args, as_dict=True)
+	notes = {}
+	for r in rows:
+		n = notes.get(r.name)
+		if not n:
+			n = notes[r.name] = frappe._dict({k: r.get(k) for k in ("name", "docstatus", "posting_date", "customer",
+				"customer_name", "owner", "per_billed", "grand_total", "currency") + tuple(extra)})
+			n.update(kg=0, bags=0, pockets=0, outturns=[], grades=[])
+		n.kg += flt(r.stock_qty)
+		n.bags += flt(r.bags)
+		n.pockets += flt(r.pockets)
+		if r.o not in n.outturns:
+			n.outturns.append(r.o)
+		g = (r.item_code or "").replace("Coffee Grade ", "")
+		if g not in n.grades:
+			n.grades.append(g)
+	return list(notes.values())
+
+
+def _grades_in_store(outturn, exclude_doc=None):
+	"""Each undispatched grade of a submitted outturn with what the store really holds of it (by
+	batch, else item balance), the same check the dispatch note makes. None when unreadable."""
+	from erpnext.stock.doctype.batch.batch import get_batch_qty
+
+	from upande_coffee.api.deliverynoteapi import get_outturn_items
+	from upande_coffee.ownership import store_for
+
+	try:
+		items = get_outturn_items(outturn, "Delivery Note", exclude_doc=exclude_doc)
+	except Exception:
+		return None
+	out = []
+	for g in items:
+		owed = flt(g["remaining_kg"])
+		wh = store_for(g["batch_id"], outturn)
+		held = flt(get_batch_qty(batch_no=g["batch_id"], warehouse=wh)) if g["batch_id"] else flt(
+			frappe.db.get_value("Bin", {"item_code": g["base_item_code"], "warehouse": wh}, "actual_qty"))
+		out.append(frappe._dict(grade=g["grade"], item_code=g["base_item_code"], batch=g["batch_id"], warehouse=wh,
+			total_kg=flt(g["total_kg"]), remaining_kg=owed, store_kg=max(min(owed, held), 0) if owed > 0 else 0,
+			bag_kg=g["bag_kg"]))
+	return out
+
+
+def _in_store(outturn):
+	"""(kg held in store, kg booked out but not found) over an outturn's undispatched grades."""
+	grades = _grades_in_store(outturn)
+	if grades is None:
+		return None, None
+	held = sum(g.store_kg for g in grades)
+	return held, sum(g.remaining_kg for g in grades) - held
+
+
+def _tickets(names):
+	if not names or not frappe.db.exists("DocType", "Weighbridge Ticket"):
+		return {}
+	return {t.name: t for t in frappe.get_all("Weighbridge Ticket", filters={"name": ["in", list(names)]},
+		fields=["name", "ticket_no", "net_kg", "gross_kg", "tare_kg", "vehicle", "driver", "second_time"])}
+
+
+@frappe.whitelist()
+def get_board(from_date=None, to_date=None, season=None):
+	frappe.has_permission("Delivery Note", "read", throw=True)
+	internal = _internal()
+	# milled outturns and whose coffee they are
+	ots = frappe.db.sql("""select os.name, os.outturn_number, os.creation, os.output_weight, os.parchment_weight,
+			os.custom_source_sales_order so, os.outturn_type, os.linked_delivery_note,
+			so.customer, so.customer_name
+		from `tabOutturn Statement` os left join `tabSales Order` so on so.name = os.custom_source_sales_order
+		where os.docstatus = 1 and os.output_weight > 0 order by os.creation desc""", as_dict=True)
+	alloc = frappe.db.has_column("Outturn Statement", "custom_allocated_customer")
+	names = [o.name for o in ots]
+	gone = _gone_by_outturn(names)
+	held = _held_by_outturn(names)
+	notes = _coffee_notes(from_date, to_date)
+	drafts = {}
+	for n in notes:
+		if n.docstatus == 0:
+			for o in n.outturns:
+				drafts.setdefault(o, n.name)
+	ready = []
+	for o in ots:
+		left = flt(o.output_weight) - gone.get(o.name, 0)
+		if left <= 0.5:
+			continue
+		estate = (o.customer in internal) if o.customer else True
+		r = frappe._dict(outturn=o.name, number=o.outturn_number or o.name, booking=o.so,
+			customer=o.customer_name or o.customer or "", estate=estate, milled=str(o.creation)[:10],
+			clean_kg=flt(o.output_weight), gone_kg=gone.get(o.name, 0), left_kg=left, held_kg=held.get(o.name, 0),
+			draft=drafts.get(o.name) or drafts.get(o.outturn_number or ""), charges=o.linked_delivery_note)
+		r.allocated = frappe.db.get_value("Outturn Statement", o.name, "custom_allocated_customer") if (alloc and estate) else None
+		r.store_kg, r.short_kg = _in_store(o.name)
+		if r.store_kg is None:
+			r.store_kg, r.short_kg = left, 0
+		if r.draft:
+			r.action, r.next = "open", _("Finish the draft note")
+		elif r.store_kg <= 0.5:
+			r.action, r.next = "none", _("Not found in the store: check the stock")
+		elif not estate:
+			r.action, r.next = "dispatch", _("Dispatch to the grower")
+		elif r.allocated:
+			r.action, r.next = "sale", _("Deliver to {0}").format(r.allocated)
+		elif r.held_kg > 0.5:
+			r.action, r.next = "sales", _("Load a truck on Estate Sales")
+		else:
+			r.action, r.next = "sales", _("Allocate to a buyer on Estate Sales")
+		ready.append(r)
+
+	tickets = _tickets({n.weighbridge_ticket for n in notes if n.get("weighbridge_ticket")})
+	tol = flt(frappe.db.get_single_value("Coffee Settings", "dispatch_tolerance_pct")) or 2
+	meta = frappe.get_meta("Delivery Note")
+	for n in notes:
+		n.to_grower = n.customer not in internal and any(
+			(o.customer == n.customer) for o in ots if o.name in n.outturns or o.outturn_number in n.outturns)
+		n.missing = missing_truck_details(n, meta) if n.docstatus == 0 else []
+		t = tickets.get(n.get("weighbridge_ticket"))
+		if t:
+			n.ticket_no = t.ticket_no or t.name
+			n.truck_net_kg = flt(t.net_kg)
+			n.diff_kg = flt(t.net_kg) - n.kg
+			n.diff_pct = (n.diff_kg / flt(t.net_kg) * 100) if flt(t.net_kg) else 0
+			n.off = abs(n.diff_pct) > tol
+	sent = [n for n in notes if n.docstatus == 1]
+	return {
+		"ready": ready, "notes": notes, "tolerance": tol,
+		"totals": {
+			"ready_kg": sum(r.store_kg for r in ready),
+			"ready_grower_kg": sum(r.store_kg for r in ready if not r.estate),
+			"ready_estate_kg": sum(r.store_kg for r in ready if r.estate),
+			"short_kg": sum(r.short_kg for r in ready),
+			"draft_count": sum(1 for n in notes if n.docstatus == 0),
+			"draft_kg": sum(n.kg for n in notes if n.docstatus == 0),
+			"sent_count": len(sent), "sent_kg": sum(n.kg for n in sent),
+			"sent_unweighed": sum(1 for n in sent if not n.get("weighbridge_ticket")),
+		},
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_truck(name, vehicle_no=None, driver_name=None, custom_dispatch_permit=None, custom_dispatch_destination=None):
+	"""Truck details on a draft coffee dispatch note."""
+	doc = frappe.get_doc("Delivery Note", name)
+	doc.check_permission("write")
+	if doc.docstatus != 0:
+		frappe.throw(_("{0} is already submitted: its truck details can no longer change.").format(name))
+	vals = {"vehicle_no": vehicle_no, "driver_name": driver_name,
+		"custom_dispatch_permit": custom_dispatch_permit, "custom_dispatch_destination": custom_dispatch_destination}
+	for f, v in vals.items():
+		if doc.meta.has_field(f):
+			doc.set(f, (v or "").strip())
+	doc.save()
+	return {"name": doc.name, "missing": missing_truck_details(doc)}
+
+
+@frappe.whitelist()
+def get_truck(name):
+	"""A coffee note's truck details, for the truck form."""
+	doc = frappe.get_doc("Delivery Note", name)
+	doc.check_permission("read")
+	out = {f: doc.get(f) or "" for f in TRUCK if doc.meta.has_field(f)}
+	out.update(name=doc.name, docstatus=doc.docstatus, customer=doc.customer_name or doc.customer,
+		kg=sum(flt(i.stock_qty) for i in doc.items), missing=missing_truck_details(doc),
+		ticket=doc.get("weighbridge_ticket") or "")
+	# the last destination this customer's coffee went to, to save typing
+	if not out.get("custom_dispatch_destination") and frappe.db.has_column("Delivery Note", "custom_dispatch_destination"):
+		out["last_destination"] = frappe.db.get_value("Delivery Note", {"customer": doc.customer, "docstatus": 1,
+			"custom_dispatch_destination": ["is", "set"]}, "custom_dispatch_destination", order_by="posting_date desc") or ""
+	return out
+
+
+# ── the dispatch note editor (popup) ────────────────────────────────────────
+# Outgrower notes: rows are outturn grades of any outgrowers (several growers on one truck);
+# the note's customer is the receiver the truck delivers to. Estate sale notes are made on
+# Estate Sales (priced, from the buyer's held lots): here only their truck details change.
+
+HEADER = ("customer", "posting_date", "vehicle_no", "driver_name", "custom_dispatch_permit",
+	"custom_dispatch_destination", "instructions")
+
+
+def _owner_of(outturns):
+	"""{outturn: (customer, customer name, booking)} from each outturn's booking."""
+	if not outturns:
+		return {}
+	return {r.name: (r.customer, r.customer_name or r.customer, r.so) for r in frappe.db.sql(
+		"""select os.name, os.custom_source_sales_order so, so.customer, so.customer_name
+		from `tabOutturn Statement` os left join `tabSales Order` so on so.name = os.custom_source_sales_order
+		where os.name in %s""", (tuple(outturns),), as_dict=True)}
+
+
+def _note_kind(doc):
+	"""'outgrower' unless a row is an estate outturn (a sale note made on Estate Sales)."""
+	from upande_coffee.ownership import is_outgrower_outturn
+
+	for o in {r.custom_outturn_number for r in doc.items if r.get("custom_outturn_number")}:
+		if frappe.db.exists("Outturn Statement", o) and not is_outgrower_outturn(frappe.get_doc("Outturn Statement", o)):
+			return "estate"
+	return "outgrower"
+
+
+@frappe.whitelist()
+def editor_options(name=None):
+	"""What the editor can put on a note: outgrowers' milled outturns with their grades still in
+	the store (a draft being edited does not count against itself), and the bag weight."""
+	frappe.has_permission("Delivery Note", "read", throw=True)
+	from upande_coffee.ownership import is_outgrower_outturn
+
+	internal = _internal()
+	ots = frappe.db.sql("""select os.name, os.outturn_number, os.creation, so.customer, so.customer_name
+		from `tabOutturn Statement` os join `tabSales Order` so on so.name = os.custom_source_sales_order
+		where os.docstatus = 1 and os.output_weight > 0 order by so.customer_name, os.name""", as_dict=True)
+	out = []
+	for o in ots:
+		if o.customer in internal or not is_outgrower_outturn(frappe.get_doc("Outturn Statement", o.name), internal):
+			continue
+		grades = _grades_in_store(o.name, exclude_doc=name) or []
+		if not any(g.remaining_kg > 0.5 for g in grades):
+			continue
+		out.append({"outturn": o.name, "number": o.outturn_number or o.name, "grower": o.customer,
+			"grower_name": o.customer_name or o.customer, "milled": str(o.creation)[:10],
+			"grades": [g for g in grades if g.remaining_kg > 0.5]})
+	return {"outturns": out, "bag_kg": flt(frappe.db.get_single_value("Coffee Settings", "bag_weight_kg")) or 60,
+		"today": frappe.utils.nowdate()}
+
+
+@frappe.whitelist()
+def search_customers(q=None):
+	"""Receivers for the note: any enabled customer, outgrowers and past receivers first."""
+	frappe.has_permission("Customer", "read", throw=True)
+	like = f"%{(q or '').strip()}%"
+	rows = frappe.db.sql("""select c.name, c.customer_name, c.customer_group,
+			(select count(*) from `tabDelivery Note` d where d.customer = c.name and d.docstatus = 1) used
+		from `tabCustomer` c where c.disabled = 0 and (c.name like %(l)s or c.customer_name like %(l)s)
+		order by used desc, c.customer_name limit 20""", {"l": like}, as_dict=True)
+	return rows
+
+
+@frappe.whitelist()
+def get_note(name):
+	doc = frappe.get_doc("Delivery Note", name)
+	doc.check_permission("read")
+	owners = _owner_of({r.custom_outturn_number for r in doc.items if r.get("custom_outturn_number")})
+	rows = []
+	for r in doc.items:
+		if not r.get("custom_outturn_number") or not frappe.get_cached_value("Item", r.item_code, "is_stock_item"):
+			continue
+		ow = owners.get(r.custom_outturn_number, (None, "", None))
+		rows.append({"outturn": r.custom_outturn_number, "item_code": r.item_code, "grade": r.item_code.replace("Coffee Grade ", ""),
+			"bags": flt(r.get("custom_no_of_bags")), "pockets": flt(r.get("custom_no_of_pockets")), "kg": flt(r.qty),
+			"grower": ow[0], "grower_name": ow[1]})
+	head = {f: doc.get(f) or "" for f in HEADER if doc.meta.has_field(f)}
+	head["posting_date"] = str(doc.posting_date or "")
+	return {"name": doc.name, "docstatus": doc.docstatus, "kind": _note_kind(doc), "customer_name": doc.customer_name,
+		"header": head, "rows": rows, "ticket": doc.get("weighbridge_ticket") or "",
+		"missing": missing_truck_details(doc) if doc.docstatus == 0 else []}
+
+
+def _currency_for(doc):
+	"""The receiver's own currency (a USD party's ledger takes no KES note, even at rate 0)."""
+	from erpnext.accounts.party import get_party_account_currency
+	from erpnext.setup.utils import get_exchange_rate
+
+	cur = get_party_account_currency("Customer", doc.customer, doc.company) or \
+		frappe.db.get_value("Customer", doc.customer, "default_currency") or \
+		frappe.get_cached_value("Company", doc.company, "default_currency")
+	company_cur = frappe.get_cached_value("Company", doc.company, "default_currency")
+	doc.currency = cur
+	doc.conversion_rate = 1 if cur == company_cur else (get_exchange_rate(cur, company_cur, doc.posting_date) or 1)
+
+
+@frappe.whitelist(methods=["POST"])
+def save_note(data, submit=0):
+	"""Create or update a coffee dispatch note from the editor, then submit it if asked.
+
+	data: {name?, header: {customer, posting_date, vehicle_no, ...}, rows: [{outturn, item_code, bags, pockets}]}.
+	Outgrower notes take their rows from the editor; an estate sale note keeps its rows (they come
+	from the buyer's order and held lots on Estate Sales) and only its header changes."""
+	import json
+
+	from upande_coffee.api.journeyapi import _stamp
+	from upande_coffee.ownership import is_outgrower_outturn
+
+	data = frappe._dict(json.loads(data) if isinstance(data, str) else data)
+	head = frappe._dict(data.get("header") or {})
+	if data.get("name"):
+		doc = frappe.get_doc("Delivery Note", data.name)
+		doc.check_permission("write")
+		if doc.docstatus != 0:
+			frappe.throw(_("{0} is already submitted: it can no longer change.").format(doc.name))
+		kind = _note_kind(doc)
+	else:
+		frappe.has_permission("Delivery Note", "create", throw=True)
+		doc, kind = frappe.new_doc("Delivery Note"), "outgrower"
+
+	for f in HEADER:
+		if f in head and doc.meta.has_field(f) and not (kind == "estate" and f == "customer"):
+			v = head.get(f)
+			doc.set(f, v.strip() if isinstance(v, str) else v)
+	if not doc.posting_date:
+		doc.posting_date = frappe.utils.nowdate()
+	if head.get("posting_date"):
+		doc.set_posting_time = 1
+
+	if kind == "outgrower":
+		rows = [frappe._dict(r) for r in (data.get("rows") or []) if r.get("outturn") and r.get("item_code")]
+		if not rows:
+			frappe.throw(_("Add at least one outturn grade to the note."))
+		bag_kg = flt(frappe.db.get_single_value("Coffee Settings", "bag_weight_kg")) or 60
+		internal = _internal()
+		seen, grades = set(), {}
+		for r in rows:
+			key = (r.outturn, r.item_code)
+			if key in seen:
+				frappe.throw(_("Outturn {0}, {1} is on the note twice: put it on one row.").format(r.outturn, r.item_code))
+			seen.add(key)
+			if r.outturn not in grades:
+				ot = frappe.get_doc("Outturn Statement", r.outturn)
+				if ot.docstatus != 1:
+					frappe.throw(_("Outturn {0} is not milled (submitted) yet.").format(r.outturn))
+				if not is_outgrower_outturn(ot, internal):
+					frappe.throw(_("Outturn {0} is estate coffee: it leaves on Estate Sales, not on an outgrower note.").format(r.outturn))
+				grades[r.outturn] = {g.item_code: g for g in (_grades_in_store(r.outturn, exclude_doc=doc.name if not doc.is_new() else None) or [])}
+			g = grades[r.outturn].get(r.item_code)
+			if not g:
+				frappe.throw(_("Outturn {0} has no grade {1}.").format(r.outturn, r.item_code))
+			r.kg = flt(cint(r.get("bags")) * bag_kg + flt(r.get("pockets")), 2)
+			if r.kg <= 0:
+				frappe.throw(_("Outturn {0}, {1}: put in bags or pockets.").format(r.outturn, g.grade))
+			if r.kg > g.store_kg + 0.01:
+				frappe.throw(_("Outturn {0}, {1}: {2} kg on the note but the store holds {3} kg of it.").format(
+					r.outturn, g.grade, r.kg, flt(g.store_kg, 2)))
+			r.g = g
+		owners = _owner_of({r.outturn for r in rows})
+		if not doc.customer:
+			doc.customer = owners[rows[0].outturn][0]
+		doc.set("items", [])
+		for r in rows:
+			ow = owners.get(r.outturn, (None, "", None))
+			doc.append("items", {
+				"item_code": r.item_code, "qty": r.kg, "uom": "Kilogram", "rate": 0, "price_list_rate": 0,
+				"custom_outturn_number": r.outturn, "custom_no_of_bags": cint(r.bags), "custom_no_of_pockets": flt(r.pockets),
+				"batch_no": r.g.batch, "use_serial_batch_fields": 1 if r.g.batch else 0, "warehouse": r.g.warehouse,
+				"allow_zero_valuation_rate": 1, "description": f"{r.g.grade} - outturn {r.outturn} ({ow[1]})",
+			})
+		# the mill's company (the coffee's store), never the user's default company
+		doc.company = frappe.db.get_value("Warehouse", rows[0].g.warehouse, "company") or \
+			frappe.db.get_value("Sales Order", owners[rows[0].outturn][2], "company") or doc.company
+		_currency_for(doc)
+		if not doc.get("instructions"):
+			growers = sorted({owners[r.outturn][1] for r in rows})
+			doc.instructions = "Outgrowers' clean coffee: " + ", ".join(growers) + "."
+		_stamp(doc, owners[rows[0].outturn][2])
+	if not doc.customer:
+		frappe.throw(_("Choose who the truck delivers to."))
+	doc.save()
+	if cint(submit):
+		doc.check_permission("submit")
+		doc.submit()
+	return {"name": doc.name, "docstatus": doc.docstatus, "missing": missing_truck_details(doc) if doc.docstatus == 0 else []}

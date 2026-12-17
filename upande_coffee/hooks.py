@@ -60,6 +60,7 @@ after_migrate = [
 	"upande_coffee.sales.setup.after_migrate",
 	"upande_coffee.post_harvest.bins.seed",
 	"upande_coffee.post_harvest.anaerobic.ensure_group",
+	"upande_coffee.dispatch.ensure_truck_fields_up_front",
 ]
 
 # Weights & Scales (upande_sensors): what a weighed coffee load is allocated to.
@@ -123,6 +124,8 @@ doc_events = {
 			"upande_coffee.selling_hooks.validate_outturn_limits",
 			"upande_coffee.api.contractapi.validate_contract_truck",
 		],
+		# coffee dispatch notes: vehicle, driver and movement permit before the truck leaves
+		"before_submit": "upande_coffee.dispatch.require_truck",
 		# held estate lots: in-memory exit for rows outside the estate clean store (roses: no DB read)
 		"on_submit": "upande_coffee.api.contractapi.guard_held_lots",
 	},
