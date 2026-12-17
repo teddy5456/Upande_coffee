@@ -655,6 +655,15 @@ body.sb-collapsed{--sbw:64px}
 .dxm__ft .need{flex:1;font:500 12px var(--sans);color:var(--ink-mute)}
 .dxm__ft .need b{color:var(--neg);font-weight:600}
 .dxm h4{font:600 13px var(--sans);margin:18px 0 8px}
+.dxkinds{display:flex;gap:4px;margin:0 0 16px;border-bottom:1px solid var(--hairline)}
+.dxkinds button{border:0;background:transparent;font:600 13px var(--sans);color:var(--ink-mute);padding:10px 16px 11px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;gap:8px;align-items:center}
+.dxkinds button:hover{color:var(--ink)}
+.dxkinds button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.dxkinds button small{font:500 11px var(--sans);background:var(--surface-2);border:1px solid var(--hairline);border-radius:999px;padding:1px 8px;color:var(--ink-4)}
+.dxkinds button:focus-visible,.dxm .kindsw button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.dxm .kindsw{display:inline-flex;border:1px solid var(--hairline);border-radius:999px;padding:3px;margin:0 0 14px;background:var(--surface-2)}
+.dxm .kindsw button{border:0;background:transparent;font:600 12px var(--sans);color:var(--ink-mute);padding:7px 14px;border-radius:999px;cursor:pointer}
+.dxm .kindsw button.on{background:var(--ink);color:#fafaf6}
 .dxm .growers{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 4px}
 .dxm .growers span{border:1px solid var(--hairline);background:var(--surface-2);border-radius:999px;padding:5px 12px;font:500 11.5px var(--sans)}
 .dxm .growers b{font-weight:600;margin-left:6px}
@@ -1319,11 +1328,15 @@ body.sb-collapsed{--sbw:64px}
   <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Dry Mill</div>
   <h1 class="pagehead__title">Dispatch</h1><p class="pagehead__sub">After milling: clean coffee leaving the mill · make the note, put the truck on it, print it, submit when the truck leaves</p></div>
   <div class="pagehead__tools"><button class="btn" id="dx-new">+ New dispatch note</button></div></div>
+  <div class="dxkinds" role="tablist" aria-label="Whose coffee" id="dx-kinds">
+    <button role="tab" data-dxk="outgrower" class="on" aria-selected="true">Outgrower coffee <small id="dx-k-outgrower"></small></button>
+    <button role="tab" data-dxk="estate" aria-selected="false">Estate coffee <small id="dx-k-estate"></small></button>
+  </div>
   <div id="dx-err"></div>
   <div class="kpi-grid" id="dx-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
   <div class="card card--padded">
-    <div class="card__head"><h3>Ready to Dispatch</h3><div class="meta">milled outturns with clean coffee still in store</div></div>
-    <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Owner</th><th>Milled</th><th class="num">Clean kg</th><th class="num">Dispatched kg</th><th class="num">Still to send kg</th><th class="num">In store kg</th><th>Next step</th><th></th></tr></thead><tbody id="dx-ready"></tbody></table></div>
+    <div class="card__head"><h3>Ready to Dispatch</h3><div class="meta" id="dx-ready-meta">milled outturns with clean coffee still in store</div></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th id="dx-owner-h">Grower</th><th>Milled</th><th class="num">Clean kg</th><th class="num">Dispatched kg</th><th class="num">Still to send kg</th><th class="num">In store kg</th><th>Next step</th><th></th></tr></thead><tbody id="dx-ready"></tbody></table></div>
   </div>
   <div class="card card--padded" style="margin-top:16px">
     <div class="card__head"><h3>Dispatch Notes</h3><div class="meta">drafts, and notes submitted in the date range · weighbridge difference over the tolerance in red</div></div>
@@ -3774,18 +3787,24 @@ $("cal-today").addEventListener("click", function () { CAL.month = new Date(); C
 $("cal-grower").addEventListener("change", refreshCalendar);
 
 /* ── dispatch (after milling) ──────────────────────────────────────────── */
-var DX = { d: null };
+var DX = { d: null, k: "outgrower" };
+function dxKpis() {
+  var d = DX.d, est = DX.k === "estate", t = (d.split || {})[DX.k] || {};
+  ["outgrower", "estate"].forEach(function (k) {
+    var s = (d.split || {})[k] || {}, el = $("dx-k-" + k);
+    if (el) el.textContent = n(s.ready_kg || 0) + " kg ready";
+  });
+  $("dx-kpis").innerHTML =
+    kpiCard("Ready to Dispatch", n(t.ready_kg), "kg " + (est ? "estate" : "outgrowers'") + " clean coffee in store · " + n(t.ready_count) + " outturns" +
+      (t.short_kg > 0.5 ? " · " + n(t.short_kg) + " kg not found in the store" : ""), null) +
+    kpiCard("Draft Notes", n(t.draft_count), n(t.draft_kg) + " kg waiting for a truck or to submit", null) +
+    kpiCard("Dispatched", n(t.sent_kg), "kg on " + n(t.sent_count) + " submitted notes in this range", null) +
+    kpiCard("Not Weighed Out", n(t.sent_unweighed), "submitted notes with no weighbridge ticket", null);
+}
 function loadDispatchPage() {
   $("dx-err").innerHTML = "";
   api("dispatchapi.get_board", ranges()).then(function (d) {
     DX.d = d;
-    var t = d.totals || {};
-    $("dx-kpis").innerHTML =
-      kpiCard("Ready to Dispatch", n(t.ready_kg), "kg clean in store · " + n(t.ready_grower_kg) + " outgrowers' · " + n(t.ready_estate_kg) + " estate" +
-        (t.short_kg > 0.5 ? " · " + n(t.short_kg) + " kg not found in the store" : ""), null) +
-      kpiCard("Draft Notes", n(t.draft_count), n(t.draft_kg) + " kg waiting for a truck or to submit", null) +
-      kpiCard("Dispatched", n(t.sent_kg), "kg on " + n(t.sent_count) + " submitted notes in this range", null) +
-      kpiCard("Not Weighed Out", n(t.sent_unweighed), "submitted notes with no weighbridge ticket", null);
     dxRender();
   }).catch(function (e) { $("dx-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
 }
@@ -3793,12 +3812,23 @@ function dxPrintUrl(name) {
   return "/printview?doctype=Delivery%20Note&name=" + encodeURIComponent(name) + "&format=" + encodeURIComponent("Coffee Dispatch Note") + "&no_letterhead=1";
 }
 function dxRender() {
-  var d = DX.d; if (!d) return;
+  var d0 = DX.d; if (!d0) return;
+  var est = DX.k === "estate";
+  dxKpis();
+  document.querySelectorAll("#dx-kinds [data-dxk]").forEach(function (b) {
+    var on = b.dataset.dxk === DX.k; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  $("dx-owner-h").textContent = est ? "Buyer" : "Grower";
+  $("dx-ready-meta").textContent = est ? "estate outturns milled with clean coffee still in store · saving a note allocates the outturn to its buyer"
+    : "outgrowers' milled outturns with clean coffee still in store";
+  $("dx-new").textContent = est ? "+ New estate dispatch note" : "+ New outgrower dispatch note";
+  var d = { ready: d0.ready.filter(function (r) { return !!r.estate === est; }), notes: d0.notes.filter(function (x) { return !!x.estate === est; }) };
   var ACT = { dispatch: "New dispatch note", sale: "Make sale note", open: "Open draft", sales: "Estate Sales" };
   $("dx-ready").innerHTML = d.ready.map(function (r) {
     var arg = r.action === "open" ? r.draft : r.outturn;
     return "<tr><td>" + deskLink("outturn-statement", r.outturn, r.number) + (r.booking ? '<span class="sub"><a href="#" data-dxjr="' + esc(r.booking) + '">journey</a></span>' : "") +
-      "</td><td>" + esc(r.customer || "—") + '<span class="sub">' + (r.estate ? "Estate" : "Outgrower") + "</span></td><td>" + fd(r.milled) +
+      "</td><td>" + (r.estate ? (r.allocated ? esc(r.allocated) + '<span class="sub">allocated</span>' : '<span class="mute">not allocated yet</span>')
+        : esc(r.customer || "—")) + "</td><td>" + fd(r.milled) +
       '</td><td class="num">' + n(r.clean_kg) + '</td><td class="num">' + n(r.gone_kg) + '</td><td class="num">' + n(r.left_kg) +
       '</td><td class="num"><b style="font-weight:600">' + n(r.store_kg) + "</b>" +
       (r.short_kg > 0.5 ? '<span class="sub" style="color:var(--neg)">' + n(r.short_kg) + " kg not found</span>" : "") +
@@ -3806,7 +3836,7 @@ function dxRender() {
       "</td><td>" + esc(r.next) + (r.draft ? '<span class="sub">' + esc(r.draft) + "</span>" : "") +
       (!r.estate && !r.charges ? '<span class="sub">charges not billed yet</span>' : "") +
       "</td><td>" + (r.action === "none" ? "" : jrBtn("dx-" + r.action, ACT[r.action] || r.action, arg, r.action === "sales")) + "</td></tr>";
-  }).join("") || '<tr><td colspan="9"><div class="emptybox">Nothing milled is waiting in the store.</div></td></tr>';
+  }).join("") || '<tr><td colspan="9"><div class="emptybox">No ' + (est ? "estate" : "outgrower") + " coffee milled is waiting in the store.</div></td></tr>";
   if (d.ready.length) {
     var rs = function (k) { return d.ready.reduce(function (a, r) { return a + (+r[k] || 0); }, 0); };
     $("dx-ready").innerHTML += '<tr class="total"><td>Total · ' + d.ready.length + (d.ready.length === 1 ? " outturn" : " outturns") +
@@ -3823,7 +3853,7 @@ function dxRender() {
     var wb = x.weighbridge_ticket ? esc(x.ticket_no || x.weighbridge_ticket) + '<span class="sub' + (x.off ? '" style="color:var(--neg);font-weight:600' : "") + '">' +
       n(x.truck_net_kg) + " kg net · " + (x.diff_kg > 0 ? "+" : "") + n(x.diff_kg) + " (" + n(x.diff_pct, 1) + "%)</span>" : '<span class="mute">not weighed</span>';
     var state = x.docstatus === 0 ? chip("warn", x.missing.length ? "Draft · no truck" : "Draft")
-      : chip("counted", x.to_grower ? "Sent to grower" : (x.per_billed >= 99.9 ? "Sold · invoiced" : "Sold"));
+      : chip("counted", x.to_grower ? "Sent to grower" : est ? (x.per_billed >= 99.9 ? "Sold · invoiced" : "Dispatched · to invoice") : "Sent");
     var acts = '<a class="btn btn--sm btn--ghost" href="' + dxPrintUrl(x.name) + '" target="_blank">Print</a>' +
       jrBtn("dx-open", x.docstatus === 0 ? "Open" : "View", x.name, x.docstatus !== 0);
     return "<tr><td>" + deskLink("delivery-note", x.name) + "</td><td>" + fd(x.posting_date) + "</td><td>" + esc(x.customer_name || x.customer) +
@@ -3833,7 +3863,7 @@ function dxRender() {
       "</td><td>" + (x.custom_dispatch_permit ? esc(x.custom_dispatch_permit) : '<span class="mute">—</span>') +
       (x.custom_dispatch_destination ? '<span class="sub">to ' + esc(x.custom_dispatch_destination) + "</span>" : "") +
       "</td><td>" + wb + "</td><td>" + state + '</td><td style="white-space:nowrap">' + acts + "</td></tr>";
-  }).join("") || '<tr><td colspan="11"><div class="emptybox">No coffee dispatch notes' + (q || st ? " match." : " in this range.") + "</div></td></tr>";
+  }).join("") || '<tr><td colspan="11"><div class="emptybox">No ' + (est ? "estate" : "outgrower") + " dispatch notes" + (q || st ? " match." : " in this range.") + "</div></td></tr>";
   if (notes.length) {
     var ns = function (k) { return notes.reduce(function (a, x) { return a + (+x[k] || 0); }, 0); };
     $("dx-notes").innerHTML += '<tr class="total"><td>Total · ' + notes.length + (notes.length === 1 ? " note" : " notes") +
@@ -3849,7 +3879,7 @@ function dxWire() {
       var act = b.dataset.act, arg = b.dataset.arg;
       if (act === "dx-sales") { var s = document.querySelector('.snav[data-view="sales"]'); if (s) s.click(); return; }
       if (act === "dx-open") return dxEditor(arg, { after: loadDispatchPage });
-      if (act === "dx-dispatch") return dxEditor(null, { outturn: arg, after: loadDispatchPage });
+      if (act === "dx-dispatch") return dxEditor(null, { outturn: arg, kind: DX.k, after: loadDispatchPage });
       if (act === "dx-sale") {
         b.disabled = true;
         post("journeyapi.make_note", { outturn: arg, kind: act === "dx-sale" ? "sale" : "dispatch" }).then(function (r) {
@@ -3894,6 +3924,8 @@ function dxEditor(name, opts) {
       DXE.rows = d.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, grade: r.grade, bags: r.bags, pockets: r.pockets, grower: r.grower, grower_name: r.grower_name }; });
     } else {
       DXE.head = { posting_date: DXE.opts.today };
+      var ot0 = opts.outturn ? dxOutturn(opts.outturn) : null;
+      DXE.kind = ot0 ? (ot0.estate ? "estate" : "outgrower") : (opts.kind === "estate" ? "estate" : "outgrower");
       if (opts.outturn) dxAddOutturn(opts.outturn);
     }
     dxDraw();
@@ -3917,8 +3949,16 @@ function dxGradeInfo(o, item) {
   var ot = dxOutturn(o); if (!ot) return null;
   return ot.grades.filter(function (g) { return g.item_code === item; })[0] || null;
 }
+function dxKindOpts() {
+  var est = DXE.kind === "estate", c = DXE.head.customer || "";
+  return (DXE.opts.outturns || []).filter(function (o) {
+    if (!!o.estate !== est) return false;
+    return !est || !o.allocated || !c || o.allocated === c;
+  });
+}
 function dxAddOutturn(o) {
   var ot = dxOutturn(o); if (!ot) return toast("Outturn " + o + " has nothing left in the store.");
+  if (ot.estate && ot.allocated && !DXE.head.customer) { DXE.head.customer = ot.allocated; DXE.head.customer_label = ot.allocated_name; }
   var bag = DXE.opts.bag_kg || 60, added = 0;
   ot.grades.forEach(function (g) {
     if (DXE.rows.some(function (r) { return r.outturn === o && r.item_code === g.item_code; })) return;
@@ -3939,8 +3979,9 @@ function dxReadHead() {
   });
 }
 function dxDraw() {
-  var ro = DXE.docstatus !== 0, est = DXE.kind === "estate", h = DXE.head;
-  $("dxm-kind").textContent = est ? "Estate coffee sale · dispatch note" : "Outgrower coffee · dispatch note";
+  var ro = DXE.docstatus !== 0, sale = DXE.kind === "sale", estk = DXE.kind === "estate", est = sale, h = DXE.head;
+  var estate = sale || estk;
+  $("dxm-kind").textContent = sale ? "Estate coffee sale · dispatch note" : estk ? "Estate coffee · dispatch note" : "Outgrower coffee · dispatch note";
   $("dxm-meta").textContent = (DXE.name ? (ro ? "Submitted" : "Draft") : "Not saved yet") + (DXE.ticket ? " · weighbridge " + DXE.ticket : "");
   var f = function (id, label, val, attrs) {
     return '<div class="field"><label for="dxe-' + id + '">' + label + '</label><input id="dxe-' + id + '" value="' + esc(val || "") + '"' + (attrs || "") + "></div>";
@@ -3952,46 +3993,59 @@ function dxDraw() {
     growers[k] += dxKg(r);
   });
   var html = '<div class="' + (ro ? "ro" : "") + '">' +
+    (!DXE.name && !ro ? '<div class="kindsw" role="tablist" aria-label="Whose coffee"><button role="tab" data-kind="outgrower" class="' + (estk ? "" : "on") +
+      '">Outgrower coffee</button><button role="tab" data-kind="estate" class="' + (estk ? "on" : "") + '">Estate coffee</button></div>' : "") +
     '<div class="formgrid">' +
-      '<div class="field"><label for="dxe-customer">Delivered to</label><input id="dxe-customer" list="dxe-custlist" value="' + esc(h.customer || "") + '" placeholder="' +
-        (est ? "" : "Search customers: the receiver, or leave blank for the first grower") + '"' + (est ? " disabled" : "") + '><datalist id="dxe-custlist"></datalist>' +
+      '<div class="field"><label for="dxe-customer">' + (estate ? "Buyer" : "Delivered to") + '</label><input id="dxe-customer" list="dxe-custlist" value="' + esc(h.customer || "") + '" placeholder="' +
+        (sale ? "" : estk ? "Search customers: the buyer the coffee goes to" : "Search customers: the receiver, or leave blank for the first grower") + '"' + (sale ? " disabled" : "") + '><datalist id="dxe-custlist"></datalist>' +
         (h.customer_label && h.customer_label !== h.customer ? '<span class="sub">' + esc(h.customer_label) + "</span>" : "") + "</div>" +
       f("posting_date", "Dispatch date", h.posting_date, ' type="date"') + f("custom_dispatch_destination", "Destination", h.custom_dispatch_destination) +
     "</div>" +
     '<div class="formgrid">' + f("vehicle_no", "Vehicle No", h.vehicle_no, ' placeholder="e.g. KDA 123X"') + f("driver_name", "Driver name", h.driver_name) +
       f("custom_dispatch_permit", "Dispatch permit no.", h.custom_dispatch_permit) + "</div>" +
-    "<h4>Growers on this note</h4>" +
-    (order.length ? '<div class="growers">' + order.map(function (k) { return "<span>" + esc(k) + "<b>" + n(growers[k]) + " kg</b></span>"; }).join("") + "</div>"
+    (estate ? "<h4>Estate outturns on this note</h4>" : "<h4>Growers on this note</h4>") +
+    (estate ? (DXE.rows.length ? '<div class="growers">' + dxOtChips() + "</div>" : '<p class="mute" style="margin:0">None yet: add an estate outturn below.</p>') : order.length ? '<div class="growers">' + order.map(function (k) { return "<span>" + esc(k) + "<b>" + n(growers[k]) + " kg</b></span>"; }).join("") + "</div>"
       : '<p class="mute" style="margin:0">None yet: add an outturn below.</p>');
-  if (!ro && !est) {
-    var gs = {}; (DXE.opts.outturns || []).forEach(function (o) { gs[o.grower] = o.grower_name; });
+  if (!ro && estk) {
+    html += "<h4>Add coffee</h4>" +
+      '<div class="addbar" style="grid-template-columns:minmax(260px,1fr) auto"><div class="field"><label for="dxe-pick-ot">Estate outturn</label><select id="dxe-pick-ot"></select></div>' +
+      '<button class="btn btn--sm" id="dxe-add">Add its grades</button></div>';
+  }
+  if (!ro && !est && !estk) {
+    var gs = {}; dxKindOpts().forEach(function (o) { gs[o.grower] = o.grower_name; });
     html += "<h4>Add coffee</h4>" +
       '<div class="addbar"><div class="field"><label for="dxe-pick-grower">Grower</label><select id="dxe-pick-grower"><option value="">All growers</option>' +
         Object.keys(gs).sort(function (a, b) { return gs[a].localeCompare(gs[b]); }).map(function (g) { return '<option value="' + esc(g) + '">' + esc(gs[g]) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="dxe-pick-ot">Outturn</label><select id="dxe-pick-ot"></select></div>' +
       '<button class="btn btn--sm" id="dxe-add">Add its grades</button></div>';
   }
-  html += '<div class="tblwrap"><table class="tbl"><thead><tr><th>Grower</th><th>Outturn</th><th>Grade</th>' + (ro ? "" : '<th class="num">In store kg</th>') +
+  html += '<div class="tblwrap"><table class="tbl"><thead><tr>' + (estate ? "" : "<th>Grower</th>") + '<th>Outturn</th><th>Grade</th>' + (ro ? "" : '<th class="num">In store kg</th>') +
     '<th class="num">Bags</th><th class="num">Pockets kg</th><th class="num">Net kg</th>' + (ro || est ? "" : "<th></th>") + "</tr></thead><tbody>";
   var tb = 0, tp = 0, tk = 0;
   html += DXE.rows.map(function (r, i) {
     var g = dxGradeInfo(r.outturn, r.item_code), kg = dxKg(r), over = g && kg > g.store_kg + 0.01;
     tb += +r.bags || 0; tp += +r.pockets || 0; tk += kg;
     var edit = !ro && !est;
-    return "<tr><td>" + esc(r.grower_name || r.grower || "") + "</td><td>" + esc(r.outturn) + "</td><td>" + esc(r.grade) + "</td>" +
+    return "<tr>" + (estate ? "" : "<td>" + esc(r.grower_name || r.grower || "") + "</td>") + "<td>" + esc(r.outturn) + "</td><td>" + esc(r.grade) + "</td>" +
       (ro ? "" : '<td class="num">' + (g ? n(g.store_kg) : "—") + "</td>") +
       '<td class="num">' + (edit ? '<input class="num" type="number" min="0" step="1" data-row="' + i + '" data-f="bags" value="' + (+r.bags || 0) + '" aria-label="Bags">' : n(r.bags)) + "</td>" +
       '<td class="num">' + (edit ? '<input class="num" type="number" min="0" step="0.01" data-row="' + i + '" data-f="pockets" value="' + (+r.pockets || 0) + '" aria-label="Pockets kg">' : n(r.pockets)) + "</td>" +
       '<td class="num"><b style="font-weight:600' + (over ? ";color:var(--neg)" : "") + '" title="' + (over ? "More than the store holds" : "") + '">' + n(kg) + "</b></td>" +
       (edit ? '<td><button class="rm" data-rm="' + i + '" title="Remove row" aria-label="Remove row">✕</button></td>' : "") + "</tr>";
   }).join("") || '<tr><td colspan="8"><div class="emptybox">No coffee on the note yet.</div></td></tr>';
-  if (DXE.rows.length) html += '<tr class="total"><td>Total · ' + DXE.rows.length + (DXE.rows.length === 1 ? " row" : " rows") + "</td><td></td><td></td>" + (ro ? "" : "<td></td>") +
+  if (DXE.rows.length) html += '<tr class="total"><td>Total · ' + DXE.rows.length + (DXE.rows.length === 1 ? " row" : " rows") + "</td>" + (estate ? "" : "<td></td>") + "<td></td>" + (ro ? "" : "<td></td>") +
     '<td class="num">' + n(tb) + '</td><td class="num">' + n(tp, tp % 1 ? 2 : 0) + '</td><td class="num">' + n(tk) + "</td>" + (ro || est ? "" : "<td></td>") + "</tr>";
-  html += "</tbody></table></div>" + (est && !ro ? '<p class="mute" style="margin-top:8px">Estate sale rows come from the buyer\'s held lots on Estate Sales: change them there. Here you set the truck.</p>' : "") +
+  html += "</tbody></table></div>" + (estk && !ro ? '<p class="mute" style="margin-top:8px">No price on the note: accounts invoice the buyer. Saving allocates each outturn to this buyer.</p>' : "") +
+    (est && !ro ? '<p class="mute" style="margin-top:8px">Estate sale rows come from the buyer\'s held lots on Estate Sales: change them there. Here you set the truck.</p>' : "") +
     f("instructions", "Notes", h.instructions) + "</div>";
   $("dxm-body").innerHTML = html;
   dxFoot();
   dxWireEditor();
+}
+function dxOtChips() {
+  var by = {}, order = [];
+  DXE.rows.forEach(function (r) { if (!(r.outturn in by)) { by[r.outturn] = 0; order.push(r.outturn); } by[r.outturn] += dxKg(r); });
+  return order.map(function (o) { return "<span>" + esc(o) + "<b>" + n(by[o]) + " kg</b></span>"; }).join("");
 }
 function dxMissing() {
   var h = DXE.head, m = [];
@@ -4014,10 +4068,11 @@ function dxFoot() {
 }
 function dxFillOutturns() {
   var sel = $("dxe-pick-ot"); if (!sel) return;
-  var g = $("dxe-pick-grower").value;
-  sel.innerHTML = (DXE.opts.outturns || []).filter(function (o) { return !g || o.grower === g; }).map(function (o) {
+  var g = $("dxe-pick-grower") ? $("dxe-pick-grower").value : "";
+  sel.innerHTML = dxKindOpts().filter(function (o) { return !g || o.grower === g; }).map(function (o) {
     var kg = o.grades.reduce(function (a, x) { return a + x.store_kg; }, 0);
-    return '<option value="' + esc(o.outturn) + '">' + esc(o.number + " · " + o.grower_name + " · " + n(kg) + " kg in store") + "</option>";
+    var who = o.estate ? (o.allocated ? "allocated to " + (o.allocated_name || o.allocated) : "not allocated") : o.grower_name;
+    return '<option value="' + esc(o.outturn) + '">' + esc(o.number + " · " + who + " · " + n(kg) + " kg in store") + "</option>";
   }).join("") || '<option value="">Nothing in the store</option>';
   if (sel._comboSync) sel._comboSync();
 }
@@ -4044,8 +4099,16 @@ function dxWireEditor() {
   body.querySelectorAll("[data-rm]").forEach(function (b) {
     b.addEventListener("click", function () { DXE.rows.splice(+b.dataset.rm, 1); DXE.dirty = true; dxReadHead(); dxDraw(); });
   });
-  if ($("dxe-pick-grower")) {
-    $("dxe-pick-grower").addEventListener("change", dxFillOutturns);
+  body.querySelectorAll(".kindsw [data-kind]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (b.dataset.kind === DXE.kind) return;
+      if (DXE.rows.length && !confirm("Switching clears the coffee rows on this note. Go on?")) return;
+      dxReadHead(); DXE.kind = b.dataset.kind; DXE.rows = []; DXE.dirty = true; dxDraw();
+    });
+  });
+  if (cust && DXE.kind === "estate") cust.addEventListener("change", function () { dxReadHead(); dxFillOutturns(); });
+  if ($("dxe-pick-ot")) {
+    if ($("dxe-pick-grower")) $("dxe-pick-grower").addEventListener("change", dxFillOutturns);
     dxFillOutturns();
     $("dxe-add").addEventListener("click", function () {
       var o = $("dxe-pick-ot").value; if (!o) return;
@@ -4056,7 +4119,7 @@ function dxWireEditor() {
 function dxSave(submit) {
   dxReadHead();
   var btns = $("dxm-ft").querySelectorAll("button"); btns.forEach(function (b) { b.disabled = true; });
-  var data = { name: DXE.name || "", header: DXE.head,
+  var data = { name: DXE.name || "", kind: DXE.kind, header: DXE.head,
     rows: DXE.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, bags: r.bags, pockets: r.pockets }; }) };
   post("dispatchapi.save_note", { data: JSON.stringify(data), submit: submit ? 1 : 0 }).then(function (r) {
     toast(submit ? r.name + " submitted: the coffee has left the store." : r.name + " saved as a draft.");
@@ -4070,7 +4133,15 @@ $("dxm-x").addEventListener("click", dxClose);
 $("dxm-bg").addEventListener("click", dxClose);
 document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("dxm").classList.contains("on")) dxClose(); });
 document.querySelectorAll("[data-dxtab]").forEach(function (b) { b.addEventListener("click", function () { dxTab(b.dataset.dxtab); }); });
-$("dx-new").addEventListener("click", function () { dxEditor(null, { after: loadDispatchPage }); });
+$("dx-new").addEventListener("click", function () { dxEditor(null, { kind: DX.k, after: loadDispatchPage }); });
+document.querySelectorAll("#dx-kinds [data-dxk]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    DX.k = b.dataset.dxk;
+    var u = new URL(location.href); u.searchParams.set("coffee", DX.k); history.replaceState(null, "", u);
+    dxRender();
+  });
+});
+(function () { var k = new URL(location.href).searchParams.get("coffee"); if (k === "estate" || k === "outgrower") DX.k = k; })();
 $("dx-search").addEventListener("input", dxRender);
 $("dx-state").addEventListener("change", dxRender);
 

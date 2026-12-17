@@ -4,8 +4,9 @@
 """Coffee dashboard → Dispatch: clean coffee leaving the mill, the step after milling.
 
 Ready to dispatch: every milled (submitted) outturn with clean kg still in store, and
-what to do next — a dispatch note back to an outgrower, a sale note for an allocated
-estate outturn, or allocation / a contract truck on Estate Sales first.
+what to do next — a dispatch note back to an outgrower, a dispatch note of estate coffee
+to a buyer (made in the editor, no price: accounts invoice it), or a contract truck on
+Estate Sales for coffee held there for a buyer.
 Dispatch notes: coffee Delivery Notes (stock rows tied to an outturn), drafts always,
 submitted ones in the date range, with their truck details and weighbridge ticket.
 Notes are made with journeyapi.make_note and submitted with journeyapi.submit_note,
@@ -139,14 +140,21 @@ def get_board(from_date=None, to_date=None, season=None):
 			r.action, r.next = "none", _("Not found in the store: check the stock")
 		elif not estate:
 			r.action, r.next = "dispatch", _("Dispatch to the grower")
-		elif r.allocated:
-			r.action, r.next = "sale", _("Deliver to {0}").format(r.allocated)
 		elif r.held_kg > 0.5:
 			r.action, r.next = "sales", _("Load a truck on Estate Sales")
+		elif r.allocated:
+			r.action, r.next = "dispatch", _("Dispatch to {0}").format(
+				frappe.db.get_value("Customer", r.allocated, "customer_name") or r.allocated)
 		else:
-			r.action, r.next = "sales", _("Allocate to a buyer on Estate Sales")
+			r.action, r.next = "dispatch", _("Dispatch to a buyer")
 		ready.append(r)
 
+	estate_ots = set()
+	for o in ots:
+		if (o.customer in internal) if o.customer else True:
+			estate_ots.update({o.name, o.outturn_number or o.name})
+	for n in notes:
+		n.estate = any(o in estate_ots for o in n.outturns)
 	tickets = _tickets({n.weighbridge_ticket for n in notes if n.get("weighbridge_ticket")})
 	tol = flt(frappe.db.get_single_value("Coffee Settings", "dispatch_tolerance_pct")) or 2
 	meta = frappe.get_meta("Delivery Note")
@@ -174,6 +182,16 @@ def get_board(from_date=None, to_date=None, season=None):
 			"sent_count": len(sent), "sent_kg": sum(n.kg for n in sent),
 			"sent_unweighed": sum(1 for n in sent if not n.get("weighbridge_ticket")),
 		},
+		"split": {k: {
+			"ready_kg": sum(r.store_kg for r in ready if r.estate == est),
+			"ready_count": sum(1 for r in ready if r.estate == est),
+			"short_kg": sum(r.short_kg for r in ready if r.estate == est),
+			"draft_count": sum(1 for n in notes if n.docstatus == 0 and n.estate == est),
+			"draft_kg": sum(n.kg for n in notes if n.docstatus == 0 and n.estate == est),
+			"sent_count": sum(1 for n in sent if n.estate == est),
+			"sent_kg": sum(n.kg for n in sent if n.estate == est),
+			"sent_unweighed": sum(1 for n in sent if n.estate == est and not n.get("weighbridge_ticket")),
+		} for k, est in (("outgrower", False), ("estate", True))},
 	}
 
 
@@ -210,9 +228,13 @@ def get_truck(name):
 
 
 # ── the dispatch note editor (popup) ────────────────────────────────────────
-# Outgrower notes: rows are outturn grades of any outgrowers (several growers on one truck);
-# the note's customer is the receiver the truck delivers to. Estate sale notes are made on
-# Estate Sales (priced, from the buyer's held lots): here only their truck details change.
+# Two kinds of note, never mixed on one truck:
+# - outgrower: outturn grades of any outgrowers (several growers on one truck); the customer
+#   is the receiver the truck delivers to; no price (it is the growers' own coffee).
+# - estate: estate outturn grades to a buyer; no price on the note (accounts invoice it);
+#   saving allocates each outturn to the buyer (one allocated to another buyer is refused).
+# A "sale" note is an estate note made on Estate Sales (priced, against the buyer's order,
+# from held lots): its rows stay as made there, only its truck details change here.
 
 HEADER = ("customer", "posting_date", "vehicle_no", "driver_name", "custom_dispatch_permit",
 	"custom_dispatch_destination", "instructions")
@@ -229,19 +251,29 @@ def _owner_of(outturns):
 
 
 def _note_kind(doc):
-	"""'outgrower' unless a row is an estate outturn (a sale note made on Estate Sales)."""
+	"""'outgrower', 'estate' (estate coffee, made in the editor, no price) or 'sale' (estate
+	coffee made on Estate Sales: priced or against the buyer's order)."""
 	from upande_coffee.ownership import is_outgrower_outturn
 
 	for o in {r.custom_outturn_number for r in doc.items if r.get("custom_outturn_number")}:
 		if frappe.db.exists("Outturn Statement", o) and not is_outgrower_outturn(frappe.get_doc("Outturn Statement", o)):
-			return "estate"
+			priced = any(flt(r.rate) > 0 or r.get("against_sales_order") for r in doc.items
+				if r.get("custom_outturn_number"))
+			return "sale" if priced else "estate"
 	return "outgrower"
+
+
+def _allocated(outturn):
+	if not frappe.db.has_column("Outturn Statement", "custom_allocated_customer"):
+		return None
+	return frappe.db.get_value("Outturn Statement", outturn, "custom_allocated_customer")
 
 
 @frappe.whitelist()
 def editor_options(name=None):
-	"""What the editor can put on a note: outgrowers' milled outturns with their grades still in
-	the store (a draft being edited does not count against itself), and the bag weight."""
+	"""What the editor can put on a note: milled outturns with their grades still in the store
+	(a draft being edited does not count against itself), outgrowers' and estate ones (estate:
+	true, with the buyer it is allocated to, if any), and the bag weight."""
 	frappe.has_permission("Delivery Note", "read", throw=True)
 	from upande_coffee.ownership import is_outgrower_outturn
 
@@ -251,14 +283,18 @@ def editor_options(name=None):
 		where os.docstatus = 1 and os.output_weight > 0 order by so.customer_name, os.name""", as_dict=True)
 	out = []
 	for o in ots:
-		if o.customer in internal or not is_outgrower_outturn(frappe.get_doc("Outturn Statement", o.name), internal):
-			continue
+		estate = o.customer in internal or not is_outgrower_outturn(frappe.get_doc("Outturn Statement", o.name), internal)
 		grades = _grades_in_store(o.name, exclude_doc=name) or []
 		if not any(g.remaining_kg > 0.5 for g in grades):
 			continue
-		out.append({"outturn": o.name, "number": o.outturn_number or o.name, "grower": o.customer,
-			"grower_name": o.customer_name or o.customer, "milled": str(o.creation)[:10],
-			"grades": [g for g in grades if g.remaining_kg > 0.5]})
+		row = {"outturn": o.name, "number": o.outturn_number or o.name, "grower": o.customer,
+			"grower_name": o.customer_name or o.customer, "milled": str(o.creation)[:10], "estate": estate,
+			"grades": [g for g in grades if g.remaining_kg > 0.5]}
+		if estate:
+			row["allocated"] = _allocated(o.name) or ""
+			row["allocated_name"] = (frappe.db.get_value("Customer", row["allocated"], "customer_name")
+				if row["allocated"] else "") or row["allocated"]
+		out.append(row)
 	return {"outturns": out, "bag_kg": flt(frappe.db.get_single_value("Coffee Settings", "bag_weight_kg")) or 60,
 		"today": frappe.utils.nowdate()}
 
@@ -313,8 +349,9 @@ def save_note(data, submit=0):
 	"""Create or update a coffee dispatch note from the editor, then submit it if asked.
 
 	data: {name?, header: {customer, posting_date, vehicle_no, ...}, rows: [{outturn, item_code, bags, pockets}]}.
-	Outgrower notes take their rows from the editor; an estate sale note keeps its rows (they come
-	from the buyer's order and held lots on Estate Sales) and only its header changes."""
+	data.kind ('outgrower' or 'estate') says what a new note carries. Outgrower and estate notes
+	take their rows from the editor; a sale note made on Estate Sales keeps its rows (from the
+	buyer's order and held lots) and only its header changes."""
 	import json
 
 	from upande_coffee.api.journeyapi import _stamp
@@ -330,10 +367,10 @@ def save_note(data, submit=0):
 		kind = _note_kind(doc)
 	else:
 		frappe.has_permission("Delivery Note", "create", throw=True)
-		doc, kind = frappe.new_doc("Delivery Note"), "outgrower"
+		doc, kind = frappe.new_doc("Delivery Note"), ("estate" if data.get("kind") == "estate" else "outgrower")
 
 	for f in HEADER:
-		if f in head and doc.meta.has_field(f) and not (kind == "estate" and f == "customer"):
+		if f in head and doc.meta.has_field(f) and not (kind == "sale" and f == "customer"):
 			v = head.get(f)
 			doc.set(f, v.strip() if isinstance(v, str) else v)
 	if not doc.posting_date:
@@ -341,7 +378,12 @@ def save_note(data, submit=0):
 	if head.get("posting_date"):
 		doc.set_posting_time = 1
 
-	if kind == "outgrower":
+	if kind in ("outgrower", "estate"):
+		est = kind == "estate"
+		if est and not (doc.customer or "").strip():
+			frappe.throw(_("Choose the buyer the estate coffee goes to."))
+		if est and doc.customer in _internal():
+			frappe.throw(_("{0} is the estate itself: choose the buyer the coffee goes to.").format(doc.customer))
 		rows = [frappe._dict(r) for r in (data.get("rows") or []) if r.get("outturn") and r.get("item_code")]
 		if not rows:
 			frappe.throw(_("Add at least one outturn grade to the note."))
@@ -357,8 +399,16 @@ def save_note(data, submit=0):
 				ot = frappe.get_doc("Outturn Statement", r.outturn)
 				if ot.docstatus != 1:
 					frappe.throw(_("Outturn {0} is not milled (submitted) yet.").format(r.outturn))
-				if not is_outgrower_outturn(ot, internal):
-					frappe.throw(_("Outturn {0} is estate coffee: it leaves on Estate Sales, not on an outgrower note.").format(r.outturn))
+				is_og = is_outgrower_outturn(ot, internal)
+				if est and is_og:
+					frappe.throw(_("Outturn {0} is an outgrower's coffee: put it on an outgrower note.").format(r.outturn))
+				if not est and not is_og:
+					frappe.throw(_("Outturn {0} is estate coffee: put it on an estate note.").format(r.outturn))
+				if est:
+					taken = _allocated(r.outturn)
+					if taken and taken != doc.customer:
+						frappe.throw(_("Outturn {0} is allocated to {1}: it cannot go to {2}.").format(
+							r.outturn, taken, doc.customer))
 				grades[r.outturn] = {g.item_code: g for g in (_grades_in_store(r.outturn, exclude_doc=doc.name if not doc.is_new() else None) or [])}
 			g = grades[r.outturn].get(r.item_code)
 			if not g:
@@ -380,19 +430,28 @@ def save_note(data, submit=0):
 				"item_code": r.item_code, "qty": r.kg, "uom": "Kilogram", "rate": 0, "price_list_rate": 0,
 				"custom_outturn_number": r.outturn, "custom_no_of_bags": cint(r.bags), "custom_no_of_pockets": flt(r.pockets),
 				"batch_no": r.g.batch, "use_serial_batch_fields": 1 if r.g.batch else 0, "warehouse": r.g.warehouse,
-				"allow_zero_valuation_rate": 1, "description": f"{r.g.grade} - outturn {r.outturn} ({ow[1]})",
+				"allow_zero_valuation_rate": 1,
+				"description": f"{r.g.grade} - estate outturn {r.outturn}" if est else f"{r.g.grade} - outturn {r.outturn} ({ow[1]})",
 			})
 		# the mill's company (the coffee's store), never the user's default company
 		doc.company = frappe.db.get_value("Warehouse", rows[0].g.warehouse, "company") or \
 			frappe.db.get_value("Sales Order", owners[rows[0].outturn][2], "company") or doc.company
 		_currency_for(doc)
 		if not doc.get("instructions"):
-			growers = sorted({owners[r.outturn][1] for r in rows})
-			doc.instructions = "Outgrowers' clean coffee: " + ", ".join(growers) + "."
+			if est:
+				doc.instructions = "Estate clean coffee, outturns " + ", ".join(sorted({r.outturn for r in rows})) + "."
+			else:
+				growers = sorted({owners[r.outturn][1] for r in rows})
+				doc.instructions = "Outgrowers' clean coffee: " + ", ".join(growers) + "."
 		_stamp(doc, owners[rows[0].outturn][2])
 	if not doc.customer:
 		frappe.throw(_("Choose who the truck delivers to."))
 	doc.save()
+	if kind == "estate" and frappe.db.has_column("Outturn Statement", "custom_allocated_customer"):
+		# the buyer now has this coffee: Estate Sales shows it allocated, no other note takes it
+		for o in {r.custom_outturn_number for r in doc.items if r.get("custom_outturn_number")}:
+			if not _allocated(o):
+				frappe.db.set_value("Outturn Statement", o, "custom_allocated_customer", doc.customer, update_modified=False)
 	if cint(submit):
 		doc.check_permission("submit")
 		doc.submit()
