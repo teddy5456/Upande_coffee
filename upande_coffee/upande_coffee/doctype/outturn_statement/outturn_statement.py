@@ -94,6 +94,28 @@ def _received_kg(doc):
     )[0][0])
 
 
+def _weight_problem(parchment_kg, received, milled):
+    """Why the parchment milled can't be right for this booking, else None.
+
+    It must be what is left of what arrived on the booking's Coffee Intakes
+    (within half a kilo): more can't have been milled, and less leaves parchment
+    in the dry mill that was in fact milled. The usual cause of less is the
+    booked weight typed in place of the received one (09EM0006: 2,040 booked,
+    2,270 received). Not checked until something has been received."""
+    parchment_kg, received, milled = flt(parchment_kg), flt(received), flt(milled)
+    if not received:
+        return None
+    left = received - milled
+    if parchment_kg > left + 0.5:
+        return _("Parchment milled ({0} kg) is more than arrived for this booking: {1} kg received on Coffee Intakes, {2} kg already milled, {3} kg left.").format(
+            parchment_kg, received, milled, left)
+    if parchment_kg < left - 0.5:
+        return _("Parchment milled ({0} kg) is less than arrived for this booking: {1} kg received on Coffee Intakes, {2} kg already milled, {3} kg left. "
+            "Enter the received weight, not the booked weight; the empty bags go in Empty Bags Weight.").format(
+            parchment_kg, received, milled, left)
+    return None
+
+
 def _allocate_batches(item_code, warehouse, required_qty, prefer_batch=None):
     """FIFO batch allocation for a batched item in one warehouse, optionally
     consuming prefer_batch first. Returns [(batch_no, qty)] covering
@@ -297,10 +319,9 @@ class OutturnStatement(Document):
                 WHERE os.docstatus = 1 AND os.name != %s AND os.custom_source_sales_order IN %s""",
                 (self.name, tuple(orders)),
             )[0][0]) if self.outturn_type != "Super Outturn" else 0
-            left = received - milled
-            if flt(self.parchment_weight) > left + 0.5:
-                frappe.throw(_("Parchment milled ({0} kg) is more than arrived for this booking: {1} kg received on Coffee Intakes, {2} kg already milled, {3} kg left.").format(
-                    flt(self.parchment_weight), flt(received), flt(milled), flt(left)))
+            problem = _weight_problem(self.parchment_weight, received, milled)
+            if problem:
+                frappe.throw(problem)
 
     def before_submit(self):
         self._check_weights()
