@@ -60,7 +60,7 @@ def get_outturns(filters):
 
 	rows = frappe.db.sql(
 		f"""SELECT os.name, TRIM(os.grower) AS grower, DATE(os.creation) AS milled, os.outturn_type,
-			os.custom_source_sales_order AS sales_order, os.parchment_weight, os.initial_weight, os.output_weight,
+			os.custom_source_sales_order AS sales_order, os.parchment_weight, os.bag_weight, os.initial_weight, os.output_weight,
 			os.linked_delivery_note, os.transport_expenses
 		FROM `tabOutturn Statement` os WHERE {' AND '.join(cond)}
 		ORDER BY TRIM(os.grower), DATE(os.creation), os.name""",
@@ -197,12 +197,13 @@ def worked_out(o):
 
 
 MONEY = ["charges_total"] + [k for k, _l in CHARGES]
-NUM = ["export_bags_count", "parchment_weight", "net_parchment", "output_weight", "charges_total"] + [k for k, _l in CHARGES]
+NUM = ["export_bags_count", "parchment_weight", "empty_bags_kg", "net_parchment", "output_weight", "charges_total"] + [k for k, _l in CHARGES]
 
 
 def _row(o, grades):
 	row = {"grower": o.grower, "mill_class": o.mill_class, "outturn": o.name, "milled": o.milled,
-		"export_bags_count": o.bag_count, "parchment_weight": o.parchment_weight, "net_parchment": net_parchment(o),
+		"export_bags_count": o.bag_count, "parchment_weight": o.parchment_weight,
+		"empty_bags_kg": flt(o.parchment_weight) - net_parchment(o), "net_parchment": net_parchment(o),
 		"output_weight": o.output_weight, "milling_loss": loss(net_parchment(o), o.output_weight), "linked_delivery_note": o.linked_delivery_note,
 		"note_status": o.note_status, "sales_invoice": o.sales_invoice, "invoice_status": o.invoice_status,
 		"currency": o.currency, "basis": o.basis}
@@ -271,8 +272,9 @@ def get_columns(grades):
 		{"label": _("Outturn"), "fieldname": "outturn", "fieldtype": "Link", "options": "Outturn Statement", "width": 110},
 		{"label": _("Milled"), "fieldname": "milled", "fieldtype": "Date", "width": 95},
 		{"label": _("Export Bags"), "fieldname": "export_bags_count", "fieldtype": "Int", "width": 90},
-		{"label": _("Parchment (kg)"), "fieldname": "parchment_weight", "fieldtype": "Float", "precision": 0, "width": 110},
-		{"label": _("Net Parchment (kg)"), "fieldname": "net_parchment", "fieldtype": "Float", "precision": 0, "width": 120},
+		{"label": _("Received (kg)"), "fieldname": "parchment_weight", "fieldtype": "Float", "precision": 0, "width": 105},
+		{"label": _("Empty Bags (kg)"), "fieldname": "empty_bags_kg", "fieldtype": "Float", "precision": 0, "width": 110},
+		{"label": _("Input to Mill (kg)"), "fieldname": "net_parchment", "fieldtype": "Float", "precision": 0, "width": 120},
 		{"label": _("Clean (kg)"), "fieldname": "output_weight", "fieldtype": "Float", "precision": 0, "width": 100},
 		{"label": _("Milling Loss %"), "fieldname": "milling_loss", "fieldtype": "Percent", "width": 100},
 	]

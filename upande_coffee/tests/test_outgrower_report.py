@@ -59,3 +59,14 @@ class TestOutgrowerReport(IntegrationTestCase):
 		row = frappe.db.get_value("Custom DocPerm", {"parent": "Outturn Statement", "role": "Coffee Harvest Manager",
 			"permlevel": 0, "if_owner": 0}, ["read", "report", "export"], as_dict=True)
 		self.assertEqual((row.read, row.report, row.export), (1, 1, 1))
+
+	def test_received_less_empty_bags_is_input(self):
+		o = frappe._dict(name="T-OT", grower="G", milled=None, mill_class="", bag_count=24, parchment_weight=2270,
+			initial_weight=2243, output_weight=1690, grades={}, linked_delivery_note=None, note_status=None,
+			sales_invoice=None, invoice_status=None, currency=None, basis="", charges_total=None)
+		row = rep._row(o, [])
+		self.assertEqual((row["parchment_weight"], row["empty_bags_kg"], row["net_parchment"]), (2270, 27, 2243))
+		labels = [c["label"] for c in rep.get_columns([])]
+		self.assertEqual(labels[5:8], ["Received (kg)", "Empty Bags (kg)", "Input to Mill (kg)"])
+		total = rep._sum([row, row], [], "t")
+		self.assertEqual(total["empty_bags_kg"], 54)
