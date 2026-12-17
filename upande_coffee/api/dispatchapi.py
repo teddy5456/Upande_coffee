@@ -459,3 +459,19 @@ def save_note(data, submit=0):
 		doc.check_permission("submit")
 		doc.submit()
 	return {"name": doc.name, "docstatus": doc.docstatus, "missing": missing_truck_details(doc) if doc.docstatus == 0 else []}
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_note(name):
+	"""Delete a draft coffee dispatch note (a submitted one has moved stock: cancel it on the desk instead)."""
+	doc = frappe.get_doc("Delivery Note", name)
+	if not any(r.get("custom_outturn_number") for r in doc.items):
+		frappe.throw(_("{0} is not a coffee dispatch note.").format(name))
+	if doc.docstatus != 0:
+		frappe.throw(_("{0} is submitted: the coffee has left the store. Cancel it on the desk instead of deleting it.").format(name))
+	doc.check_permission("delete")
+	# an outturn may point at this note; let go of it so the note can be deleted
+	for ot in frappe.get_all("Outturn Statement", filters={"linked_delivery_note": name}, pluck="name"):
+		frappe.db.set_value("Outturn Statement", ot, "linked_delivery_note", None, update_modified=False)
+	frappe.delete_doc("Delivery Note", name)
+	return {"name": name, "deleted": 1}

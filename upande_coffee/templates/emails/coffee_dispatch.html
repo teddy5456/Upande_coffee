@@ -1,6 +1,7 @@
 {#- Coffee dispatch note submitted: Endebess-branded email (inline styles only, for Gmail / Outlook).
     Context: doc, rows [{outgrower, outturn, grade, bags, pockets, kg}], total {bags, pockets, kg},
     kind ("Outgrower coffee" / "Estate coffee"), url, logo, demo -#}
+{%- macro n(x) -%}{{ frappe.utils.fmt_money(x or 0, 0 if (x or 0) == ((x or 0) | int) else 2) }}{%- endmacro -%}
 {%- set brown = "#7a2e1d" -%}{%- set cream = "#f3e7d3" -%}{%- set ink = "#1c1917" -%}{%- set mute = "#6b6259" -%}{%- set line = "#e8dcc8" -%}
 <div style="margin:0;padding:24px 12px;background:{{ cream }};font-family:Arial,Helvetica,sans-serif;color:{{ ink }}">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:10px;border-collapse:separate;overflow:hidden">
@@ -21,9 +22,9 @@
 <tr><td style="padding:16px 28px 4px">
 	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid {{ line }};border-radius:8px;border-collapse:separate">
 	<tr>
-		<td width="34%" style="padding:14px 16px;border-right:1px solid {{ line }}"><div style="font-size:12px;color:{{ mute }}">Net weight</div><div style="font-size:22px;font-weight:bold;color:{{ brown }}">{{ "{:,.0f}".format(total.kg) }} <span style="font-size:13px;font-weight:normal;color:{{ mute }}">kg</span></div></td>
-		<td width="33%" style="padding:14px 16px;border-right:1px solid {{ line }}"><div style="font-size:12px;color:{{ mute }}">Bags</div><div style="font-size:22px;font-weight:bold">{{ "{:,.0f}".format(total.bags) }}</div></td>
-		<td width="33%" style="padding:14px 16px"><div style="font-size:12px;color:{{ mute }}">Pockets</div><div style="font-size:22px;font-weight:bold">{{ "{:,.2f}".format(total.pockets).rstrip("0").rstrip(".") }} <span style="font-size:13px;font-weight:normal;color:{{ mute }}">kg</span></div></td>
+		<td width="34%" style="padding:14px 16px;border-right:1px solid {{ line }}"><div style="font-size:12px;color:{{ mute }}">Net weight</div><div style="font-size:22px;font-weight:bold;color:{{ brown }}">{{ n(total.kg) }} <span style="font-size:13px;font-weight:normal;color:{{ mute }}">kg</span></div></td>
+		<td width="33%" style="padding:14px 16px;border-right:1px solid {{ line }}"><div style="font-size:12px;color:{{ mute }}">Bags</div><div style="font-size:22px;font-weight:bold">{{ n(total.bags) }}</div></td>
+		<td width="33%" style="padding:14px 16px"><div style="font-size:12px;color:{{ mute }}">Pockets</div><div style="font-size:22px;font-weight:bold">{{ n(total.pockets) }} <span style="font-size:13px;font-weight:normal;color:{{ mute }}">kg</span></div></td>
 	</tr></table>
 </td></tr>
 <tr><td style="padding:14px 28px 4px">
@@ -44,14 +45,14 @@
 		<td style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ (r.outgrower or "") | e }}</td>
 		<td style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ (r.outturn or "") | e }}</td>
 		<td style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ (r.grade or "") | e }}</td>
-		<td align="right" style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ "{:,.0f}".format(r.bags) }}</td>
-		<td align="right" style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ "{:,.2f}".format(r.pockets).rstrip("0").rstrip(".") }}</td>
-		<td align="right" style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ "{:,.0f}".format(r.kg) }}</td></tr>
+		<td align="right" style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ n(r.bags) }}</td>
+		<td align="right" style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ n(r.pockets) }}</td>
+		<td align="right" style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ n(r.kg) }}</td></tr>
 	{%- endfor %}
 	<tr style="font-weight:bold"><td colspan="3" style="padding:8px;border-top:2px solid {{ ink }}">Total</td>
-		<td align="right" style="padding:8px;border-top:2px solid {{ ink }}">{{ "{:,.0f}".format(total.bags) }}</td>
-		<td align="right" style="padding:8px;border-top:2px solid {{ ink }}">{{ "{:,.2f}".format(total.pockets).rstrip("0").rstrip(".") }}</td>
-		<td align="right" style="padding:8px;border-top:2px solid {{ ink }}">{{ "{:,.0f}".format(total.kg) }}</td></tr>
+		<td align="right" style="padding:8px;border-top:2px solid {{ ink }}">{{ n(total.bags) }}</td>
+		<td align="right" style="padding:8px;border-top:2px solid {{ ink }}">{{ n(total.pockets) }}</td>
+		<td align="right" style="padding:8px;border-top:2px solid {{ ink }}">{{ n(total.kg) }}</td></tr>
 	</table>
 </td></tr>
 <tr><td style="padding:22px 28px 26px">

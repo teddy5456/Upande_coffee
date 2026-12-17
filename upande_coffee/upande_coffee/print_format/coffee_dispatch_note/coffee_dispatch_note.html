@@ -133,7 +133,8 @@
 	<table class="sign">
 		<colgroup><col style="width: 42mm"><col style="width: 50mm"><col style="width: 50mm"><col style="width: 30mm"></colgroup>
 		<tr><th>Role</th><th>Name</th><th>Signature</th><th>Date</th></tr>
-		{%- for role in ["General Manager", "Mill Manager", "Loading Supervisor", "Quality Check (QC)", "Driver"] %}
+		{#- by seniority: the driver signs first, the general manager last -#}
+		{%- for role in ["Driver", "Loading Supervisor", "Quality Check (QC)", "Mill Manager", "General Manager"] %}
 		<tr><td class="role">{{ role }}</td><td></td><td></td><td></td></tr>
 		{%- endfor %}
 	</table>

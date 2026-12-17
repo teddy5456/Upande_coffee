@@ -661,6 +661,8 @@ body.sb-collapsed{--sbw:64px}
 .dxkinds button.on{color:var(--ink);border-bottom-color:var(--ink)}
 .dxkinds button small{font:500 11px var(--sans);background:var(--surface-2);border:1px solid var(--hairline);border-radius:999px;padding:1px 8px;color:var(--ink-4)}
 .dxkinds button:focus-visible,.dxm .kindsw button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#v-dispatch .btn.dxdel{color:var(--neg)}
+#v-dispatch .btn.dxdel:hover{background:var(--neg);color:#fff;border-color:var(--neg)}
 .dxm .ogtx{width:100%;min-width:140px;border:1px solid var(--hairline);border-radius:6px;padding:5px 8px;font:inherit;font-size:12.5px;background:#fff;color:var(--ink)}
 .dxm .ogtx:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .dxm .kindsw{display:inline-flex;border:1px solid var(--hairline);border-radius:999px;padding:3px;margin:0 0 14px;background:var(--surface-2)}
@@ -3857,7 +3859,8 @@ function dxRender() {
     var state = x.docstatus === 0 ? chip("warn", x.missing.length ? "Draft · no truck" : "Draft")
       : chip("counted", x.to_grower ? "Sent to grower" : est ? (x.per_billed >= 99.9 ? "Sold · invoiced" : "Dispatched · to invoice") : "Sent");
     var acts = '<a class="btn btn--sm btn--ghost" href="' + dxPrintUrl(x.name) + '" target="_blank">Print</a>' +
-      jrBtn("dx-open", x.docstatus === 0 ? "Open" : "View", x.name, x.docstatus !== 0);
+      jrBtn("dx-open", x.docstatus === 0 ? "Open" : "View", x.name, x.docstatus !== 0) +
+      (x.docstatus === 0 ? '<button class="btn btn--sm btn--ghost dxdel" data-act="dx-del" data-arg="' + esc(x.name) + '" title="Delete this draft note">Delete</button>' : "");
     return "<tr><td>" + deskLink("delivery-note", x.name) + "</td><td>" + fd(x.posting_date) + "</td><td>" + esc(x.customer_name || x.customer) +
       '</td><td>' + esc(x.outturns.join(", ")) + '<span class="sub">' + esc(x.grades.join(" · ")) + '</span></td><td class="num">' + n(x.bags) +
       (x.pockets ? '<span class="sub">+' + n(x.pockets) + " kg pockets</span>" : "") + '</td><td class="num">' + n(x.kg) +
@@ -3881,6 +3884,13 @@ function dxWire() {
       var act = b.dataset.act, arg = b.dataset.arg;
       if (act === "dx-sales") { var s = document.querySelector('.snav[data-view="sales"]'); if (s) s.click(); return; }
       if (act === "dx-open") return dxEditor(arg, { after: loadDispatchPage });
+      if (act === "dx-del") {
+        if (!confirm("Delete draft dispatch note " + arg + "? Its rows go back to being ready to dispatch.")) return;
+        b.disabled = true;
+        return post("dispatchapi.delete_note", { name: arg }).then(function () {
+          toast("Deleted " + arg + "."); loadDispatchPage();
+        }).catch(function (e) { b.disabled = false; toast(e.message); });
+      }
       if (act === "dx-dispatch") return dxEditor(null, { outturn: arg, kind: DX.k, after: loadDispatchPage });
       if (act === "dx-sale") {
         b.disabled = true;
