@@ -105,15 +105,6 @@
 		</tbody>
 	</table>
 
-	<h3>Weight Summary</h3>
-	<table class="summary">
-		<colgroup><col style="width: 70mm"><col style="width: 30mm"><col style="width: 20mm"><col style="width: 50mm"></colgroup>
-		<tr><th>Description</th><th class="num">Quantity</th><th>Unit</th><th class="num">Total Weight (kg)</th></tr>
-		<tr><td>Full Bags ({{ n(bag_kg) }}kg each)</td><td class="num">{{ n(t.bags) }}</td><td>bags</td><td class="num">{{ n(bag_total) }}</td></tr>
-		<tr><td>Pockets</td><td class="num">{{ n(t.pockets) }}</td><td>kg</td><td class="num">{{ n(t.pockets) }}</td></tr>
-		<tr><th colspan="3">Grand Total Weight</th><th class="num">{{ n(bag_total + t.pockets) }}</th></tr>
-	</table>
-
 	{%- if wb %}
 	{%- set diff = (wb.net_kg or 0) - t.net %}
 	{%- set pct = (diff / wb.net_kg * 100) if wb.net_kg else 0 %}
