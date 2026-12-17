@@ -84,3 +84,97 @@ def ensure_truck_fields_up_front():
 		frappe.make_property_setter({"doctype": "Delivery Note", "doctype_or_field": "DocType",
 			"property": "field_order", "value": json.dumps(want), "property_type": "Data"}, validate_fields_for_doctype=False)
 	frappe.clear_cache(doctype="Delivery Note")
+
+
+# ── Email on submit ─────────────────────────────────────────────────────────
+# A submitted coffee dispatch note goes by email to the people on Coffee Settings →
+# Dispatch Emails, Endebess-branded, with the note's PDF attached.
+DISPATCH_EMAIL_TEMPLATE = "upande_coffee/templates/emails/coffee_dispatch.html"
+DISPATCH_PRINT_FORMAT = "Coffee Dispatch Note"
+DISPATCH_LOGO = "/assets/upande_coffee/images/endebess_coffee_seeds_logo.png"
+# the live stand-in that sent this email before the app did: while it is enabled the app stays quiet
+HOTFIX_SCRIPT = "Coffee Dispatch email (hotfix)"
+
+
+def dispatch_email_recipients():
+	import re
+
+	raw = frappe.db.get_single_value("Coffee Settings", "dispatch_email_recipients") or ""
+	return [e for e in re.split(r"[\s,;]+", raw) if "@" in e]
+
+
+def dispatch_email_context(doc):
+	"""Rows, totals and labels the dispatch email shows for a coffee dispatch note."""
+	from frappe.utils import flt, get_url
+
+	outturns = list({r.custom_outturn_number for r in doc.items if r.get("custom_outturn_number")})
+	booking = {}
+	if outturns:
+		for o in frappe.db.sql("""SELECT os.name, so.customer_name, c.is_internal_customer
+			FROM `tabOutturn Statement` os
+			LEFT JOIN `tabSales Order` so ON so.name = os.custom_source_sales_order
+			LEFT JOIN `tabCustomer` c ON c.name = so.customer
+			WHERE os.name IN %(o)s""", {"o": outturns}, as_dict=True):
+			booking[o.name] = o
+	rows, total = [], frappe._dict(bags=0, pockets=0, kg=0)
+	for r in doc.items:
+		if not r.get("custom_outturn_number"):
+			continue
+		b = booking.get(r.custom_outturn_number) or {}
+		grade = (r.item_name or r.item_code or "").replace("Coffee Grade ", "")
+		row = frappe._dict(outgrower=r.get("custom_outgrower") or b.get("customer_name") or "", outturn=r.custom_outturn_number,
+			grade=grade, bags=flt(r.get("custom_no_of_bags")), pockets=flt(r.get("custom_no_of_pockets")), kg=flt(r.qty))
+		rows.append(row)
+		total.bags += row.bags
+		total.pockets += row.pockets
+		total.kg += row.kg
+	estate = bool(booking) and all(b.get("is_internal_customer") for b in booking.values())
+	return {"doc": doc, "rows": rows, "total": total, "kind": "Estate coffee" if estate else "Outgrower coffee",
+		"url": get_url(doc.get_url()), "logo": get_url(DISPATCH_LOGO),
+		"submitted_by": frappe.db.get_value("User", frappe.session.user, "full_name") or frappe.session.user}
+
+
+def send_dispatch_email(doc, recipients, demo=False):
+	ctx = dispatch_email_context(doc)
+	ctx["demo"] = demo
+	frappe.sendmail(
+		recipients=recipients,
+		sender=_sender(),
+		subject=("[Demo] " if demo else "") + "Coffee dispatched: {0}, {1:,.0f} kg to {2}".format(
+			doc.name, ctx["total"].kg, doc.customer_name or doc.customer),
+		message=frappe.render_template(DISPATCH_EMAIL_TEMPLATE, ctx),
+		attachments=[frappe.attach_print(doc.doctype, doc.name, file_name=doc.name, print_format=DISPATCH_PRINT_FORMAT)],
+		reference_doctype=doc.doctype,
+		reference_name=doc.name,
+	)
+
+
+def _sender():
+	"""The default outgoing account's address, shown as Endebess Coffee."""
+	email = frappe.db.get_value("Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "email_id")
+	return "Endebess Coffee <{0}>".format(email) if email else None
+
+
+def email_on_submit(doc, method=None):
+	"""Delivery Note on_submit: email the coffee dispatch note (queued; never blocks the submit)."""
+	if not is_coffee_dispatch(doc):
+		return
+	if frappe.db.get_value("Server Script", HOTFIX_SCRIPT, "disabled") == 0:
+		return
+	recipients = dispatch_email_recipients()
+	if not recipients:
+		return
+	try:
+		send_dispatch_email(doc, recipients)
+	except Exception:
+		frappe.log_error(title="Coffee dispatch email failed", reference_doctype=doc.doctype, reference_name=doc.name)
+
+
+@frappe.whitelist()
+def send_demo_email(name, to=None):
+	"""Send one dispatch email for an existing note to yourself (or `to`), marked Demo."""
+	frappe.only_for(["System Manager", "Coffee Harvest Manager"])
+	doc = frappe.get_doc("Delivery Note", name)
+	doc.check_permission("read")
+	send_dispatch_email(doc, [to or frappe.session.user], demo=True)
+	return {"sent_to": to or frappe.session.user}

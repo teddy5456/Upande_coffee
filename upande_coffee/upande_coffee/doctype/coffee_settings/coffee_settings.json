@@ -33,6 +33,7 @@
   "endebess_og_suffix",
   "report_section",
   "daily_report_recipients",
+  "dispatch_email_recipients",
   "post_harvest_section",
   "bag_tare_kg",
   "target_moisture_pct",
@@ -279,6 +280,12 @@
    "fieldtype": "Small Text",
    "label": "Daily Report Recipients",
    "description": "Email addresses, one per line or comma-separated. Each evening they get the day's cherry harvested (buckets and kg), expected clean coffee and the pickers paid."
+  },
+  {
+   "fieldname": "dispatch_email_recipients",
+   "fieldtype": "Small Text",
+   "label": "Dispatch Emails",
+   "description": "Email addresses, one per line or comma-separated. Each time a coffee dispatch note is submitted they get it by email, the PDF attached."
   },
   {
    "fieldname": "weighbridge_section",
@@ -718,7 +725,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-11 16:00:00.000000",
+ "modified": "2026-12-17 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Settings",

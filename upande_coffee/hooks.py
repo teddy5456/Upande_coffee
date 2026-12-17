@@ -127,7 +127,11 @@ doc_events = {
 		# coffee dispatch notes: vehicle, driver and movement permit before the truck leaves
 		"before_submit": "upande_coffee.dispatch.require_truck",
 		# held estate lots: in-memory exit for rows outside the estate clean store (roses: no DB read)
-		"on_submit": "upande_coffee.api.contractapi.guard_held_lots",
+		"on_submit": [
+			"upande_coffee.api.contractapi.guard_held_lots",
+			# email the note (Endebess-branded, PDF attached) to Coffee Settings → Dispatch Emails
+			"upande_coffee.dispatch.email_on_submit",
+		],
 	},
 	"Sales Invoice": {
 		"before_validate": "upande_coffee.selling_hooks.calculate_item_weights",

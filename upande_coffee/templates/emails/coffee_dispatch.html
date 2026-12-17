@@ -1,0 +1,63 @@
+{#- Coffee dispatch note submitted: Endebess-branded email (inline styles only, for Gmail / Outlook).
+    Context: doc, rows [{outgrower, outturn, grade, bags, pockets, kg}], total {bags, pockets, kg},
+    kind ("Outgrower coffee" / "Estate coffee"), url, logo, demo -#}
+{%- set brown = "#7a2e1d" -%}{%- set cream = "#f3e7d3" -%}{%- set ink = "#1c1917" -%}{%- set mute = "#6b6259" -%}{%- set line = "#e8dcc8" -%}
+<div style="margin:0;padding:24px 12px;background:{{ cream }};font-family:Arial,Helvetica,sans-serif;color:{{ ink }}">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:10px;border-collapse:separate;overflow:hidden">
+<tr><td style="background:{{ cream }};padding:22px 28px 18px;border-bottom:4px solid {{ brown }}">
+	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+		<td style="vertical-align:middle"><img src="{{ logo }}" alt="Endebess Coffee" width="120" style="display:block;width:120px;height:auto;border:0"></td>
+		<td style="vertical-align:middle;text-align:right;font-size:12px;color:{{ mute }};line-height:1.5">Endebess Coffee mill<br>Dispatch note</td>
+	</tr></table>
+</td></tr>
+{%- if demo %}
+<tr><td style="background:#fff7e6;padding:10px 28px;font-size:13px;color:#8a5a00;border-bottom:1px solid {{ line }}"><b>Demo email.</b> Only you received this. When a coffee dispatch note is submitted, the recipients on the list get this email.</td></tr>
+{%- endif %}
+<tr><td style="padding:26px 28px 6px">
+	<div style="font-size:13px;color:{{ brown }};font-weight:bold;margin:0 0 6px">{{ kind | e }} dispatched</div>
+	<div style="font-size:22px;font-weight:bold;line-height:1.3;margin:0 0 4px">{{ (doc.customer_name or doc.customer) | e }}</div>
+	<div style="font-size:14px;color:{{ mute }}">{{ doc.name | e }}, {{ frappe.utils.formatdate(doc.posting_date, "d MMM yyyy") }}</div>
+</td></tr>
+<tr><td style="padding:16px 28px 4px">
+	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid {{ line }};border-radius:8px;border-collapse:separate">
+	<tr>
+		<td width="34%" style="padding:14px 16px;border-right:1px solid {{ line }}"><div style="font-size:12px;color:{{ mute }}">Net weight</div><div style="font-size:22px;font-weight:bold;color:{{ brown }}">{{ "{:,.0f}".format(total.kg) }} <span style="font-size:13px;font-weight:normal;color:{{ mute }}">kg</span></div></td>
+		<td width="33%" style="padding:14px 16px;border-right:1px solid {{ line }}"><div style="font-size:12px;color:{{ mute }}">Bags</div><div style="font-size:22px;font-weight:bold">{{ "{:,.0f}".format(total.bags) }}</div></td>
+		<td width="33%" style="padding:14px 16px"><div style="font-size:12px;color:{{ mute }}">Pockets</div><div style="font-size:22px;font-weight:bold">{{ "{:,.2f}".format(total.pockets).rstrip("0").rstrip(".") }} <span style="font-size:13px;font-weight:normal;color:{{ mute }}">kg</span></div></td>
+	</tr></table>
+</td></tr>
+<tr><td style="padding:14px 28px 4px">
+	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;line-height:1.45">
+	{%- for label, value in [("Delivered to", doc.customer_name or doc.customer), ("Destination", doc.get("custom_dispatch_destination")), ("Vehicle", doc.get("vehicle_no")), ("Driver", doc.get("driver_name")), ("Movement permit", doc.get("custom_dispatch_permit")), ("Weighbridge ticket", doc.get("weighbridge_ticket"))] %}
+	<tr><td width="40%" style="padding:6px 0;color:{{ mute }};border-bottom:1px solid {{ line }}">{{ label }}</td><td style="padding:6px 0;border-bottom:1px solid {{ line }};font-weight:bold">{{ (value or "—") | e }}</td></tr>
+	{%- endfor %}
+	</table>
+</td></tr>
+<tr><td style="padding:20px 28px 4px">
+	<div style="font-size:15px;font-weight:bold;margin:0 0 8px">On the truck</div>
+	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;border-collapse:collapse">
+	<tr style="background:{{ brown }};color:#ffffff">
+		<th align="left" style="padding:8px">Outgrower</th><th align="left" style="padding:8px">Outturn</th><th align="left" style="padding:8px">Grade</th>
+		<th align="right" style="padding:8px">Bags</th><th align="right" style="padding:8px">Pockets</th><th align="right" style="padding:8px">Net kg</th></tr>
+	{%- for r in rows %}
+	<tr style="background:{{ '#ffffff' if loop.index % 2 else '#fbf6ee' }}">
+		<td style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ (r.outgrower or "") | e }}</td>
+		<td style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ (r.outturn or "") | e }}</td>
+		<td style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ (r.grade or "") | e }}</td>
+		<td align="right" style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ "{:,.0f}".format(r.bags) }}</td>
+		<td align="right" style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ "{:,.2f}".format(r.pockets).rstrip("0").rstrip(".") }}</td>
+		<td align="right" style="padding:7px 8px;border-bottom:1px solid {{ line }}">{{ "{:,.0f}".format(r.kg) }}</td></tr>
+	{%- endfor %}
+	<tr style="font-weight:bold"><td colspan="3" style="padding:8px;border-top:2px solid {{ ink }}">Total</td>
+		<td align="right" style="padding:8px;border-top:2px solid {{ ink }}">{{ "{:,.0f}".format(total.bags) }}</td>
+		<td align="right" style="padding:8px;border-top:2px solid {{ ink }}">{{ "{:,.2f}".format(total.pockets).rstrip("0").rstrip(".") }}</td>
+		<td align="right" style="padding:8px;border-top:2px solid {{ ink }}">{{ "{:,.0f}".format(total.kg) }}</td></tr>
+	</table>
+</td></tr>
+<tr><td style="padding:22px 28px 26px">
+	<a href="{{ url }}" style="display:inline-block;background:{{ brown }};color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:11px 20px;border-radius:6px">Open the dispatch note</a>
+	<div style="font-size:13px;color:{{ mute }};margin-top:14px">The dispatch note is attached as a PDF, ready to print and sign.</div>
+</td></tr>
+<tr><td style="background:{{ cream }};padding:14px 28px;font-size:12px;color:{{ mute }};line-height:1.5">Endebess Coffee, Kaitet Ltd. Sent automatically when the dispatch note was submitted by {{ (submitted_by or doc.modified_by) | e }}.</td></tr>
+</table>
+</div>

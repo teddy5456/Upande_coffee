@@ -7,3 +7,4 @@ upande_coffee.patches.drop_booking_doctype
 # Patches added in this section will be executed after doctypes are migrated
 upande_coffee.patches.fix_harvester_name_column
 upande_coffee.patches.seed_harvester_qr_sequence
+upande_coffee.patches.seed_dispatch_email_recipients
