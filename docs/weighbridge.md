@@ -128,6 +128,35 @@ up after itself, touching only the documents it made (pass `--kwargs "{'keep': 1
 to force a mid-run failure). It refuses to run unless the site is developer-mode and ends in `.localhost`. Trip
 links and the two Coffee Settings fields are set for the run only and restored.
 
+## Coffee type, grade and outturn lot (2026-12-17)
+
+### For the farm office (plain words)
+- **Bins take any coffee type.** The ERP reads a bin's type from what it holds now. When a truck takes coffee
+  out of a bin that holds one type, that type is used. When the bin holds several types (the Outgrower Bin
+  often does), the ticket waits as "To check: BIN x holds P1 …, Mbuni …: choose the type", and the office
+  picks the type on the allocation.
+- **Dry mill: the operator picks the outturn lot.** On *Bins → dry mill* the operator picks the lot (e.g.
+  11EM0001) from the Outturn lot list. The list is the open estate orders the office has made, newest
+  first (10 at most). A new estate order shows up on the PC within 15 minutes; a cancelled or closed one
+  drops off. No lot picked → "To check".
+- **Outgrower and dispatch lots are filled by the ERP.** When the ticket is allocated, the booking's outturn
+  number (outgrower) or the Delivery Note's lots (clean coffee out) are written onto the ticket and the
+  allocation (*Outturn Lot*).
+- **Grade on clean coffee out.** The operator picks the grade. If the Delivery Note carries a different grade,
+  the office sees a warning when allocating; it does not stop the allocation.
+
+### Configuration (Sensor Settings → Weights & Scales, Coffee Settings → Bins)
+1. Coffee Settings → Bins: every bin warehouse (BIN 1–12, Outgrower Bin), **Parchment Type blank**, active.
+   A bin given a type keeps that fixed type (the old behaviour).
+2. Outgrower parchment in: Ask Item on, Items = the parchment type items; Ask Batch off.
+3. Clean coffee out: Ask Item on, Items = the clean grade items; Ask Batch off.
+4. Bins → dry mill: Ask Batch on. Fields: item label "Type / grade", batch label "Outturn lot".
+5. The lot list (Lists → batch, crop Coffee) and its "only listed" rule are written by the ERP: on migrate
+   and whenever an estate order changes. Do not edit them by hand. Because the rule is "only listed", switch
+   Ask Batch off on every other coffee load type (steps 2–3) in the same change as the deploy.
+6. Estate Order Item can stay blank: dry-mill trips go to the lot the operator picked. (Set, it is only the
+   fallback for a ticket with no lot: the old weekly estate order.)
+
 ## Bench test kit (webstore.localhost)
 - Scale `KWB` (simulator allowed); device user `weighbridge-kaitet@upande.local`; allocator
   `wb-receiver@upande.local` (Coffee Receiver). Both passwords are `admin`.

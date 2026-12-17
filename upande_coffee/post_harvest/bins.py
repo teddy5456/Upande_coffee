@@ -47,6 +47,33 @@ def held_by_type(warehouse):
 	return out
 
 
+def contents(warehouse):
+	"""What the bin holds now, one row per parchment type, most kg first:
+	[{"item", "parchment_type", "kg"}]. Only positive stock counts."""
+	types = parchment.type_items()
+	rows = [{"item": item, "parchment_type": types.get(item, item), "kg": kg}
+		for item, kg in held_kg(warehouse).items() if kg > 0.001]
+	return sorted(rows, key=lambda r: -r["kg"])
+
+
+def bin_item(warehouse):
+	"""The parchment item coffee leaving this bin is: the bin's fixed type in
+	Coffee Settings → Bins when it has one, else the one type the bin holds now.
+	Bins are filled with whatever is available, so a bin with no fixed type is
+	read from its stock. Throws when it holds nothing or several types: someone
+	has to say which type left."""
+	row = next((r for r in bin_rows(active_only=False) if r.warehouse == warehouse), None)
+	if row and row.parchment_type:
+		return parchment.item_for_type(row.parchment_type)
+	held = contents(warehouse)
+	if not held:
+		frappe.throw(_("{0} shows no parchment in stock: choose the type.").format(warehouse))
+	if len(held) > 1:
+		frappe.throw(_("{0} holds {1}: choose the type.").format(
+			warehouse, ", ".join(f"{r['parchment_type']} {flt(r['kg'], 0):,.0f} kg" for r in held)))
+	return held[0]["item"]
+
+
 def _room(row):
 	if not flt(row.capacity_kg):
 		return None

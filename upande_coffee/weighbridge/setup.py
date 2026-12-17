@@ -209,4 +209,12 @@ def ensure_print_defaults():
 	frappe.clear_document_cache(SETTINGS, SETTINGS)
 
 
-AFTER_MIGRATE_STEPS = (ensure_load_types, ensure_custom_fields, ensure_permissions, ensure_print_defaults)
+def ensure_lot_list():
+	"""The dry-mill outturn lot list (open estate lots) in Sensor Settings → Lists."""
+	from upande_coffee.weighbridge.lots import sync_lot_list
+
+	sync_lot_list()
+
+
+AFTER_MIGRATE_STEPS = (ensure_load_types, ensure_custom_fields, ensure_permissions, ensure_print_defaults,
+	ensure_lot_list)

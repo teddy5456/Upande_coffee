@@ -104,13 +104,10 @@ def _links(ticket):
 
 
 def _bin_item(warehouse):
-	"""The parchment item the bin holds (Coffee Settings → Bins)."""
+	"""The parchment item leaving the bin (its fixed type, else what it holds now)."""
 	from upande_coffee.post_harvest import bins
 
-	row = next((r for r in bins.bin_rows(active_only=False) if r.warehouse == warehouse), None)
-	if not (row and row.parchment_type):
-		frappe.throw(_("{0} is not a bin with a parchment type (Coffee Settings → Bins).").format(warehouse))
-	return parchment.item_for_type(row.parchment_type)
+	return bins.bin_item(warehouse)
 
 
 # Each builder: (ticket, links) -> allocation fields, or None when the links do not name what it needs.
@@ -127,13 +124,25 @@ def _internal(ticket, links):
 	location = links.get("location")
 	if not location:
 		return None
-	from upande_coffee.weighbridge.estate_order import week_order
-
 	return {
-		"sales_order": week_order(ticket.posting_date),
+		"sales_order": _estate_order(ticket),
 		"rows": [{"parchment_type": _bin_item(location), "qty_kg": flt(ticket.net_kg, 3),
 			"bags": cint(ticket.bags), "warehouse": location}],
 	}
+
+
+def _estate_order(ticket):
+	"""The outturn lot the operator picked (ticket Batch / lot); without one, the
+	weekly estate order when Coffee Settings has an Estate Order Item, else a note."""
+	from upande_coffee.weighbridge import lots
+
+	if (ticket.batch or "").strip():
+		return lots.estate_order_for(ticket.batch)
+	if frappe.db.get_single_value("Coffee Settings", "estate_order_item"):
+		from upande_coffee.weighbridge.estate_order import week_order
+
+		return week_order(ticket.posting_date)
+	frappe.throw(_("no outturn lot on the ticket: pick it at the weighbridge or allocate by hand"))
 
 
 def _outgrower(ticket, links):

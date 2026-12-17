@@ -39,13 +39,28 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 				toggle_rows(frm);
 				frm.refresh();
 				if (r.message.allocation_handler === "Coffee Cherry Intake" && !(frm.doc.rows || []).length) choose_pickups(frm);
+				const links = parse_links(t.links);
+				const h = r.message.allocation_handler;
 				// dry mill / outgrower trips: one row with the weighed kg and the bags the weighbridge operator counted
-				if (WB_INTAKE.includes(r.message.allocation_handler) && !(frm.doc.rows || []).length) {
-					frm.add_child("rows", { qty_kg: t.net_kg, bags: t.bags || 0 });
+				if (WB_INTAKE.includes(h) && !(frm.doc.rows || []).length) {
+					const row = frm.add_child("rows", { qty_kg: t.net_kg, bags: t.bags || 0 });
+					if (h === "Coffee Internal Intake" && links.location) fill_from_bin(frm, row, links.location);
+					frm.refresh_field("rows");
+				}
+				// dry mill: the outturn lot the operator picked is the estate order
+				if (h === "Coffee Internal Intake" && t.batch && !frm.doc.sales_order) {
+					frappe.call("upande_coffee.weighbridge.lots.lot_order", { lot: t.batch }).then((o) => {
+						if (o.message) frm.set_value("sales_order", o.message);
+					});
+				}
+				// bin → bin: the two bins the operator picked; the type is what the source bin holds
+				if (h === "Coffee Bin Transfer" && !(frm.doc.rows || []).length && links.location) {
+					const row = frm.add_child("rows", { qty_kg: t.net_kg });
+					fill_from_bin(frm, row, links.location);
+					if (links.to_location) frm.set_value("to_warehouse", links.to_location);
 					frm.refresh_field("rows");
 				}
 				// tables → bins: the bin the PC operator picked, with the weighed kg (coffee type is the office's)
-				const links = parse_links(t.links);
 				if (r.message.allocation_handler === "Coffee Drying Removal" && links.location && !(frm.doc.rows || []).length) {
 					frm.add_child("rows", { warehouse: links.location, qty_kg: t.net_kg });
 					frm.refresh_field("rows");
@@ -54,6 +69,23 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 		});
 	},
 });
+
+// The bin the coffee came out of, and its type when it holds just one (else the office picks).
+function fill_from_bin(frm, row, warehouse) {
+	frappe.model.set_value(row.doctype, row.name, "warehouse", warehouse);
+	frappe.call("upande_coffee.weighbridge.lots.bin_contents", { warehouse }).then((r) => {
+		const held = r.message || [];
+		if (held.length === 1) {
+			frappe.model.set_value(row.doctype, row.name, "parchment_type", held[0].item);
+		} else if (held.length > 1) {
+			frappe.show_alert({
+				message: __("{0} holds {1}: choose the type.", [warehouse,
+					held.map((x) => `${x.parchment_type} ${format_number(x.kg, null, 0)} kg`).join(", ")]),
+				indicator: "orange",
+			}, 10);
+		}
+	});
+}
 
 function parse_links(value) {
 	if (!value) return {};
@@ -73,9 +105,11 @@ function toggle_rows(frm) {
 	grid.update_docfield_property("block", "hidden", h !== "Coffee Cherry Intake");
 	grid.update_docfield_property("buckets", "hidden", h !== "Coffee Cherry Intake");
 	grid.update_docfield_property("coffee_type", "hidden", h !== "Coffee Drying Removal");
-	grid.update_docfield_property("parchment_type", "hidden", !WB_INTAKE.includes(h));
+	const bin_move = h === "Coffee Bin Transfer";
+	grid.update_docfield_property("parchment_type", "hidden", !(WB_INTAKE.includes(h) || bin_move));
 	grid.update_docfield_property("bags", "hidden", !WB_INTAKE.includes(h));
-	grid.update_docfield_property("warehouse", "hidden", !(h === "Coffee Drying Removal" || h === "Coffee Internal Intake"));
+	grid.update_docfield_property("warehouse", "hidden",
+		!(h === "Coffee Drying Removal" || h === "Coffee Internal Intake" || bin_move));
 	frm.refresh_field("rows");
 }
 

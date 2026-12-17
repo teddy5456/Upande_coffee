@@ -76,6 +76,7 @@ class CoffeeWeighbridgeAllocation(Document):
 			frappe.throw(_("Ticket {0} is already allocated in {1}.").format(self.ticket, other))
 		HANDLERS[self.handler].on_submit(self)
 		set_allocated(self.ticket, self.doctype, self.name, self.allocated_kg)
+		self._stamp_lot()
 		# the "To check:" note was for the office; allocated now, it has done its job
 		flag = frappe.db.get_value("Weighbridge Ticket", self.ticket, "allocation_flag")
 		if (flag or "").startswith(TO_CHECK):
@@ -86,6 +87,25 @@ class CoffeeWeighbridgeAllocation(Document):
 
 		HANDLERS[self.handler].on_cancel(self)
 		release_allocation(self.ticket)
+		self._unstamp_lot()
+
+	def _stamp_lot(self):
+		"""Keep the outturn lot this load moved, and put it on the ticket's Batch / lot
+		when the operator left that empty (a lot picked at the bridge is kept)."""
+		from upande_coffee.weighbridge.lots import outturn_for
+
+		lot = outturn_for(self)
+		if not lot:
+			return
+		self.db_set("outturn", lot, update_modified=False)
+		if not (frappe.db.get_value("Weighbridge Ticket", self.ticket, "batch") or "").strip():
+			frappe.db.set_value("Weighbridge Ticket", self.ticket, "batch", lot, update_modified=False)
+			self.db_set("ticket_lot_written", 1, update_modified=False)
+
+	def _unstamp_lot(self):
+		"""Take back only the lot this allocation wrote onto the ticket."""
+		if cint(self.ticket_lot_written) and frappe.db.get_value("Weighbridge Ticket", self.ticket, "batch") == self.outturn:
+			frappe.db.set_value("Weighbridge Ticket", self.ticket, "batch", "", update_modified=False)
 
 	def _ticket(self):
 		if not self.ticket:

@@ -141,6 +141,8 @@ doc_events = {
 		# Strict early-return in the hook for non-Endebess SOs — see
 		# sync_endebess_service_items() in selling_hooks.py.
 		"before_validate": "upande_coffee.selling_hooks.sync_endebess_service_items",
+		# estate orders' outturn lots = the weighbridge's dry-mill lot list
+		"on_change": "upande_coffee.weighbridge.lots.sync_lot_list",
 	},
 	# Pick List has no coffee hook — parchment intake runs through the
 	# dedicated Coffee Intake doctype.

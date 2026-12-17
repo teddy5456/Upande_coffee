@@ -320,6 +320,11 @@ class Dispatch:
 		if other:
 			frappe.throw(_("{0} was already weighed out on ticket {1} ({2}). Cancel that allocation first if this ticket is the right one.").format(
 				dn.name, other.ticket, other.name))
+		# the grade the operator picked at the bridge should be on the note: say so, do not block
+		if ticket.item and ticket.item not in {i.item_code for i in dn.items}:
+			frappe.msgprint(_("The weighbridge operator recorded {0}, but {1} carries {2}.").format(
+				frappe.bold(ticket.item), dn.name, ", ".join(sorted({i.item_code for i in dn.items}))),
+				title=_("Grade differs"), indicator="orange")
 		alloc.set("rows", [])
 		alloc.allocated_kg = flt(sum(flt(i.qty) for i in dn.items), 3)
 		net = flt(alloc.net_kg)

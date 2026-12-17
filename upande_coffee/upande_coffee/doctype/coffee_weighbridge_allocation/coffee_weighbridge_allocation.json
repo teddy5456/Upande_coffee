@@ -17,6 +17,8 @@
   "difference_kg",
   "section_3",
   "sales_order",
+  "outturn",
+  "ticket_lot_written",
   "drying_assignment",
   "last_load",
   "delivery_note",
@@ -200,11 +202,27 @@
    "read_only": 1,
    "no_copy": 1,
    "print_hide": 1
+  },
+  {
+   "fieldname": "outturn",
+   "fieldtype": "Data",
+   "label": "Outturn Lot",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "The outturn lot this load moved (its order, or its Delivery Note's batches). Written onto the ticket's Batch / lot."
+  },
+  {
+   "fieldname": "ticket_lot_written",
+   "fieldtype": "Check",
+   "label": "Ticket Lot Written",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-09 18:00:00.000000",
+ "modified": "2026-12-17 10:48:40.040055",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Weighbridge Allocation",
