@@ -339,10 +339,20 @@ def create_coffee_custom_fields():
 					"module": "Upande Coffee",
 				},
 				{
+					# whose coffee the row is, as typed on the dispatch note (filled from the
+					# outturn's booking; free text so a grower's trading name can be used)
+					"fieldname": "custom_outgrower",
+					"fieldtype": "Data",
+					"label": "Outgrower",
+					"insert_after": "custom_outturn_number",
+					"depends_on": _GATE_ITEM,
+					"module": "Upande Coffee",
+				},
+				{
 					"fieldname": "custom_no_of_bags",
 					"fieldtype": "Int",
 					"label": "No of Bags",
-					"insert_after": "custom_outturn_number",
+					"insert_after": "custom_outgrower",
 					"depends_on": _GATE_ITEM,
 					"non_negative": 1,
 					"module": "Upande Coffee",

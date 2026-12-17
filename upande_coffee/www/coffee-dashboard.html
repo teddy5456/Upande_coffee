@@ -661,6 +661,8 @@ body.sb-collapsed{--sbw:64px}
 .dxkinds button.on{color:var(--ink);border-bottom-color:var(--ink)}
 .dxkinds button small{font:500 11px var(--sans);background:var(--surface-2);border:1px solid var(--hairline);border-radius:999px;padding:1px 8px;color:var(--ink-4)}
 .dxkinds button:focus-visible,.dxm .kindsw button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.dxm .ogtx{width:100%;min-width:140px;border:1px solid var(--hairline);border-radius:6px;padding:5px 8px;font:inherit;font-size:12.5px;background:#fff;color:var(--ink)}
+.dxm .ogtx:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .dxm .kindsw{display:inline-flex;border:1px solid var(--hairline);border-radius:999px;padding:3px;margin:0 0 14px;background:var(--surface-2)}
 .dxm .kindsw button{border:0;background:transparent;font:600 12px var(--sans);color:var(--ink-mute);padding:7px 14px;border-radius:999px;cursor:pointer}
 .dxm .kindsw button.on{background:var(--ink);color:#fafaf6}
@@ -3921,7 +3923,7 @@ function dxEditor(name, opts) {
       var d = res[1];
       DXE.kind = d.kind; DXE.docstatus = d.docstatus; DXE.head = d.header; DXE.ticket = d.ticket;
       DXE.head.customer_label = d.customer_name;
-      DXE.rows = d.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, grade: r.grade, bags: r.bags, pockets: r.pockets, grower: r.grower, grower_name: r.grower_name }; });
+      DXE.rows = d.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, grade: r.grade, bags: r.bags, pockets: r.pockets, grower: r.grower, grower_name: r.grower_name, outgrower: r.outgrower || "" }; });
     } else {
       DXE.head = { posting_date: DXE.opts.today };
       var ot0 = opts.outturn ? dxOutturn(opts.outturn) : null;
@@ -3964,7 +3966,7 @@ function dxAddOutturn(o) {
     if (DXE.rows.some(function (r) { return r.outturn === o && r.item_code === g.item_code; })) return;
     var kg = g.store_kg > 0.5 ? g.store_kg : 0;
     DXE.rows.push({ outturn: o, item_code: g.item_code, grade: g.grade.replace("Coffee Grade ", ""), bags: Math.floor(kg / bag),
-      pockets: Math.round((kg - Math.floor(kg / bag) * bag) * 100) / 100, grower: ot.grower, grower_name: ot.grower_name });
+      pockets: Math.round((kg - Math.floor(kg / bag) * bag) * 100) / 100, grower: ot.grower, grower_name: ot.grower_name, outgrower: ot.estate ? "" : (ot.grower_name || "") });
     added++;
   });
   if (!added) toast("Every grade of " + o + " is already on the note.");
@@ -4019,21 +4021,22 @@ function dxDraw() {
       '<div class="field"><label for="dxe-pick-ot">Outturn</label><select id="dxe-pick-ot"></select></div>' +
       '<button class="btn btn--sm" id="dxe-add">Add its grades</button></div>';
   }
-  html += '<div class="tblwrap"><table class="tbl"><thead><tr>' + (estate ? "" : "<th>Grower</th>") + '<th>Outturn</th><th>Grade</th>' + (ro ? "" : '<th class="num">In store kg</th>') +
+  html += '<div class="tblwrap"><table class="tbl"><thead><tr><th>Outgrower</th><th>Outturn</th><th>Grade</th>' + (ro ? "" : '<th class="num">In store kg</th>') +
     '<th class="num">Bags</th><th class="num">Pockets kg</th><th class="num">Net kg</th>' + (ro || est ? "" : "<th></th>") + "</tr></thead><tbody>";
   var tb = 0, tp = 0, tk = 0;
   html += DXE.rows.map(function (r, i) {
     var g = dxGradeInfo(r.outturn, r.item_code), kg = dxKg(r), over = g && kg > g.store_kg + 0.01;
     tb += +r.bags || 0; tp += +r.pockets || 0; tk += kg;
     var edit = !ro && !est;
-    return "<tr>" + (estate ? "" : "<td>" + esc(r.grower_name || r.grower || "") + "</td>") + "<td>" + esc(r.outturn) + "</td><td>" + esc(r.grade) + "</td>" +
+    var og = r.outgrower != null && r.outgrower !== "" ? r.outgrower : (estate ? "" : (r.grower_name || r.grower || ""));
+    return "<tr><td>" + (!ro ? '<input class="ogtx" type="text" maxlength="140" data-row="' + i + '" value="' + esc(og) + '" placeholder="' + (estate ? "Estate" : "Outgrower") + '" aria-label="Outgrower">' : esc(og)) + "</td><td>" + esc(r.outturn) + "</td><td>" + esc(r.grade) + "</td>" +
       (ro ? "" : '<td class="num">' + (g ? n(g.store_kg) : "—") + "</td>") +
       '<td class="num">' + (edit ? '<input class="num" type="number" min="0" step="1" data-row="' + i + '" data-f="bags" value="' + (+r.bags || 0) + '" aria-label="Bags">' : n(r.bags)) + "</td>" +
       '<td class="num">' + (edit ? '<input class="num" type="number" min="0" step="0.01" data-row="' + i + '" data-f="pockets" value="' + (+r.pockets || 0) + '" aria-label="Pockets kg">' : n(r.pockets)) + "</td>" +
       '<td class="num"><b style="font-weight:600' + (over ? ";color:var(--neg)" : "") + '" title="' + (over ? "More than the store holds" : "") + '">' + n(kg) + "</b></td>" +
       (edit ? '<td><button class="rm" data-rm="' + i + '" title="Remove row" aria-label="Remove row">✕</button></td>' : "") + "</tr>";
   }).join("") || '<tr><td colspan="8"><div class="emptybox">No coffee on the note yet.</div></td></tr>';
-  if (DXE.rows.length) html += '<tr class="total"><td>Total · ' + DXE.rows.length + (DXE.rows.length === 1 ? " row" : " rows") + "</td>" + (estate ? "" : "<td></td>") + "<td></td>" + (ro ? "" : "<td></td>") +
+  if (DXE.rows.length) html += '<tr class="total"><td>Total · ' + DXE.rows.length + (DXE.rows.length === 1 ? " row" : " rows") + "</td><td></td>" + (ro ? "" : "<td></td>") +
     '<td class="num">' + n(tb) + '</td><td class="num">' + n(tp, tp % 1 ? 2 : 0) + '</td><td class="num">' + n(tk) + "</td>" + (ro || est ? "" : "<td></td>") + "</tr>";
   html += "</tbody></table></div>" + (estk && !ro ? '<p class="mute" style="margin-top:8px">No price on the note: accounts invoice the buyer. Saving allocates each outturn to this buyer.</p>' : "") +
     (est && !ro ? '<p class="mute" style="margin-top:8px">Estate sale rows come from the buyer\'s held lots on Estate Sales: change them there. Here you set the truck.</p>' : "") +
@@ -4090,6 +4093,9 @@ function dxWireEditor() {
       });
     }, 250);
   });
+  body.querySelectorAll("input.ogtx[data-row]").forEach(function (el) {
+    el.addEventListener("change", function () { DXE.rows[+el.dataset.row].outgrower = el.value.trim(); DXE.dirty = true; });
+  });
   body.querySelectorAll("input.num[data-row]").forEach(function (el) {
     el.addEventListener("change", function () {
       DXE.rows[+el.dataset.row][el.dataset.f] = Math.max(0, +el.value || 0);
@@ -4120,7 +4126,7 @@ function dxSave(submit) {
   dxReadHead();
   var btns = $("dxm-ft").querySelectorAll("button"); btns.forEach(function (b) { b.disabled = true; });
   var data = { name: DXE.name || "", kind: DXE.kind, header: DXE.head,
-    rows: DXE.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, bags: r.bags, pockets: r.pockets }; }) };
+    rows: DXE.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, bags: r.bags, pockets: r.pockets, outgrower: r.outgrower != null && r.outgrower !== "" ? r.outgrower : (r.grower_name || "") }; }) };
   post("dispatchapi.save_note", { data: JSON.stringify(data), submit: submit ? 1 : 0 }).then(function (r) {
     toast(submit ? r.name + " submitted: the coffee has left the store." : r.name + " saved as a draft.");
     var after = DXE.after;

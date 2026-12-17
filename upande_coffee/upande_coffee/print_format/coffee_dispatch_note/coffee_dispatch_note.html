@@ -1,7 +1,7 @@
 {%- set bag_kg = frappe.db.get_single_value("Coffee Settings", "bag_weight_kg") or 60 -%}
 {%- set og = frappe.db.get_single_value("Coffee Settings", "endebess_og_suffix") or "-OG" -%}
 {#- the mill's own name and logo: Endebess Coffee mills and dispatches, Kaitet Ltd. owns the books -#}
-{%- set logo = "/assets/upande_coffee/images/endebess_coffee_logo.png" -%}
+{%- set logo = "/assets/upande_coffee/images/endebess_coffee_seeds_logo.png" -%}
 {%- set wb = frappe.db.get_value("Weighbridge Ticket", doc.weighbridge_ticket, ["name", "ticket_no", "gross_kg", "tare_kg", "net_kg", "vehicle", "driver", "first_time", "second_time"], as_dict=True) if doc.get("weighbridge_ticket") else None -%}
 {%- set vehicle = doc.vehicle_no or (wb.vehicle if wb else "") or "" -%}
 {%- set driver = doc.driver_name or (wb.driver if wb else "") or "" -%}
@@ -25,6 +25,9 @@
 {%- endfor -%}
 {#- a Grower column when the truck carries someone else's coffee than the receiver's -#}
 {%- set show_grower = (not own.estate) and (own.names | length > 1 or (own.names and own.names[0] != (doc.customer_name or doc.customer))) -%}
+{#- the Outgrower column is on every note: each row's typed Outgrower, else the outturn's booking customer -#}
+{%- set ogn = namespace(rows=[]) -%}
+{%- for r in doc.items -%}{%- set ogn.rows = ogn.rows + [(r.get("custom_outgrower") or own.by_row[loop.index0] or "")] -%}{%- endfor -%}
 {%- macro n(v) -%}{{ ("%.2f" % (v or 0)) | replace(".00", "") }}{%- endmacro -%}
 {%- macro grade_of(row) -%}
 	{%- set base = row.item_code[:-(og | length)] if og and row.item_code.endswith(og) else row.item_code -%}
@@ -41,8 +44,8 @@
 .cdn table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; }
 .cdn td, .cdn th { padding: 3px 5px !important; font-size: 9.5pt; vertical-align: top !important; overflow: hidden; word-wrap: break-word; }
 .cdn .head td { padding: 0 !important; vertical-align: middle !important; }
-.cdn .logo { min-width: 55mm; max-width: 55mm; width: 55mm; }
-.cdn .logo img { min-width: 55mm; max-width: 55mm; width: 55mm; height: auto; }
+.cdn .logo { min-width: 40mm; max-width: 40mm; width: 40mm; }
+.cdn .logo img { min-width: 40mm; max-width: 40mm; width: 40mm; height: auto; }
 .cdn .mill { font-size: 12pt; font-weight: bold; color: #4a2c2a; margin: 3px 0 0; }
 .cdn .wb td, .cdn .wb th { border: 1px solid #bbb; }
 .cdn .wb th { background: #f1f1f1; text-align: left; }
@@ -60,8 +63,9 @@
 .cdn .items tr.total td { font-weight: bold; background: #f1f1f1; }
 .cdn .summary td, .cdn .summary th { border: 1px solid #bbb; }
 .cdn .summary th { background: #f1f1f1; text-align: left; }
-.cdn .sign { margin-top: 12px; }
-.cdn .sign td { border: 1px solid #bbb; height: 12mm; vertical-align: bottom !important; }
+.cdn .sign { margin-top: 4px; }
+.cdn .sign td { border: 1px solid #bbb; height: 11mm; vertical-align: middle !important; }
+.cdn .sign td.role { font-weight: bold; background: #fafafa; }
 .cdn .sign th { background: #f1f1f1; text-align: left; border: 1px solid #bbb; }
 .cdn .foot { margin-top: 12px; text-align: center; font-size: 8.5pt; color: #555; }
 .cdn tr { page-break-inside: avoid; }
@@ -73,7 +77,7 @@
 			<div class="mill">Endebess Coffee</div>
 			<div class="sub">{{ "Estate coffee sale" if own.estate else "Outgrower coffee" }} &nbsp;·&nbsp; {{ (doc.company) | e }}</div>
 		</td>
-		<td class="logo" style="width: 55mm; min-width: 55mm; max-width: 55mm; text-align: right;"><img src="{{ logo | e }}" style="width: 55mm; min-width: 55mm; max-width: 55mm;"></td>
+		<td class="logo" style="width: 40mm; min-width: 40mm; max-width: 40mm; text-align: right;"><img src="{{ logo | e }}" style="width: 40mm; min-width: 40mm; max-width: 40mm;"></td>
 	</tr></table>
 
 	<table class="meta" style="margin-top: 8px;">
@@ -90,18 +94,14 @@
 	<h3>Dispatch Items</h3>
 	<table class="items">
 		<colgroup>
-			{%- if show_grower %}
 			<col style="width: 8mm"><col style="width: 44mm"><col style="width: 26mm"><col style="width: 18mm"><col style="width: 20mm"><col style="width: 26mm"><col style="width: 30mm">
-			{%- else %}
-			<col style="width: 10mm"><col style="width: 40mm"><col style="width: 28mm"><col style="width: 25mm"><col style="width: 30mm"><col style="width: 37mm">
-			{%- endif %}
 		</colgroup>
-		<thead><tr><th>#</th>{% if show_grower %}<th>Grower</th>{% endif %}<th>Outturn Number</th><th>Grade</th><th class="num">Bags</th><th class="num">Pocket (kg)</th><th class="num">Net Weight (kg)</th></tr></thead>
+		<thead><tr><th>#</th><th>Outgrower</th><th>Outturn Number</th><th>Grade</th><th class="num">Bags</th><th class="num">Pocket (kg)</th><th class="num">Net Weight (kg)</th></tr></thead>
 		<tbody>
 		{%- for r in doc.items %}
-			<tr><td>{{ loop.index }}</td>{% if show_grower %}<td>{{ own.by_row[loop.index0] | e }}</td>{% endif %}<td>{{ (r.custom_outturn_number or "") | e }}</td><td>{{ grade_of(r) }}</td><td class="num">{{ n(r.custom_no_of_bags) }}</td><td class="num">{{ n(r.custom_no_of_pockets) }}</td><td class="num">{{ n(r.qty) }}</td></tr>
+			<tr><td>{{ loop.index }}</td><td>{{ ogn.rows[loop.index0] | e }}</td><td>{{ (r.custom_outturn_number or "") | e }}</td><td>{{ grade_of(r) }}</td><td class="num">{{ n(r.custom_no_of_bags) }}</td><td class="num">{{ n(r.custom_no_of_pockets) }}</td><td class="num">{{ n(r.qty) }}</td></tr>
 		{%- endfor %}
-			<tr class="total"><td colspan="{{ 4 if show_grower else 3 }}">Totals</td><td class="num">{{ n(t.bags) }}</td><td class="num">{{ n(t.pockets) }}</td><td class="num">{{ n(t.net) }}</td></tr>
+			<tr class="total"><td colspan="4">Totals</td><td class="num">{{ n(t.bags) }}</td><td class="num">{{ n(t.pockets) }}</td><td class="num">{{ n(t.net) }}</td></tr>
 		</tbody>
 	</table>
 
@@ -129,12 +129,13 @@
 
 	<p style="margin: 10px 0 0;">Total Items: {{ t.lines }} &nbsp;|&nbsp; Prepared by: {{ (doc.owner) | e }}</p>
 
+	<h3>Sign-off</h3>
 	<table class="sign">
-		<colgroup><col style="width: 90mm"><col style="width: 90mm"></colgroup>
-		<tr><th>DISPATCH OFFICER</th><th>RECEIVER</th></tr>
-		<tr><td>Name:</td><td>Name:</td></tr>
-		<tr><td>Signature:</td><td>Signature:</td></tr>
-		<tr><td>Date:</td><td>Date:</td></tr>
+		<colgroup><col style="width: 42mm"><col style="width: 50mm"><col style="width: 50mm"><col style="width: 30mm"></colgroup>
+		<tr><th>Role</th><th>Name</th><th>Signature</th><th>Date</th></tr>
+		{%- for role in ["General Manager", "Mill Manager", "Loading Supervisor", "Quality Check (QC)", "Driver"] %}
+		<tr><td class="role">{{ role }}</td><td></td><td></td><td></td></tr>
+		{%- endfor %}
 	</table>
 	<div class="foot">This is an official dispatch document. All weights are in kilograms (kg).</div>
 </div>

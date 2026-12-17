@@ -323,7 +323,7 @@ def get_note(name):
 		ow = owners.get(r.custom_outturn_number, (None, "", None))
 		rows.append({"outturn": r.custom_outturn_number, "item_code": r.item_code, "grade": r.item_code.replace("Coffee Grade ", ""),
 			"bags": flt(r.get("custom_no_of_bags")), "pockets": flt(r.get("custom_no_of_pockets")), "kg": flt(r.qty),
-			"grower": ow[0], "grower_name": ow[1]})
+			"grower": ow[0], "grower_name": ow[1], "outgrower": r.get("custom_outgrower") or ow[1] or ""})
 	head = {f: doc.get(f) or "" for f in HEADER if doc.meta.has_field(f)}
 	head["posting_date"] = str(doc.posting_date or "")
 	return {"name": doc.name, "docstatus": doc.docstatus, "kind": _note_kind(doc), "customer_name": doc.customer_name,
@@ -348,7 +348,7 @@ def _currency_for(doc):
 def save_note(data, submit=0):
 	"""Create or update a coffee dispatch note from the editor, then submit it if asked.
 
-	data: {name?, header: {customer, posting_date, vehicle_no, ...}, rows: [{outturn, item_code, bags, pockets}]}.
+	data: {name?, header: {customer, posting_date, vehicle_no, ...}, rows: [{outturn, item_code, bags, pockets, outgrower}]}.
 	data.kind ('outgrower' or 'estate') says what a new note carries. Outgrower and estate notes
 	take their rows from the editor; a sale note made on Estate Sales keeps its rows (from the
 	buyer's order and held lots) and only its header changes."""
@@ -424,13 +424,16 @@ def save_note(data, submit=0):
 		if not doc.customer:
 			doc.customer = owners[rows[0].outturn][0]
 		doc.set("items", [])
+		has_og = frappe.get_meta("Delivery Note Item").has_field("custom_outgrower")
 		for r in rows:
 			ow = owners.get(r.outturn, (None, "", None))
+			if has_og:
+				r.custom_outgrower = (r.get("outgrower") or "").strip() or ow[1] or ""
 			doc.append("items", {
 				"item_code": r.item_code, "qty": r.kg, "uom": "Kilogram", "rate": 0, "price_list_rate": 0,
 				"custom_outturn_number": r.outturn, "custom_no_of_bags": cint(r.bags), "custom_no_of_pockets": flt(r.pockets),
 				"batch_no": r.g.batch, "use_serial_batch_fields": 1 if r.g.batch else 0, "warehouse": r.g.warehouse,
-				"allow_zero_valuation_rate": 1,
+				"allow_zero_valuation_rate": 1, **({"custom_outgrower": r.custom_outgrower} if has_og else {}),
 				"description": f"{r.g.grade} - estate outturn {r.outturn}" if est else f"{r.g.grade} - outturn {r.outturn} ({ow[1]})",
 			})
 		# the mill's company (the coffee's store), never the user's default company
