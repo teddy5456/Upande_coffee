@@ -149,10 +149,13 @@ def send_dispatch_email(doc, recipients, demo=False):
 	)
 
 
+# dispatch emails go out from Kaitet Limited's own account (else the site's default outgoing one)
+DISPATCH_EMAIL_ACCOUNT = "Kaitet Limited Notifications"
+
+
 def _sender():
-	"""The default outgoing account's address, shown as Endebess Coffee."""
-	email = frappe.db.get_value("Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "email_id")
-	return "Endebess Coffee <{0}>".format(email) if email else None
+	email = frappe.db.get_value("Email Account", {"name": DISPATCH_EMAIL_ACCOUNT, "enable_outgoing": 1}, "email_id")
+	return "Kaitet Limited <{0}>".format(email) if email else None
 
 
 def email_on_submit(doc, method=None):
