@@ -643,6 +643,10 @@ body.sb-collapsed{--sbw:64px}
 @media (max-width:700px){.ogbar .combo{width:100%}}
 .ogbar input{flex:1;min-width:200px;border:1px solid var(--hairline);background:var(--surface-2);border-radius:999px;padding:9px 16px;font:500 12.5px var(--sans);outline:none}
 .tbl tr.click{cursor:pointer}
+.tbl tr.ogd td{background:var(--surface-2);font-size:11.5px}
+.tbl tr.ogd td:first-child{padding-left:26px}
+.tbl td.bk{border-left:1px solid var(--hairline);vertical-align:middle}
+.tbl .caret{display:inline-block;width:14px;color:var(--ink-mute);font-size:10px}
 .tbl .sub{display:block;font:400 10.5px var(--meta);color:var(--ink-mute)}
 /* bin card */
 .binstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
@@ -1165,6 +1169,10 @@ body.sb-collapsed{--sbw:64px}
   <div class="card card--padded">
     <div class="ogbar"><input type="search" id="og-search" placeholder="Search by name, code, phone or location"></div>
     <div class="tblwrap"><table class="tbl"><thead><tr><th>Outgrower</th><th>Contact</th><th class="num">Bookings</th><th class="num">Booked kg</th><th class="num">Received kg</th><th class="num">At mill kg</th><th class="num">Clean in store</th><th class="num">Dispatched</th><th class="num">Outstanding</th><th>Last booking</th></tr></thead><tbody id="og-body"></tbody></table></div>
+  </div>
+  <div class="card card--padded" style="margin-top:16px">
+    <div class="card__head"><h3>Parchment Received</h3><div class="meta">outgrowers' parchment received at the mill · click a grower for their deliveries · milling loss on input weight (received − empty bags)</div></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Outgrower / delivery</th><th class="num">Deliveries</th><th class="num">Bags</th><th class="num">Received kg</th><th class="num">Milled kg</th><th class="num">At mill kg</th><th class="num">Clean kg</th><th class="num">Milling loss</th><th>Last delivery</th></tr></thead><tbody id="og-rcv-body"><tr><td colspan="9"><div class="loading"><div class="spin"></div>Loading…</div></td></tr></tbody></table></div>
   </div>
 </div>
 
@@ -3706,15 +3714,18 @@ $("cal-today").addEventListener("click", function () { CAL.month = new Date(); C
 $("cal-grower").addEventListener("change", refreshCalendar);
 
 /* ── outgrowers ─────────────────────────────────────────────────────────── */
-var OG = { rows: [] };
+var OG = { rows: [], rcv: [], open: {} };
 function loadOutgrowers() {
   $("og-err").innerHTML = "";
-  api("outgrowerapi.list_outgrowers").then(function (d) {
+  Promise.all([api("outgrowerapi.list_outgrowers"), api("outgrowerapi.list_received")]).then(function (res) {
+    var d = res[0], rc = res[1] || {};
     OG.rows = d.outgrowers || [];
-    var t = d.totals || {};
+    OG.rcv = rc.growers || [];
+    var t = d.totals || {}, rt = rc.totals || {};
     $("og-kpis").innerHTML =
       kpiCard("Outgrowers", n(OG.rows.length), OG.rows.filter(function (r) { return r.open_bookings; }).length + " with open bookings", null) +
       kpiCard("Booked", n(t.booked_kg), "kg parchment · " + n(t.bookings) + " bookings", null) +
+      kpiCard("Parchment Received", n(rt.received_kg), "kg from " + n(rt.deliveries || 0) + " deliveries · " + n(rt.milled_kg || 0) + " kg milled", null) +
       kpiCard("At the Mill", n(t.at_mill_kg), "kg received, not milled yet", null) +
       kpiCard("Clean in Store", n(t.in_store_kg), "kg milled for them, not dispatched", null);
     renderOutgrowers();
@@ -3736,7 +3747,58 @@ function renderOutgrowers() {
       '</td><td class="num">' + n(r.in_store_kg || 0) + '</td><td class="num">' + n(r.dispatched_kg || 0) + '</td><td class="num">' +
       (r.outstanding ? esc(r.default_currency || "") + " " + n(r.outstanding, 2) : "—") + "</td><td>" + fd(r.last_booking) + "</td></tr>";
   }).join("") || '<tr><td colspan="10"><div class="emptybox">No outgrowers match.</div></td></tr>';
+  if (rows.length) {
+    var sum = function (k) { return rows.reduce(function (a, r) { return a + (+r[k] || 0); }, 0); };
+    var owed = {};
+    rows.forEach(function (r) { if (r.outstanding) owed[r.default_currency || ""] = (owed[r.default_currency || ""] || 0) + r.outstanding; });
+    var owedTxt = Object.keys(owed).map(function (c) { return esc(c) + " " + n(owed[c], 2); }).join("<br>") || "—";
+    var open = sum("open_bookings");
+    $("og-body").innerHTML += '<tr class="total"><td>Total · ' + rows.length + (rows.length === 1 ? " outgrower" : " outgrowers") + '</td><td></td><td class="num">' + n(sum("bookings")) +
+      (open ? '<span class="sub">' + open + " open</span>" : "") + '</td><td class="num">' + n(sum("booked_kg")) + '</td><td class="num">' + n(sum("received_kg")) +
+      '</td><td class="num">' + n(sum("at_mill_kg")) + '</td><td class="num">' + n(sum("in_store_kg")) + '</td><td class="num">' + n(sum("dispatched_kg")) +
+      '</td><td class="num">' + owedTxt + "</td><td></td></tr>";
+  }
   bindOg($("og-body"));
+  renderReceived(q);
+}
+function ogType(t) { return String(t || "").replace(/^coffee\s+parchment[-\s]*/i, "").toUpperCase(); }
+function ogLoss(v) { return v == null ? "—" : n(v, 1) + "%"; }
+function renderReceived(q) {
+  var gs = OG.rcv.filter(function (g) { return !q || String(g.customer_name || g.customer).toLowerCase().indexOf(q) !== -1; });
+  var html = gs.map(function (g) {
+    var open = !!OG.open[g.customer];
+    var h = '<tr class="click" data-rcv="' + esc(g.customer) + '"><td><span class="caret">' + (open ? "▾" : "▸") + '</span><b style="font-weight:600">' + esc(g.customer_name || g.customer) + "</b>" +
+      '</td><td class="num">' + n(g.deliveries) + '</td><td class="num">' + n(g.bags) + '</td><td class="num">' + n(g.received_kg) +
+      '</td><td class="num">' + n(g.milled_kg) + '</td><td class="num">' + n(g.at_mill_kg) + '</td><td class="num">' + n(g.clean_kg) +
+      '</td><td class="num">' + ogLoss(g.loss_pct) + "</td><td>" + fd(g.last_delivery) + "</td></tr>";
+    if (!open) return h;
+    // deliveries grouped by booking; the booking's milling figures span its deliveries
+    g.bookings.forEach(function (b) {
+      var ds = g.rows.filter(function (r) { return r.sales_order === b.sales_order; });
+      ds.forEach(function (r, i) {
+        h += '<tr class="ogd"><td>' + deskLink("coffee-intake", r.name) + '<span class="sub">Outturn ' + esc(r.outturn || "—") +
+          (r.types.length ? " · " + esc(r.types.map(ogType).join(", ")) : "") + "</span></td><td></td>" +
+          '<td class="num">' + n(r.bags) + '</td><td class="num">' + n(r.kg) + "</td>" +
+          (i === 0 ? '<td class="num bk" rowspan="' + ds.length + '">' + (b.milled_kg ? n(b.milled_kg) + '<span class="sub">' + b.outturns.map(function (o) { return esc(o); }).join(", ") + "</span>" : "—") +
+            '</td><td class="num bk" rowspan="' + ds.length + '">' + n(b.at_mill_kg) +
+            '</td><td class="num bk" rowspan="' + ds.length + '">' + (b.clean_kg ? n(b.clean_kg) : "—") +
+            '</td><td class="num bk" rowspan="' + ds.length + '">' + ogLoss(b.loss_pct) + "</td>" : "") +
+          "<td>" + fd(r.date) + "</td></tr>";
+      });
+    });
+    return h;
+  }).join("");
+  if (gs.length) {
+    var sum = function (k) { return gs.reduce(function (a, g) { return a + (+g[k] || 0); }, 0); };
+    var inp = sum("input_kg"), cl = sum("clean_kg");
+    html += '<tr class="total"><td>Total · ' + gs.length + (gs.length === 1 ? " outgrower" : " outgrowers") + '</td><td class="num">' + n(sum("deliveries")) + '</td><td class="num">' + n(sum("bags")) +
+      '</td><td class="num">' + n(sum("received_kg")) + '</td><td class="num">' + n(sum("milled_kg")) + '</td><td class="num">' + n(sum("at_mill_kg")) +
+      '</td><td class="num">' + n(cl) + '</td><td class="num">' + ogLoss(inp ? Math.round((inp - cl) / inp * 1000) / 10 : null) + "</td><td></td></tr>";
+  }
+  $("og-rcv-body").innerHTML = html || '<tr><td colspan="9"><div class="emptybox">' + (q ? "No outgrowers match." : "No outgrower parchment received yet.") + "</div></td></tr>";
+  $("og-rcv-body").querySelectorAll("[data-rcv]").forEach(function (tr) {
+    tr.addEventListener("click", function () { OG.open[tr.dataset.rcv] = !OG.open[tr.dataset.rcv]; renderReceived(q); });
+  });
 }
 function bindOg(el) {
   el.querySelectorAll("[data-og]").forEach(function (r) { r.addEventListener("click", function () { openOutgrower(r.dataset.og); }); });

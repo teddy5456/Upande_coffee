@@ -217,13 +217,15 @@ def _summaries(customers):
 	prog = _progress([s.name for s in sos])
 	disp = _dispatched_by_outturn([s.custom_outturn_number for s in sos if s.docstatus == 1])
 	out = {c: frappe._dict(bookings=0, open_bookings=0, booked_kg=0, received_kg=0, milled_kg=0, clean_kg=0,
-		dispatched_kg=0, invoiced=0, last_booking=None) for c in customers}
+		dispatched_kg=0, invoiced=0, at_mill_kg=0, last_booking=None) for c in customers}
 	for s in sos:
 		o, p = out[s.customer], prog[s.name]
 		o.bookings += 1
 		o.booked_kg += flt(s.custom_expected_parchment_weight_kg)
 		o.received_kg += p.received_kg
 		o.milled_kg += p.milled_kg
+		# per booking: one booking milled past its loads must not hide another's coffee at the mill
+		o.at_mill_kg += max(0, p.received_kg - p.milled_kg)
 		o.clean_kg += p.clean_kg
 		o.dispatched_kg += disp.get(s.custom_outturn_number, 0)
 		o.invoiced += p.invoiced_amount
@@ -238,7 +240,6 @@ def _summaries(customers):
 		out[c].outstanding = flt(amt)
 	for o in out.values():
 		o.setdefault("outstanding", 0)
-		o.at_mill_kg = max(0, o.received_kg - o.milled_kg)
 		o.in_store_kg = max(0, o.clean_kg - o.dispatched_kg)
 	return out
 
@@ -259,6 +260,85 @@ def list_outgrowers():
 	keys = ("bookings", "booked_kg", "received_kg", "at_mill_kg", "clean_kg", "in_store_kg", "dispatched_kg")
 	totals = {k: sum(flt(r.get(k)) for r in rows) for k in keys}
 	return {"outgrowers": rows, "totals": totals, "group_exists": bool(frappe.db.exists("Customer Group", OUTGROWER_GROUP))}
+
+
+@frappe.whitelist()
+def list_received():
+	"""Outgrower parchment received at the mill: one entry per grower, each with its deliveries.
+
+	A delivery is a submitted Coffee Intake on an outgrower's booking. Milling is recorded per
+	booking (Outturn Statement), so a delivery carries its booking's milled / clean figures;
+	a booking's figures are counted once in the grower and grand totals."""
+	names = _outgrower_names()
+	if not names:
+		return {"growers": [], "totals": {}}
+	sos = frappe.get_all("Sales Order",
+		filters={"customer": ["in", list(names)], "docstatus": ["<", 2], "custom_outturn_number": ["is", "set"]},
+		fields=["name", "customer", "customer_name", "custom_outturn_number"], limit_page_length=0)
+	so_map = {s.name: s for s in sos}
+	if not so_map:
+		return {"growers": [], "totals": {}}
+	intakes = frappe.db.sql(
+		"""SELECT c.name, c.sales_order, c.posting_date, c.weighbridge_ticket,
+			COALESCE(SUM(i.qty_kg), 0) AS kg, COALESCE(SUM(i.bags), 0) AS bags,
+			GROUP_CONCAT(DISTINCT i.parchment_type ORDER BY i.parchment_type SEPARATOR '\n') AS types
+		FROM `tabCoffee Intake` c LEFT JOIN `tabCoffee Intake Item` i ON i.parent = c.name
+		WHERE c.docstatus = 1 AND c.sales_order IN %(s)s
+		GROUP BY c.name ORDER BY c.posting_date, c.name""", {"s": tuple(so_map)}, as_dict=True)
+	mill = {}
+	for o in frappe.get_all("Outturn Statement",
+			filters={"custom_source_sales_order": ["in", list(so_map)], "docstatus": 1},
+			fields=["name", "custom_source_sales_order", "parchment_weight", "initial_weight", "output_weight"],
+			limit_page_length=0):
+		m = mill.setdefault(o.custom_source_sales_order, frappe._dict(milled_kg=0, input_kg=0, clean_kg=0, outturns=[]))
+		m.milled_kg += flt(o.parchment_weight)
+		# Input Weight = received − empty bags; older outturns may not have it
+		m.input_kg += flt(o.initial_weight) or flt(o.parchment_weight)
+		m.clean_kg += flt(o.output_weight)
+		m.outturns.append(o.name)
+
+	growers, keys = {}, ("deliveries", "bags", "received_kg", "milled_kg", "input_kg", "clean_kg", "at_mill_kg")
+	seen = set()
+	for r in intakes:
+		so = so_map[r.sales_order]
+		g = growers.setdefault(so.customer, frappe._dict(customer=so.customer, customer_name=so.customer_name,
+			deliveries=0, bags=0, received_kg=0, milled_kg=0, input_kg=0, clean_kg=0, at_mill_kg=0,
+			last_delivery=None, bookings={}, rows=[]))
+		g.deliveries += 1
+		g.bags += cint(r.bags)
+		g.received_kg += flt(r.kg)
+		g.last_delivery = max(str(g.last_delivery or r.posting_date), str(r.posting_date))
+		m = mill.get(so.name) or frappe._dict(milled_kg=0, input_kg=0, clean_kg=0, outturns=[])
+		b = g.bookings.setdefault(so.name, frappe._dict(sales_order=so.name, outturn=so.custom_outturn_number,
+			received_kg=0, milled_kg=m.milled_kg, input_kg=m.input_kg, clean_kg=m.clean_kg, outturns=m.outturns))
+		b.received_kg += flt(r.kg)
+		if so.name not in seen:
+			seen.add(so.name)
+			g.milled_kg += m.milled_kg
+			g.input_kg += m.input_kg
+			g.clean_kg += m.clean_kg
+		g.rows.append({"name": r.name, "date": r.posting_date, "sales_order": so.name,
+			"outturn": so.custom_outturn_number, "ticket": r.weighbridge_ticket, "bags": cint(r.bags),
+			"kg": flt(r.kg), "types": [t for t in (r.types or "").split("\n") if t]})
+	out = []
+	for g in growers.values():
+		for b in g.bookings.values():
+			b.at_mill_kg = max(0, b.received_kg - b.milled_kg)
+			b.loss_pct = _loss(b.input_kg, b.clean_kg)
+			g.at_mill_kg += b.at_mill_kg
+		g.loss_pct = _loss(g.input_kg, g.clean_kg)
+		g.bookings = list(g.bookings.values())
+		out.append(g)
+	out.sort(key=lambda g: (g.customer_name or g.customer).lower())
+	totals = {k: sum(flt(g[k]) for g in out) for k in keys}
+	totals["loss_pct"] = _loss(totals["input_kg"], totals["clean_kg"])
+	totals["growers"] = len(out)
+	return {"growers": out, "totals": totals}
+
+
+def _loss(input_kg, clean_kg):
+	"""Milling loss on Input Weight, the outturn's own rule; None until something is milled."""
+	return round((flt(input_kg) - flt(clean_kg)) / flt(input_kg) * 100, 1) if flt(input_kg) else None
 
 
 @frappe.whitelist()
