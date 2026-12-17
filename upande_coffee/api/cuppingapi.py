@@ -73,6 +73,7 @@ def _as_dict(doc):
 	d["checked_by"] = doc.get("checked_by")
 	d["cup_label_warning"] = doc.get("cup_label_warning") or ""
 	d["amended_from"] = doc.get("amended_from")
+	d["saved"] = not doc.is_new()
 	names = {u: frappe.db.get_value("User", u, "full_name") or u for u in (doc.cupped_by, doc.get("checked_by")) if u}
 	d["names"] = names
 	d["can_submit"] = bool(doc.docstatus == 0 and doc.name and not doc.is_new() and doc.cupped_by != frappe.session.user
@@ -174,3 +175,14 @@ def reports_for_statements(names):
 			fields=["name", "docstatus", "outturn_statement", "cup_quality"]):
 		out[r.outturn_statement] = {"name": r.name, "docstatus": r.docstatus, "cup_quality": r.cup_quality or ""}
 	return out
+
+
+@frappe.whitelist()
+def outturns_to_cup(limit=200):
+	"""Submitted Normal outturn statements with no live quality report, newest first."""
+	frappe.has_permission("Outturn Statement", "read", throw=True)
+	have = set(frappe.get_all(DT, filters={"docstatus": ["<", 2]}, pluck="outturn_statement"))
+	rows = frappe.get_list("Outturn Statement", filters={"docstatus": 1, "outturn_type": "Normal"},
+		fields=["name", "outturn_number", "grower"],
+		order_by="creation desc", limit_page_length=cint(limit) or 200)
+	return [{"name": r.name, "outturn": r.outturn_number, "grower": r.grower} for r in rows if r.name not in have]

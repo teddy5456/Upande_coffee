@@ -799,6 +799,51 @@ body.sb-collapsed{--sbw:64px}
 .jr-ot{border-top:1px solid var(--hairline);padding-top:12px;margin-top:12px}
 .jr-ot:first-of-type{border-top:0;margin-top:0;padding-top:0}
 .jr-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* ── Quality: Final Quality Analysis Report (cupping) ─────────────────────── */
+.qa-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:6px;align-items:start}
+#qam-ft a.btn{text-decoration:none}
+@media (max-width:900px){.qa-cols{grid-template-columns:1fr}}
+.qa-col{border:1px solid var(--hairline);border-radius:12px;padding:14px 16px 6px;background:var(--surface)}
+.qa-col>h4{margin:0 0 10px!important;font:600 13px var(--sans)}
+.qa-grp{margin-bottom:12px}
+.qa-grp>.lb{display:block;font:500 9.5px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute);margin-bottom:6px}
+.qa-opts{display:flex;flex-wrap:wrap;gap:6px}
+.qopt{position:relative;display:inline-flex;cursor:pointer}
+.qopt input{position:absolute!important;opacity:0!important;width:1px!important;height:1px!important;margin:0!important;padding:0!important;pointer-events:none;-webkit-appearance:none;appearance:none}
+.qopt span{border:1px solid var(--hairline);border-radius:999px;padding:5px 11px;font:500 12px var(--sans);color:var(--ink-4);background:var(--surface);transition:background .12s,color .12s}
+.qopt.cb span{border-radius:7px}
+.qopt.cb span::before{content:"";display:inline-block;width:9px;height:9px;border:1.5px solid currentColor;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.qopt:hover span{border-color:var(--ink-mute);color:var(--ink)}
+.qopt input:checked+span{background:var(--ink);border-color:var(--ink);color:#fafaf6}
+.qopt.cb input:checked+span::before{background:#fafaf6;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.qopt input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
+.qopt.off span{opacity:.55;text-decoration:line-through}
+.ro .qopt{pointer-events:none}
+.ro .qopt input:not(:checked)+span{opacity:.45}
+.qa-cls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:700px){.qa-cls{grid-template-columns:1fr}}
+.qa-pick{display:flex;flex-direction:column;gap:5px}
+.qa-pick select{border:1px solid var(--hairline);background:var(--surface);border-radius:9px;padding:8px 10px;font:600 13px var(--sans);color:var(--ink)}
+.qa-hint{font:400 11.5px var(--meta);color:var(--ink-mute);min-height:15px}
+.qa-hint b{color:var(--ink);font-weight:600}
+.qa-hint.bad{color:var(--neg)}
+.qa-grades{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.qa-g{border:1px solid var(--hairline);border-radius:10px;padding:8px 9px;background:var(--surface)}
+.qa-g.milled{border-color:var(--acc-500);background:var(--acc-100)}
+.qa-g .gt{display:flex;justify-content:space-between;align-items:center;font:700 12.5px var(--sans);margin-bottom:5px}
+.qa-g .gt small{font:500 9px var(--sans);text-transform:uppercase;letter-spacing:.8px;color:var(--acc-700)}
+.qa-g select{width:100%;border:1px solid var(--hairline);border-radius:7px;padding:5px 6px;font:600 12.5px var(--sans);background:#fff;color:var(--ink)}
+.qa-g .qa-hint{font-size:10.5px;margin-top:4px;line-height:1.3}
+.qa-warn{background:#fbf0dc;color:#8a5b12;border-radius:9px;padding:8px 11px;font:500 12px var(--sans);margin-top:8px}
+.qa-sign{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px}
+.qa-sign .v{font:600 13px var(--sans);padding:9px 0}
+.dxm textarea.qa-com{width:100%;min-height:70px;border:1px solid var(--hairline);border-radius:9px;padding:9px 12px;font:400 13px var(--sans);resize:vertical}
+.qa-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
+.qa-bar .field{margin:0;min-width:130px;flex:1 1 130px}
+.qa-try{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px;font:400 13px var(--sans)}
+.qa-try input{width:110px;border:1px solid var(--hairline);border-radius:9px;padding:8px 11px;font:600 13px var(--sans)}
+.tbl tr.qa-hit td{background:var(--acc-100)}
 </style></head><body>
 <aside class="sidebar" id="sidebar">
   <a class="sidebar__logo" href="/app" title="Back to Desk"><img alt="Upande" src="data:image/png;base64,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"/></a>
@@ -813,6 +858,7 @@ body.sb-collapsed{--sbw:64px}
     <button class="snav" data-view="sundryer"><svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M5 20V11l7-5 7 5v9"/><circle cx="12" cy="3" r="1.2"/><path d="M9 20v-5h6v5"/></svg><span>Sun Dryer</span></button>
     <button class="snav" data-view="dryingops"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg><span>Drying Ops</span></button>
     <button class="snav" data-view="milling"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 10v6M4.22 4.22l4.24 4.24m7.08 7.08l4.24 4.24M1 12h6m10 0h6M4.22 19.78l4.24-4.24m7.08-7.08l4.24-4.24"/></svg><span>Milling</span></button>
+    <button class="snav" data-view="quality" title="Final Quality Analysis Reports: how each outturn cupped, and the Cupping Marks guide"><svg viewBox="0 0 24 24"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg><span>Quality</span></button>
     <button class="snav" data-view="dispatch" title="Clean coffee leaving the mill: dispatch notes, trucks, weighbridge"><svg viewBox="0 0 24 24"><path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Dispatch</span></button>
     <button class="snav" data-view="transfers"><svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span>Transfers</span></button>
     <button class="snav" data-view="stock"><svg viewBox="0 0 24 24"><path d="M21 8V21H3V8"/><rect x="1" y="3" width="22" height="5" rx="1"/><line x1="10" y1="12" x2="14" y2="12"/></svg><span>Stock</span></button>
@@ -1264,6 +1310,49 @@ body.sb-collapsed{--sbw:64px}
   <div class="dxm__pv" id="dxm-pv"></div>
   <div class="dxm__ft" id="dxm-ft"></div>
 </section>
+
+<div class="dxm-bg" id="qam-bg"></div>
+<section class="dxm" id="qam" role="dialog" aria-modal="true" aria-labelledby="qam-title">
+  <div class="dxm__hd">
+    <div><div class="pagehead__eyebrow">Final Quality Analysis Report</div><h2 id="qam-title">Quality report</h2><div class="meta" id="qam-meta"></div></div>
+    <div class="dxm__tabs"><button class="dxtab on" data-qatab="edit">Form</button><button class="dxtab" data-qatab="preview">Print preview</button>
+      <button class="iconbtn" id="qam-x" title="Close" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+  </div>
+  <div class="dxm__body" id="qam-body"></div>
+  <div class="dxm__pv" id="qam-pv"></div>
+  <div class="dxm__ft" id="qam-ft"></div>
+</section>
+
+<div class="view" id="v-quality">
+  <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Dry Mill</div>
+  <h1 class="pagehead__title">Quality</h1><p class="pagehead__sub">Final Quality Analysis Reports: how each milled outturn looked, roasted and cupped · the CBK class per grade</p></div>
+  <div class="pagehead__tools"><button class="btn" id="qa-new">+ Cup an outturn</button></div></div>
+  <div class="dxkinds" role="tablist" aria-label="Quality" id="qa-tabs">
+    <button role="tab" data-qat="reports" class="on" aria-selected="true">Reports <small id="qa-count"></small></button>
+    <button role="tab" data-qat="guide" aria-selected="false">Cupping Marks guide</button>
+  </div>
+  <div id="qa-err"></div>
+  <div id="qa-p-reports">
+    <div class="card card--padded">
+      <div class="qa-bar">
+        <div class="field"><label for="qa-f-ot">Outturn no.</label><input id="qa-f-ot" placeholder="e.g. 12EM0006"></div>
+        <div class="field"><label for="qa-f-gr">Grower</label><input id="qa-f-gr" placeholder="name or code"></div>
+        <div class="field"><label for="qa-f-yr">Coffee year</label><select id="qa-f-yr"><option value="">All years</option></select></div>
+        <div class="field"><label for="qa-f-from">Cupped from</label><input type="date" id="qa-f-from"></div>
+        <div class="field"><label for="qa-f-to">to</label><input type="date" id="qa-f-to"></div>
+        <div class="field"><label for="qa-f-cup">Cup quality</label><select id="qa-f-cup"><option value="">Any class</option></select></div>
+      </div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Grower</th><th>Cupped</th><th>Year</th><th class="num">Green</th><th class="num">Roast</th><th>Cup</th><th>Cup label</th><th>Status</th><th></th></tr></thead><tbody id="qa-rows"></tbody></table></div>
+    </div>
+  </div>
+  <div id="qa-p-guide" style="display:none">
+    <div class="card card--padded">
+      <div class="card__head"><h3>Cupping Marks Allocation Guide</h3><div class="meta">read only here · the quality team edits it in the desk (Cupping Marks Band)</div></div>
+      <div class="qa-try"><label for="qa-mark">Try a mark</label><input id="qa-mark" type="number" min="0" max="8.5" step="0.05" placeholder="0 – 8.5"><span id="qa-mark-out" class="qa-hint"></span></div>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Score</th><th>Marks</th><th>CBK class</th><th>Quality</th><th>Cup description</th></tr></thead><tbody id="qa-guide"></tbody></table></div>
+    </div>
+  </div>
+</div>
 
 <div class="view" id="v-weighbridge">
   <div class="pagehead"><div><div class="pagehead__eyebrow">Kaitet · Endebess · Field</div>
@@ -3026,7 +3115,7 @@ function upgradeSelects() {
 /* ── view router ─────────────────────────────────────────────────────────── */
 var VIEW_LOADERS = { bookings: loadBookings, weighbridge: loadWeighbridge,
                      dryingops: loadDryingOps, transfers: loadTransfers, milling: loadMilling,
-                     stock: loadStock, calendar: loadCalendar, outgrowers: loadOutgrowers, dispatch: loadDispatchPage,
+                     stock: loadStock, calendar: loadCalendar, outgrowers: loadOutgrowers, dispatch: loadDispatchPage, quality: loadQuality,
                      sundryer: loadSunDryer, journey: loadJourney, sales: loadSales };
 var viewLoaded = {};
 document.querySelectorAll(".snav[data-view]").forEach(function (b) {
@@ -4463,6 +4552,262 @@ document.querySelectorAll("#sd-range button").forEach(function (b) {
   });
 });
 
+/* ── Quality: Final Quality Analysis Report (cupping) ──────────────────────
+   Option lists and the marks guide come from the server (editable in the desk);
+   nothing here hard-codes a value. One report per Normal outturn statement. */
+var QA = { guide: null, d: null, dirty: false, after: null, tab: "reports" };
+var QA_SECTIONS = [
+  ["Green description", [["size", "Size"], ["colour", "Colour"], ["green_defects", "Defects"]]],
+  ["Roast description", [["roast_type", "Roast"], ["centre_cut", "Centre cut"], ["roast_defects", "Defects"]]],
+  ["Cup description", [["acidity", "Acidity"], ["body", "Body"], ["taints", "Taints"], ["flavour_aroma", "Flavour / aroma"], ["cup_quality_label", "Cup quality"]]],
+];
+var QA_OUTSIDE = ["1", "2", "8", "9", "10"];  // whole CBK classes the guide does not cover (e.g. TT 1)
+function qaGuide() {
+  if (QA.guide) return Promise.resolve(QA.guide);
+  return api("cuppingapi.get_guide").then(function (g) { QA.guide = g; return g; });
+}
+function qaBand(cls) { return (QA.guide.bands || []).filter(function (b) { return b.cbk_class === cls; })[0]; }
+function qaHint(cls, short) {
+  if (!cls) return "not present";
+  var b = qaBand(cls);
+  if (!b) return short ? "outside the guide" : "<b>" + esc(cls) + "</b> · CBK class outside the marks guide";
+  // short (grade cells): the quality and the cup code, without the spelled-out words in brackets
+  return short ? esc(b.quality) + " · " + esc(String(b.cup_description).replace(/\s*\(.*\)\s*$/, ""))
+    : "<b>" + esc(cls) + "</b> → " + esc(b.quality) + " · " + esc(b.cup_description);
+}
+function qaClassSelect(attrs, val, blank, bare) {
+  var cls = QA.guide.classes.slice(), extra = QA_OUTSIDE.filter(function (c) { return cls.indexOf(c) === -1; });
+  return "<select " + attrs + '><option value="">' + esc(blank) + "</option>" +
+    cls.map(function (c) { var b = qaBand(c); return '<option value="' + esc(c) + '"' + (c === val ? " selected" : "") + ">" + esc(c) + (bare ? "" : " · " + esc(b.quality)) + "</option>"; }).join("") +
+    '<optgroup label="Outside the guide">' + extra.map(function (c) { return '<option value="' + esc(c) + '"' + (c === val ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") + "</optgroup></select>";
+}
+function qaListOf(field) { return (QA.guide.single || {})[field] || (QA.guide.multi || {})[field]; }
+function qaOptions(field, label) {
+  var d = QA.d, multi = !!(QA.guide.multi || {})[field], lst = qaListOf(field);
+  var chosen = multi ? (d[field] || []) : (d[field] ? [d[field]] : []);
+  var opts = (QA.guide.options[lst] || []).filter(function (o) { return !o.disabled || chosen.indexOf(o.name) !== -1; });
+  return '<div class="qa-grp" role="group" aria-label="' + esc(label) + '"><span class="lb">' + esc(label) + '</span><div class="qa-opts">' +
+    opts.map(function (o) {
+      var on = chosen.indexOf(o.name) !== -1;
+      return '<label class="qopt' + (multi ? " cb" : "") + (o.disabled ? " off" : "") + '"><input type="' + (multi ? "checkbox" : "radio") + '" name="qa-' + field + '" data-f="' + field + '" value="' + esc(o.name) + '"' + (on ? " checked" : "") + "><span>" + esc(o.value) + "</span></label>";
+    }).join("") + "</div></div>";
+}
+function qaLabelWarn() {
+  var d = QA.d, cls = d.cup_quality, lb = d.cup_quality_label;
+  if (!cls || !lb) return "";
+  var val = ((QA.guide.options["Cup Quality Label"] || []).filter(function (o) { return o.name === lb; })[0] || {}).value || lb;
+  var ok = (QA.guide.bands || []).some(function (b) { return b.cbk_class === cls && (b.labels || []).indexOf(val) !== -1; });
+  return ok ? "" : "Cup class " + cls + " does not usually go with \u201c" + val + "\u201d. Check the cup quality or the label. You can still save.";
+}
+function qaEditor(o) {
+  o = o || {};
+  QA.after = o.after || null; QA.dirty = false; QA.d = null;
+  $("qam").classList.add("on"); $("qam-bg").classList.add("on"); qaTab("edit");
+  $("qam-title").textContent = "Quality report"; $("qam-meta").textContent = "";
+  $("qam-body").innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>'; $("qam-ft").innerHTML = "";
+  Promise.all([qaGuide(), api("cuppingapi.get_report", o.name ? { name: o.name } : { outturn_statement: o.statement })]).then(function (r) {
+    QA.d = r[1]; qaDraw();
+  }).catch(function (e) { $("qam-body").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+function qaClose() {
+  if (QA.dirty && !confirm("Close without saving your changes to this report?")) return;
+  $("qam").classList.remove("on"); $("qam-bg").classList.remove("on"); $("qam-pv").innerHTML = "";
+  if (QA.after) QA.after();
+  if (_ACTIVE_VIEW === "quality") qaLoadList();
+}
+function qaPrintUrl(name, pdf) {
+  var q = "doctype=" + encodeURIComponent("Coffee Quality Analysis") + "&name=" + encodeURIComponent(name) + "&format=" + encodeURIComponent("Final Quality Analysis Report") + "&no_letterhead=1";
+  return pdf ? "/api/method/frappe.utils.print_format.download_pdf?" + q : "/printview?" + q;
+}
+function qaTab(t) {
+  document.querySelectorAll("[data-qatab]").forEach(function (b) { b.classList.toggle("on", b.dataset.qatab === t); });
+  $("qam").classList.toggle("pv", t === "preview");
+  if (t !== "preview") return;
+  if (!QA.d || !QA.d.saved) { $("qam-pv").innerHTML = '<div class="emptybox" style="margin:40px">Save the report as a draft to see how it prints.</div>'; return; }
+  if (QA.dirty) { $("qam-pv").innerHTML = '<div class="emptybox" style="margin:40px">Save your changes first: the preview shows the saved report.</div>'; return; }
+  $("qam-pv").innerHTML = '<iframe title="Print preview" src="' + qaPrintUrl(QA.d.name) + "&_=" + Date.now() + '"></iframe>';
+}
+function qaDraw() {
+  var d = QA.d, ro = d.docstatus !== 0 || !d.can_write;
+  $("qam-title").textContent = (d.outturn_no || "Outturn") + " · Final Quality Analysis";
+  $("qam-meta").textContent = [d.grower_name_code, "statement " + d.outturn_statement, d.docstatus === 1 ? "checked" : d.docstatus === 2 ? "cancelled" : (d.saved ? "draft " + d.name : "not saved yet")].filter(Boolean).join(" · ");
+  var crop = qaOptions("crop_type", "Crop");
+  var html = '<div class="' + (ro ? "ro" : "") + '">' +
+    '<div class="formgrid">' +
+      '<div class="field"><label for="qa-serial">Serial no.</label><input id="qa-serial" data-t="serial_no" value="' + esc(d.serial_no || "") + '"' + (ro ? " disabled" : "") + "></div>" +
+      '<div class="field"><label for="qa-date">Date cupped</label><input type="date" id="qa-date" data-t="date_cupped" value="' + esc(d.date_cupped || "") + '"' + (ro ? " disabled" : "") + "></div>" +
+      '<div class="field"><label for="qa-grower">Grower name / code</label><input id="qa-grower" data-t="grower_name_code" value="' + (d.grower_name_code ? esc(d.grower_name_code) : "") + '"' + (ro ? " disabled" : "") + "></div>" +
+      '<div class="field"><label for="qa-year">Coffee year</label><input id="qa-year" data-t="coffee_year" placeholder="2026/27" value="' + (d.coffee_year ? esc(d.coffee_year) : "") + '"' + (ro ? " disabled" : "") + "></div>" +
+    "</div>" + crop +
+    '<div class="qa-cols">' + QA_SECTIONS.map(function (sec) {
+      return '<div class="qa-col"><h4>' + esc(sec[0]) + "</h4>" + sec[1].map(function (f) { return qaOptions(f[0], f[1]); }).join("") +
+        (sec[0] === "Cup description" ? '<div id="qa-lbw"></div>' : "") + "</div>";
+    }).join("") + "</div>" +
+    "<h4>Quality (CBK class)</h4><div class=\"qa-cls\">" + [["green_quality", "Green quality"], ["roast_quality", "Roast quality"], ["cup_quality", "Cup quality"]].map(function (f) {
+      return '<div class="qa-pick"><label class="lb" for="qa-' + f[0] + '" style="font:500 9.5px var(--sans);text-transform:uppercase;letter-spacing:1.4px;color:var(--ink-mute)">' + esc(f[1]) + "</label>" +
+        qaClassSelect('id="qa-' + f[0] + '" data-c="' + f[0] + '"' + (ro ? " disabled" : ""), d[f[0]] || "", "— not set") +
+        '<div class="qa-hint" id="qa-h-' + f[0] + '">' + (d[f[0]] ? qaHint(d[f[0]]) : "") + "</div></div>";
+    }).join("") + "</div>" +
+    '<h4>Grade results <span style="font:400 11.5px var(--meta);color:var(--ink-mute)">· shaded = milled on this outturn · blank = not present (—)</span></h4><div class="qa-grades">' +
+    d.grades.map(function (g, i) {
+      return '<div class="qa-g' + (g.on_statement ? " milled" : "") + '"><div class="gt">' + esc(g.grade) + (g.on_statement ? "<small>milled</small>" : "") + "</div>" +
+        qaClassSelect('data-g="' + i + '" aria-label="Grade ' + esc(g.grade) + ' class"' + (ro ? " disabled" : ""), g.cbk_class || "", "—", true) +
+        '<div class="qa-hint" id="qa-gh-' + i + '">' + (g.cbk_class ? qaHint(g.cbk_class, true) : "") + "</div></div>";
+    }).join("") + "</div>" +
+    '<h4>Comments and sign-off</h4><textarea class="qa-com" id="qa-com" data-t="comments"' + (ro ? " disabled" : "") + ' placeholder="e.g. Medium acidity, light medium body. 4 FAQ">' + (d.comments ? esc(d.comments) : "") + "</textarea>" +
+    '<div class="qa-sign" style="margin-top:10px"><div class="field"><label>Cupped by</label><div class="v">' + esc((d.names || {})[d.cupped_by] || d.cupped_by || "you") + '</div></div>' +
+    '<div class="field"><label>Checked by</label><div class="v">' + (d.checked_by ? esc((d.names || {})[d.checked_by] || d.checked_by) : '<span style="color:var(--ink-mute);font-weight:400">someone other than the cupper checks and submits it</span>') + "</div></div></div>" +
+    "</div>";
+  $("qam-body").innerHTML = html;
+  qaShowWarn(); qaFoot(); qaWire();
+}
+function qaShowWarn() { var w = qaLabelWarn(); $("qa-lbw").innerHTML = w ? '<div class="qa-warn" role="status">' + esc(w) + "</div>" : ""; }
+function qaFoot() {
+  var d = QA.d, saved = !!d.saved, b = [];
+  var need = d.docstatus === 1 ? "Checked by " + esc((d.names || {})[d.checked_by] || d.checked_by || "") + ": locked. Re-cup to change it."
+    : !saved ? "Fill what the paper form shows, then save a draft." : d.can_submit ? "Check it, then submit to lock it." : "Saved. Someone other than the cupper checks and submits it.";
+  if (d.docstatus === 0 && saved && d.can_write) b.push('<button class="btn btn--ghost dxdel" id="qa-del">Delete draft</button>');
+  if (saved) b.push('<a class="btn btn--ghost" target="_blank" rel="noopener" href="' + qaPrintUrl(d.name, 1) + '">PDF</a>');
+  if (d.docstatus === 1 && d.can_write) b.push('<button class="btn btn--ghost" id="qa-recup">Re-cup</button>');
+  if (d.docstatus === 0 && d.can_write) b.push('<button class="btn' + (d.can_submit ? " btn--ghost" : "") + '" id="qa-save">Save draft</button>');
+  if (d.docstatus === 0 && d.can_submit) b.push('<button class="btn" id="qa-submit">Checked: submit</button>');
+  $("qam-ft").innerHTML = '<div class="need">' + need + "</div>" + b.join("");
+  var on = function (id, fn) { var el = $(id); if (el) el.addEventListener("click", fn); };
+  on("qa-save", function () { qaSave(); });
+  on("qa-submit", function () {
+    if (QA.dirty) return qaSave(true);
+    if (!confirm("Submit " + d.name + "? It is locked once checked.")) return;
+    qaRun(post("cuppingapi.submit_report", { name: d.name }), "Report checked and locked.");
+  });
+  on("qa-del", function () { if (confirm("Delete draft " + d.name + "?")) post("cuppingapi.delete_report", { name: d.name }).then(function () { toast("Draft deleted."); QA.dirty = false; qaClose(); }).catch(function (e) { toast(e.message); }); });
+  on("qa-recup", function () { if (confirm("Re-cup " + d.outturn_no + "? The checked report is cancelled (kept in history) and a new draft opens.")) qaRun(post("cuppingapi.recup", { name: d.name }), "New draft opened: cup it again."); });
+}
+function qaRun(p, msg) {
+  $("qam-ft").querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+  return p.then(function (r) { QA.d = r; QA.dirty = false; toast(msg); qaDraw(); return r; })
+    .catch(function (e) { toast(e.message); qaFoot(); });
+}
+function qaPayload() {
+  var d = QA.d, out = { name: d.saved ? d.name : "", outturn_statement: d.outturn_statement, grades: d.grades };
+  ["serial_no", "date_cupped", "grower_name_code", "coffee_year", "comments", "green_quality", "roast_quality", "cup_quality"].forEach(function (f) { out[f] = d[f] || ""; });
+  Object.keys(QA.guide.single).forEach(function (f) { out[f] = d[f] || ""; });
+  Object.keys(QA.guide.multi).forEach(function (f) { out[f] = d[f] || []; });
+  return out;
+}
+function qaSave(thenSubmit) {
+  return qaRun(post("cuppingapi.save_report", { data: JSON.stringify(qaPayload()) }), "Draft saved.").then(function (r) {
+    if (thenSubmit && r && r.can_submit && confirm("Saved. Submit " + r.name + " now? It is locked once checked."))
+      qaRun(post("cuppingapi.submit_report", { name: r.name }), "Report checked and locked.");
+  });
+}
+function qaWire() {
+  var body = $("qam-body"), d = QA.d;
+  body.querySelectorAll("input[data-f]").forEach(function (el) {
+    el.addEventListener("change", function () {
+      var f = el.dataset.f;
+      if (el.type === "checkbox") {
+        var list = (d[f] || []).filter(function (x) { return x !== el.value; });
+        if (el.checked) list.push(el.value);
+        d[f] = list;
+      } else d[f] = el.value;
+      QA.dirty = true; if (f === "cup_quality_label") qaShowWarn();
+    });
+    // a second click on the chosen single option clears it (radios cannot be unticked otherwise)
+    if (el.type === "radio") el.addEventListener("click", function () {
+      if (el.dataset.was === "1") { el.checked = false; d[el.dataset.f] = ""; QA.dirty = true; if (el.dataset.f === "cup_quality_label") qaShowWarn(); }
+      body.querySelectorAll('input[name="' + el.name + '"]').forEach(function (x) { x.dataset.was = x.checked ? "1" : ""; });
+    });
+    if (el.type === "radio") el.dataset.was = el.checked ? "1" : "";
+  });
+  body.querySelectorAll("[data-t]").forEach(function (el) { el.addEventListener("input", function () { d[el.dataset.t] = el.value; QA.dirty = true; }); });
+  body.querySelectorAll("select[data-c]").forEach(function (el) {
+    el.addEventListener("change", function () { d[el.dataset.c] = el.value; $("qa-h-" + el.dataset.c).innerHTML = el.value ? qaHint(el.value) : ""; QA.dirty = true; if (el.dataset.c === "cup_quality") qaShowWarn(); });
+  });
+  body.querySelectorAll("select[data-g]").forEach(function (el) {
+    el.addEventListener("change", function () { var i = +el.dataset.g; d.grades[i].cbk_class = el.value; $("qa-gh-" + i).innerHTML = el.value ? qaHint(el.value, true) : ""; QA.dirty = true; });
+  });
+}
+$("qam-x").addEventListener("click", qaClose);
+$("qam-bg").addEventListener("click", qaClose);
+document.querySelectorAll("[data-qatab]").forEach(function (b) { b.addEventListener("click", function () { qaTab(b.dataset.qatab); }); });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("qam").classList.contains("on")) qaClose(); });
+
+/* journey: the report's state on each milled Normal outturn */
+function jrQa(o) {
+  if (!o.qa) return chip("idle", "Not cupped") + " " + jrBtn("qa-open", "Quality report", o.name);
+  if (o.qa.docstatus === 0) return chip("warn", "Cupping draft") + " " + jrBtn("qa-open", "Open report", o.name, 1);
+  return chip("counted", "Cup " + (o.qa.cup_quality || "checked")) + " " + jrBtn("qa-open", "Quality report", o.name, 1);
+}
+
+/* the Quality view: reports list + the guide */
+function loadQuality() {
+  qaGuide().then(function () {
+    var cup = $("qa-f-cup"), prev = cup.value;
+    cup.innerHTML = '<option value="">Any class</option>' + QA.guide.classes.concat(QA_OUTSIDE).map(function (c) { var b = qaBand(c); return '<option value="' + esc(c) + '">' + esc(c) + (b ? " · " + esc(b.quality) : "") + "</option>"; }).join("");
+    cup.value = prev;
+    $("qa-guide").innerHTML = QA.guide.bands.map(function (b) {
+      return '<tr data-score="' + esc(b.score) + '"><td><b>' + esc(b.score) + "</b></td><td>" + Number(b.mark_from).toFixed(1) + " – " + Number(b.mark_to).toFixed(1) + "</td><td><b>" + esc(b.cbk_class) + "</b></td><td>" + esc(b.quality) + "</td><td>" + esc(b.cup_description) + "</td></tr>";
+    }).join("");
+    qaLoadList();
+  }).catch(function (e) { $("qa-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+}
+function qaLoadList() {
+  var args = { outturn: $("qa-f-ot").value, grower: $("qa-f-gr").value, coffee_year: $("qa-f-yr").value,
+    from_date: $("qa-f-from").value, to_date: $("qa-f-to").value, cup_quality: $("qa-f-cup").value };
+  $("qa-rows").innerHTML = '<tr><td colspan="10"><div class="loading"><div class="spin"></div>Loading…</div></td></tr>';
+  api("cuppingapi.list_reports", args).then(function (r) {
+    var yr = $("qa-f-yr"), pv = yr.value;
+    yr.innerHTML = '<option value="">All years</option>' + r.years.map(function (y) { return '<option>' + esc(y) + "</option>"; }).join("");
+    yr.value = pv;
+    $("qa-count").textContent = r.rows.length;
+    $("qa-rows").innerHTML = r.rows.map(function (x) {
+      return "<tr><td><b>" + esc(x.outturn_no) + "</b></td><td>" + esc(x.grower_name_code) + "</td><td>" + esc(fmtDate(x.date_cupped)) + "</td><td>" + esc(x.coffee_year || "") +
+        '</td><td class="num">' + esc(x.green_quality || "—") + '</td><td class="num">' + esc(x.roast_quality || "—") + "</td><td>" +
+        (x.cup_quality ? "<b>" + esc(x.cup_quality) + '</b> <span style="color:var(--ink-mute)">' + esc(x.cup_meaning.split(" · ")[0] || "") + "</span>" : "—") + "</td><td>" + esc(x.cup_label || "—") +
+        (x.cup_label_warning ? ' <span class="pill pill--warn" title="' + esc(x.cup_label_warning) + '">check</span>' : "") + "</td><td>" +
+        (x.docstatus === 1 ? chip("counted", "Checked") : chip("warn", "Draft")) + '</td><td><button class="btn btn--sm btn--ghost" data-qa="' + esc(x.name) + '">Open</button></td></tr>';
+    }).join("") || '<tr><td colspan="10"><div class="emptybox">No reports match. Cup an outturn from the Outturn Journey (Milling step) or with “+ Cup an outturn”.</div></td></tr>';
+    $("qa-rows").querySelectorAll("[data-qa]").forEach(function (b) { b.addEventListener("click", function () { qaEditor({ name: b.dataset.qa }); }); });
+  }).catch(function (e) { $("qa-rows").innerHTML = '<tr><td colspan="10"><div class="errbox">' + esc(e.message) + "</div></td></tr>"; });
+}
+function fmtDate(v) { if (!v) return ""; var p = String(v).split("-"); var m = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]; return p.length === 3 ? (+p[2]) + " " + m[+p[1] - 1] + " " + p[0] : v; }
+var qaT = null;
+["qa-f-ot", "qa-f-gr"].forEach(function (id) { $(id).addEventListener("input", function () { clearTimeout(qaT); qaT = setTimeout(qaLoadList, 300); }); });
+["qa-f-yr", "qa-f-from", "qa-f-to", "qa-f-cup"].forEach(function (id) { $(id).addEventListener("change", qaLoadList); });
+document.querySelectorAll("[data-qat]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    document.querySelectorAll("[data-qat]").forEach(function (x) { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b ? "true" : "false"); });
+    $("qa-p-reports").style.display = b.dataset.qat === "reports" ? "" : "none";
+    $("qa-p-guide").style.display = b.dataset.qat === "guide" ? "" : "none";
+  });
+});
+$("qa-mark").addEventListener("input", function () {
+  var v = this.value, out = $("qa-mark-out");
+  document.querySelectorAll("#qa-guide tr").forEach(function (tr) { tr.classList.remove("qa-hit"); });
+  if (v === "") { out.innerHTML = ""; return; }
+  api("cuppingapi.lookup_mark", { mark: v }).then(function (b) {
+    if (!b) { out.innerHTML = '<span class="qa-hint bad">Marks run from 0 to ' + esc(QA.guide.max_mark) + ".</span>"; return; }
+    out.innerHTML = "<b>" + esc(b.score) + "</b> · class <b>" + esc(b.cbk_class) + "</b> → " + esc(b.quality) + " · " + esc(b.cup_description);
+    var tr = document.querySelector('#qa-guide tr[data-score="' + b.score.replace(/"/g, "") + '"]'); if (tr) tr.classList.add("qa-hit");
+  });
+});
+/* + Cup an outturn: pick one of the milled Normal outturns that has no report yet */
+$("qa-new").addEventListener("click", function () {
+  QA.after = null; QA.dirty = false; QA.d = null;
+  $("qam").classList.add("on"); $("qam-bg").classList.add("on"); qaTab("edit");
+  $("qam-title").textContent = "Cup an outturn"; $("qam-meta").textContent = "milled outturns with no quality report yet";
+  $("qam-ft").innerHTML = ""; $("qam-body").innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>';
+  api("cuppingapi.outturns_to_cup").then(function (rows) {
+    $("qam-body").innerHTML = rows.length ? '<div class="field" style="max-width:340px"><label for="qa-pick-f">Find</label><input id="qa-pick-f" placeholder="outturn or grower"></div>' +
+      '<div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Grower</th><th>Statement</th><th></th></tr></thead><tbody id="qa-pick">' +
+      rows.map(function (r) { return '<tr data-k="' + esc(((r.outturn || "") + " " + (r.grower || "")).toLowerCase()) + '"><td><b>' + esc(r.outturn) + "</b></td><td>" + esc(r.grower || "") + "</td><td>" + esc(r.name) + '</td><td><button class="btn btn--sm" data-st="' + esc(r.name) + '">Cup it</button></td></tr>'; }).join("") +
+      "</tbody></table></div>" : '<div class="emptybox">Every milled outturn already has a quality report.</div>';
+    $("qam-body").querySelectorAll("[data-st]").forEach(function (b) { b.addEventListener("click", function () { qaEditor({ statement: b.dataset.st }); }); });
+    var f = $("qa-pick-f");
+    if (f) { f.focus(); f.addEventListener("input", function () { var q = f.value.trim().toLowerCase(); document.querySelectorAll("#qa-pick tr").forEach(function (tr) { tr.style.display = !q || tr.dataset.k.indexOf(q) !== -1 ? "" : "none"; }); }); }
+  }).catch(function (e) { $("qam-body").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+});
+
 /* ── who am i (sidebar) ──────────────────────────────────────────────────── */
 fetch("/api/method/frappe.auth.get_logged_user", { credentials: "same-origin", headers: { Accept: "application/json" } })
   .then(function (r) { return r.json(); })
@@ -4644,6 +4989,7 @@ function jrMilling(cls) {
   var body = d.outturns.map(function (o) {
     var acts = o.docstatus === 0 ? jrBtn("submit-outturn", "Submit", o.name) + jrBtn("edit-outturn", "Edit", o.name, 1) + (d.can.delete_outturn ? jrBtn("delete-outturn", "Delete", o.name, 1) : "")
       : jrBtn("undo-outturn", "Undo", o.name, 1);
+    if (o.can_cup) acts = jrQa(o) + acts;
     return '<div class="jr-ot"><div class="jr-row"><div>' + deskLink("outturn-statement", o.name) + " " + jrState(o.docstatus, ["Draft", "Milled", "Cancelled"]) +
       ' <span style="font:400 12px var(--meta);color:var(--ink-mute)">' + n(o.parchment_kg) + " kg received" + (o.empty_bags_kg ? " − " + n(o.empty_bags_kg) + " kg empty bags = " + n(o.input_kg) + " kg input" : "") + " → " + n(o.clean_kg) + " kg clean · loss " + n(o.loss, 1) + "%</span></div>" +
       '<div class="jr-acts">' + acts + "</div></div>" +
@@ -4836,6 +5182,7 @@ function jrWire() {
       if (act === "undo-outturn") return jrDo(post("journeyapi.undo_outturn", { name: arg }), "Outturn undone.");
       if (act === "delete-outturn") return jrDo(post("journeyapi.delete_outturn", { name: arg }), "Outturn deleted.");
       if (act === "note-charges") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "charges" }), "Charges note made: check it, then submit.");
+      if (act === "qa-open") { done(); return qaEditor({ statement: arg, after: function () { jrOpen(JR.sel); } }); }
       if (act === "note-dispatch") return jrDo(post("journeyapi.make_note", { outturn: arg, kind: "dispatch" }), "Dispatch note made: check it, then submit.");
       if (act === "note-sale") { done(); slAllocate({ outturn: arg }); return; }
       if (act === "submit-note") return jrDo(post("journeyapi.submit_note", { name: arg }), "Delivery note submitted.");

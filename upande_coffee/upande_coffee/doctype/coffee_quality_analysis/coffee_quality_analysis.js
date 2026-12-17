@@ -17,15 +17,10 @@ function cqa_hint(frm, f) {
 }
 
 frappe.ui.form.on("Coffee Quality Analysis", {
-	setup(frm) {
-		frm.set_query("outturn_statement", () => ({ filters: { docstatus: 1, outturn_type: "Normal" } }));
-		Object.entries(CQA_LISTS).forEach(([f, lst]) => {
-			const q = () => ({ filters: { option_list: lst, disabled: 0 } });
-			if (["green_defects", "roast_defects", "taints", "flavour_aroma"].includes(f)) frm.set_query("option", f, q);
-			else frm.set_query(f, q);
-		});
-	},
 	onload(frm) {
+		frm.set_query("outturn_statement", () => ({ filters: { docstatus: 1, outturn_type: "Normal" } }));
+		// each picker offers only its own list (Table MultiSelect fields take the query on the field itself)
+		Object.entries(CQA_LISTS).forEach(([f, lst]) => frm.set_query(f, () => ({ filters: { option_list: lst, disabled: 0 } })));
 		frappe.call("upande_coffee.api.cuppingapi.get_guide").then((r) => {
 			frm._cqa_guide = r.message;
 			CQA_CLASSES.forEach((f) => cqa_hint(frm, f));
