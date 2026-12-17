@@ -103,11 +103,14 @@ def _links(ticket):
 	return links if isinstance(links, dict) else {}
 
 
-def _bin_item(warehouse):
-	"""The parchment item leaving the bin (its fixed type, else what it holds now)."""
+def _bin_item(warehouse, ticket=None):
+	"""The parchment item leaving the bin: the grade the operator picked when the bin
+	holds it, else the bin's fixed type or the one type it holds now."""
+	from upande_coffee import parchment
 	from upande_coffee.post_harvest import bins
 
-	return bins.bin_item(warehouse)
+	wanted = ticket.item if ticket and ticket.item and ticket.item in parchment.type_items() else None
+	return bins.bin_item(warehouse, wanted)
 
 
 # Each builder: (ticket, links) -> allocation fields, or None when the links do not name what it needs.
@@ -126,7 +129,7 @@ def _internal(ticket, links):
 		return None
 	return {
 		"sales_order": _estate_order(ticket),
-		"rows": [{"parchment_type": _bin_item(location), "qty_kg": flt(ticket.net_kg, 3),
+		"rows": [{"parchment_type": _bin_item(location, ticket), "qty_kg": flt(ticket.net_kg, 3),
 			"bags": cint(ticket.bags), "warehouse": location}],
 	}
 
@@ -160,7 +163,7 @@ def _bin_pair(ticket, links):
 	source, target = links.get("location"), links.get("to_location")
 	if not (source and target):
 		return None
-	return {"to_warehouse": target, "rows": [{"parchment_type": _bin_item(source), "warehouse": source}]}
+	return {"to_warehouse": target, "rows": [{"parchment_type": _bin_item(source, ticket), "warehouse": source}]}
 
 
 # What each builder needs from the links, for the "To check:" note when it is missing.

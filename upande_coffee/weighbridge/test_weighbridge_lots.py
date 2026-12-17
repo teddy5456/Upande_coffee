@@ -221,3 +221,39 @@ class IntegrationTestWeighbridgeLots(IntegrationTestCase):
 		after = frappe.get_doc("Sensor Settings")
 		self.assertEqual(len(after.list_values), len(before["list_values"]))
 		self.assertEqual(len(after.list_rules), len(before["list_rules"]))
+
+	# --- operator-picked grade (PC 1.3.0)
+	def test_bin_item_operator_grade_in_mixed_bin(self):
+		with mock.patch.object(bins, "held_kg", return_value={P1: 22160.0, P2: 4420.0}):
+			self.assertEqual(bins.bin_item(FREE_BIN, P2), P2)
+
+	def test_bin_item_operator_grade_not_held_throws(self):
+		with mock.patch.object(bins, "held_kg", return_value={P1: 500.0}):
+			self.assertRaisesRegex(frappe.ValidationError, "operator picked P2 but BIN 8 - KL holds P1",
+				bins.bin_item, FREE_BIN, P2)
+
+	def test_bin_item_operator_grade_against_fixed_bin(self):
+		self.assertRaisesRegex(frappe.ValidationError, "is a P1 bin", bins.bin_item, "BIN 1 - KL", P2)
+		self.assertEqual(bins.bin_item("BIN 1 - KL", P1), P1)
+
+	def test_single_item(self):
+		with mock.patch.object(bins, "held_kg", return_value={P2: 10.0}):
+			self.assertEqual(bins.single_item(FREE_BIN), P2)
+		with mock.patch.object(bins, "held_kg", return_value={P1: 10.0, P2: 10.0}):
+			self.assertEqual(bins.single_item(FREE_BIN), "")
+		self.assertEqual(bins.single_item("BIN 1 - KL"), P1)
+
+	def test_dry_mill_auto_mixed_bin_uses_operator_grade(self):
+		so = make_order(internal_customer())
+		receive_into_bin(P1, FREE_BIN, 1000)
+		receive_into_bin(P2, FREE_BIN, 1000)
+		t = push_with(INTERNAL, 5000, 4500, {"location": FREE_BIN}, batch=so.custom_outturn_number, item=P2)
+		d = allocation_for(t)
+		self.assert_auto(d)
+		self.assertEqual(d.rows[0].parchment_type, P2)
+
+	def test_bin_to_bin_operator_grade_not_held_flags(self):
+		receive_into_bin(P1, FREE_BIN, 900)
+		t = push_with(BIN_TO_BIN, 3000, 2200, {"location": FREE_BIN, "to_location": "BIN 9 - KL"}, item=P2)
+		self.assertIsNone(allocation_for(t))
+		self.assertRegex(ticket(t).allocation_flag, r"^To check: the operator picked P2")

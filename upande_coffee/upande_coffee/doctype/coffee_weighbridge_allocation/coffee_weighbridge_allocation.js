@@ -24,6 +24,13 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 			frm.add_custom_button(__("Ticket"), () => frappe.set_route("Form", "Weighbridge Ticket", frm.doc.ticket), __("Open"));
 		}
 	},
+	// a row the office adds takes the grade the weighbridge operator picked
+	rows_add(frm, cdt, cdn) {
+		const picked = frm.wb_picked;
+		if (!picked) return;
+		if (frm.doc.handler === "Coffee Drying Removal" && coffee_type_of(picked)) frappe.model.set_value(cdt, cdn, "coffee_type", coffee_type_of(picked));
+		if (frm.doc.handler === "Coffee Outgrower Intake") frappe.model.set_value(cdt, cdn, "parchment_type", picked);
+	},
 	ticket(frm) {
 		if (!frm.doc.ticket) return;
 		frappe.db.get_doc("Weighbridge Ticket", frm.doc.ticket).then((t) => {
@@ -41,10 +48,11 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 				if (r.message.allocation_handler === "Coffee Cherry Intake" && !(frm.doc.rows || []).length) choose_pickups(frm);
 				const links = parse_links(t.links);
 				const h = r.message.allocation_handler;
+				frm.wb_picked = (t.item || "").startsWith("Coffee Parchment") ? t.item : "";
 				// dry mill / outgrower trips: one row with the weighed kg and the bags the weighbridge operator counted
 				if (WB_INTAKE.includes(h) && !(frm.doc.rows || []).length) {
 					const row = frm.add_child("rows", { qty_kg: t.net_kg, bags: t.bags || 0 });
-					if (h === "Coffee Internal Intake" && links.location) fill_from_bin(frm, row, links.location);
+					if (h === "Coffee Internal Intake" && links.location) fill_from_bin(frm, row, links.location, t.item);
 					// outgrower: the parchment type the operator picked at the bridge
 					if (h === "Coffee Outgrower Intake" && t.item) frappe.model.set_value(row.doctype, row.name, "parchment_type", t.item);
 					frm.refresh_field("rows");
@@ -58,13 +66,15 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 				// bin → bin: the two bins the operator picked; the type is what the source bin holds
 				if (h === "Coffee Bin Transfer" && !(frm.doc.rows || []).length && links.location) {
 					const row = frm.add_child("rows", { qty_kg: t.net_kg });
-					fill_from_bin(frm, row, links.location);
+					fill_from_bin(frm, row, links.location, t.item);
 					if (links.to_location) frm.set_value("to_warehouse", links.to_location);
 					frm.refresh_field("rows");
 				}
-				// tables → bins: the bin the PC operator picked, with the weighed kg (coffee type is the office's)
+				// tables → bins: the bin the PC operator picked, the weighed kg and the coffee type the operator picked
 				if (r.message.allocation_handler === "Coffee Drying Removal" && links.location && !(frm.doc.rows || []).length) {
-					frm.add_child("rows", { warehouse: links.location, qty_kg: t.net_kg });
+					const row = frm.add_child("rows", { warehouse: links.location, qty_kg: t.net_kg });
+					const ct = coffee_type_of(t.item);
+					if (ct) row.coffee_type = ct;
 					frm.refresh_field("rows");
 				}
 			});
@@ -72,12 +82,27 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 	},
 });
 
-// The bin the coffee came out of, and its type when it holds just one (else the office picks).
-function fill_from_bin(frm, row, warehouse) {
+// The Drying Removal row's coffee type for the parchment item the operator picked.
+function coffee_type_of(item) {
+	const m = /^Coffee Parchment-(.+)$/.exec(item || "");
+	if (!m) return "";
+	const t = m[1] === "PL" ? "P-Lite" : m[1];
+	return ["P1", "P2", "P3", "P4", "P-Lite", "Honey", "Mbuni", "Naturals", "Anaerobic"].includes(t) ? t : "";
+}
+
+// The bin the coffee came out of, and its type: the grade the operator picked when the bin
+// holds it, else the one type it holds (a mixed bin, or a grade it does not hold: the office picks).
+function fill_from_bin(frm, row, warehouse, picked) {
 	frappe.model.set_value(row.doctype, row.name, "warehouse", warehouse);
 	frappe.call("upande_coffee.weighbridge.lots.bin_contents", { warehouse }).then((r) => {
 		const held = r.message || [];
-		if (held.length === 1) {
+		if (picked && held.some((x) => x.item === picked)) {
+			frappe.model.set_value(row.doctype, row.name, "parchment_type", picked);
+		} else if (picked && held.length && picked.startsWith("Coffee Parchment")) {
+			frappe.msgprint({ title: __("Grade not in the bin"), indicator: "orange",
+				message: __("The operator picked {0}, but {1} holds {2}. Choose the type.", [picked.bold(), warehouse,
+					held.map((x) => `${x.parchment_type} ${format_number(x.kg, null, 0)} kg`).join(", ")]) });
+		} else if (held.length === 1) {
 			frappe.model.set_value(row.doctype, row.name, "parchment_type", held[0].item);
 		} else if (held.length > 1) {
 			frappe.show_alert({

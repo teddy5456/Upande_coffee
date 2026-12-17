@@ -60,13 +60,31 @@ def contents(warehouse):
 	return sorted(rows, key=lambda r: -r["kg"])
 
 
-def bin_item(warehouse):
+def bin_item(warehouse, wanted=None):
 	"""The parchment item coffee leaving this bin is: the bin's fixed type in
 	Coffee Settings → Bins when it has one, else the one type the bin holds now.
 	Bins are filled with whatever is available, so a bin with no fixed type is
 	read from its stock. Throws when it holds nothing or several types: someone
-	has to say which type left."""
+	has to say which type left.
+
+	`wanted` is the parchment item the weighbridge operator picked: it is used when
+	the bin can hold it (its fixed type, or among what it holds now), else this throws
+	so the office checks the trip."""
 	row = next((r for r in bin_rows(active_only=False) if r.warehouse == warehouse), None)
+	held = None
+	if wanted:
+		types = parchment.type_items()
+		label = types.get(wanted, wanted)
+		if row and row.parchment_type:
+			fixed = parchment.item_for_type(row.parchment_type)
+			if fixed != wanted:
+				frappe.throw(_("the operator picked {0} but {1} is a {2} bin.").format(label, warehouse, row.parchment_type))
+			return fixed
+		held = contents(warehouse)
+		if any(r["item"] == wanted for r in held):
+			return wanted
+		frappe.throw(_("the operator picked {0} but {1} holds {2}.").format(label, warehouse,
+			", ".join(f"{r['parchment_type']} {flt(r['kg'], 0):,.0f} kg" for r in held) or _("no parchment")))
 	if row and row.parchment_type:
 		return parchment.item_for_type(row.parchment_type)
 	held = contents(warehouse)
@@ -76,6 +94,15 @@ def bin_item(warehouse):
 		frappe.throw(_("{0} holds {1}: choose the type.").format(
 			warehouse, ", ".join(f"{r['parchment_type']} {flt(r['kg'], 0):,.0f} kg" for r in held)))
 	return held[0]["item"]
+
+
+def single_item(warehouse):
+	"""The one parchment item a bin holds now (its fixed type first), else "" (empty or mixed)."""
+	row = next((r for r in bin_rows(active_only=False) if r.warehouse == warehouse), None)
+	if row and row.parchment_type:
+		return parchment.item_for_type(row.parchment_type)
+	held = contents(warehouse)
+	return held[0]["item"] if len(held) == 1 else ""
 
 
 def _room(row):

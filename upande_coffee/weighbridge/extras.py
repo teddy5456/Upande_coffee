@@ -126,6 +126,7 @@ def _locations(as_of=None):
 			"name": r.warehouse,
 			"label": r.warehouse,
 			"kind": r.parchment_type or "",
+			"item": bins.single_item(r.warehouse),  # the PC preselects this grade on a trip out of the bin
 			"capacity_kg": flt(r.capacity_kg),
 			# what the books hold plus the weighed loads still on their way into / out of them
 			"held_kg": flt(sum(bins.held_kg(r.warehouse).values()) + waiting.get(r.warehouse, 0), 3),
