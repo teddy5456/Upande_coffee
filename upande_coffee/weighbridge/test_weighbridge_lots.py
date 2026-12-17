@@ -190,3 +190,34 @@ class IntegrationTestWeighbridgeLots(IntegrationTestCase):
 		d = allocation_for(t)
 		self.assert_auto(d)
 		self.assertEqual(d.rows[0].parchment_type, P2)
+
+	# --- review fixes
+	def test_legacy_generic_parchment_does_not_make_a_bin_mixed(self):
+		legacy = frappe.db.get_single_value("Coffee Settings", "parchment_item")
+		with mock.patch.object(bins, "held_kg", return_value={legacy: 300.0, P2: 1200.0}):
+			self.assertEqual(bins.bin_item(FREE_BIN), P2)
+		with mock.patch.object(bins, "held_kg", return_value={legacy: 300.0}):
+			self.assertEqual(bins.bin_item(FREE_BIN), legacy)
+
+	def test_no_estate_customer_no_lot_list(self):
+		before = lot_list()
+		frappe.db.set_single_value("Coffee Settings", "estate_customer", "")
+		self.assertEqual(lots.open_estate_lots(), [])
+		make_order(internal_customer())
+		self.assertEqual(lot_list(), before)
+
+	def test_sync_failure_leaves_no_popup(self):
+		def boom():
+			frappe.msgprint("Sensor Settings broken", raise_exception=frappe.ValidationError)
+		frappe.local.message_log = []
+		with mock.patch.object(lots, "_sync", side_effect=boom):
+			make_order(internal_customer())
+		self.assertFalse(any("Sensor Settings broken" in str(m) for m in frappe.local.message_log))
+
+	def test_site_without_dry_mill_load_type_untouched(self):
+		before = frappe.get_doc("Sensor Settings").as_dict()
+		with mock.patch.object(lots, "_lot_crops", return_value=[]):
+			lots.sync_lot_list()
+		after = frappe.get_doc("Sensor Settings")
+		self.assertEqual(len(after.list_values), len(before["list_values"]))
+		self.assertEqual(len(after.list_rules), len(before["list_rules"]))

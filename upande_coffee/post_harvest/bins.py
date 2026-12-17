@@ -53,6 +53,10 @@ def contents(warehouse):
 	types = parchment.type_items()
 	rows = [{"item": item, "parchment_type": types.get(item, item), "kg": kg}
 		for item, kg in held_kg(warehouse).items() if kg > 0.001]
+	# old generic (ungraded) parchment left in a bin does not make it mixed when a real type is there
+	legacy = frappe.get_cached_doc("Coffee Settings").parchment_item
+	if any(r["item"] != legacy for r in rows):
+		rows = [r for r in rows if r["item"] != legacy]
 	return sorted(rows, key=lambda r: -r["kg"])
 
 

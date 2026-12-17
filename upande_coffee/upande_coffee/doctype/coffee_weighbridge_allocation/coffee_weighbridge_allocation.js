@@ -45,6 +45,8 @@ frappe.ui.form.on("Coffee Weighbridge Allocation", {
 				if (WB_INTAKE.includes(h) && !(frm.doc.rows || []).length) {
 					const row = frm.add_child("rows", { qty_kg: t.net_kg, bags: t.bags || 0 });
 					if (h === "Coffee Internal Intake" && links.location) fill_from_bin(frm, row, links.location);
+					// outgrower: the parchment type the operator picked at the bridge
+					if (h === "Coffee Outgrower Intake" && t.item) frappe.model.set_value(row.doctype, row.name, "parchment_type", t.item);
 					frm.refresh_field("rows");
 				}
 				// dry mill: the outturn lot the operator picked is the estate order

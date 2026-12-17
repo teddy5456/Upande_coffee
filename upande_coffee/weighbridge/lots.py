@@ -25,10 +25,9 @@ CLOSED = ("Closed", "Completed", "On Hold")
 
 
 def _estate_customers():
+	"""The estate customer (Coffee Settings); none set → no estate lots at all."""
 	estate = frappe.db.get_single_value("Coffee Settings", "estate_customer")
-	if estate:
-		return [estate]
-	return frappe.get_all("Customer", filters={"is_internal_customer": 1}, pluck="name")
+	return [estate] if estate else []
 
 
 def open_estate_lots(limit=LOT_LIMIT):
@@ -47,15 +46,20 @@ def open_estate_lots(limit=LOT_LIMIT):
 def estate_order_for(lot):
 	"""The open estate Sales Order whose outturn number is `lot`."""
 	lot = (lot or "").strip()
+	customers = _estate_customers()
+	if lot and customers:
+		name = frappe.db.get_value("Sales Order", {"custom_outturn_number": lot, "docstatus": 1,
+			"customer": ["in", customers], "status": ["not in", CLOSED]})
+		if name:
+			return name
+	# say why: another customer's lot, a closed one, or none
 	so = frappe.db.get_value("Sales Order", {"custom_outturn_number": lot, "docstatus": 1},
-		["name", "customer", "status"], as_dict=True) if lot else None
+		["customer", "status"], as_dict=True) if lot else None
 	if not so:
 		frappe.throw(_("outturn lot {0} is not a submitted order").format(lot or "?"))
-	if so.customer not in _estate_customers():
+	if so.customer not in customers:
 		frappe.throw(_("outturn lot {0} is {1}'s, not the estate's").format(lot, so.customer))
-	if so.status in CLOSED:
-		frappe.throw(_("outturn lot {0} is {1}").format(lot, so.status))
-	return so.name
+	frappe.throw(_("outturn lot {0} is {1}").format(lot, so.status))
 
 
 @frappe.whitelist()
@@ -79,8 +83,8 @@ def bin_contents(warehouse):
 
 
 def _lot_crops():
-	crops = sorted({lt.crop for lt in wc.load_types(active_only=False) if lt.allocation_handler == INTERNAL_HANDLER})
-	return crops or ["Coffee"]
+	"""Crops with a dry-mill load type: only those get the lot list."""
+	return sorted({lt.crop for lt in wc.load_types(active_only=False) if lt.allocation_handler == INTERNAL_HANDLER})
 
 
 def sync_lot_list(doc=None, method=None):
@@ -90,11 +94,14 @@ def sync_lot_list(doc=None, method=None):
 	if doc is not None and doc.get("customer") not in _estate_customers():
 		return
 	save_point = f"wb_lots_{frappe.generate_hash(length=8)}"
+	messages = len(frappe.local.message_log or [])
 	frappe.db.savepoint(save_point)
 	try:
 		_sync()
 	except Exception:
 		frappe.db.rollback(save_point=save_point)
+		if frappe.local.message_log:
+			del frappe.local.message_log[messages:]  # the order saved: no red popup for a side list
 		frappe.log_error(title="Weighbridge outturn lot list sync failed")
 	else:
 		frappe.db.release_savepoint(save_point)
@@ -103,23 +110,33 @@ def sync_lot_list(doc=None, method=None):
 def _sync():
 	if not frappe.db.exists("DocType", wc.SETTINGS):
 		return
-	lots = open_estate_lots()
 	crops = _lot_crops()
+	if not crops or not _estate_customers():
+		return  # no dry-mill load type or no estate customer: leave the lists alone
+	lots = open_estate_lots()
 	settings = frappe.get_doc(wc.SETTINGS)
 	norm = {wc._norm(c) for c in crops}
 	ours = lambda r: r.list == LOT_LIST and wc._norm(r.crop or "") in norm  # noqa: E731
 	have = [(r.crop, r.value) for r in settings.get("list_values") or [] if ours(r)]
 	want = [(c, lot) for c in crops for lot in lots]
 	rule = next((r for r in settings.get("list_rules") or [] if r.list == LOT_LIST), None)
-	if have == want and rule and cint(rule.only_listed):
+	if have == want and (not lots or (rule and cint(rule.only_listed))):
 		return
 	settings.set("list_values", [r for r in settings.get("list_values") or [] if not ours(r)])
 	for crop, lot in want:
 		settings.append("list_values", {"list": LOT_LIST, "value": lot, "crop": crop})
-	if rule:
-		rule.only_listed = 1
-	else:
-		settings.append("list_rules", {"list": LOT_LIST, "only_listed": 1})
+	# "only listed" applies to the batch field of every crop: switch it on only with lots to pick
+	if lots:
+		if rule:
+			rule.only_listed = 1
+		else:
+			settings.append("list_rules", {"list": LOT_LIST, "only_listed": 1})
+	try:  # drop grants whose target is gone, as the form's onload does, so a dead link cannot fail the save
+		from upande_sensors.upande_sensors.doctype.sensor_settings.sensor_settings import hydrate_access_permissions
+
+		hydrate_access_permissions(settings)
+	except ImportError:
+		pass
 	settings.flags.ignore_permissions = True
 	settings.save()
 
