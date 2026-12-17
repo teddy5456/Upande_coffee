@@ -131,7 +131,8 @@ def dispatch_email_context(doc):
 	estate = bool(booking) and all(b.get("is_internal_customer") for b in booking.values())
 	return {"doc": doc, "rows": rows, "total": total, "kind": "Estate coffee" if estate else "Outgrower coffee",
 		"url": get_url(doc.get_url()), "logo": DISPATCH_LOGO,
-		"submitted_by": frappe.db.get_value("User", frappe.session.user, "full_name") or frappe.session.user}
+		# who submitted the note (its last change), not whoever sends or resends the email
+		"submitted_by": frappe.db.get_value("User", doc.modified_by, "full_name") or doc.modified_by}
 
 
 def send_dispatch_email(doc, recipients, demo=False):
