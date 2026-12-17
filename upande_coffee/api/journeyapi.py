@@ -287,6 +287,14 @@ def get_journey(name):
 			except Exception:
 				ot["left"] = []
 		outturns.append(ot)
+	# the Final Quality Analysis Report of each Normal milled outturn (none before the doctype exists)
+	qa = {}
+	if frappe.db.table_exists("Coffee Quality Analysis"):
+		from upande_coffee.api.cuppingapi import reports_for_statements
+		qa = reports_for_statements([o["name"] for o in outturns if o["docstatus"] == 1 and o["type"] == "Normal"])
+	for o in outturns:
+		o["qa"] = qa.get(o["name"])
+		o["can_cup"] = bool(o["docstatus"] == 1 and o["type"] == "Normal")
 	milled = sum(o["parchment_kg"] for o in outturns if o["docstatus"] == 1)
 	clean = sum(o["clean_kg"] for o in outturns if o["docstatus"] == 1)
 

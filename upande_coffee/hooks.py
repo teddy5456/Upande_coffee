@@ -114,8 +114,16 @@ doc_events = {
 	},
 	# Booking doctype was removed — outgrowers now go through Sales Order.
 	"Outturn Statement": {
-		"on_submit": "upande_coffee.upande_coffee.doctype.outturn_statement.outturn_statement.on_submit_create_milled_stock",
-		"before_cancel": "upande_coffee.upande_coffee.doctype.outturn_statement.outturn_statement.before_cancel_check_holds",
+		"on_submit": [
+			"upande_coffee.upande_coffee.doctype.outturn_statement.outturn_statement.on_submit_create_milled_stock",
+			# a re-done statement takes its quality report with it
+			"upande_coffee.upande_coffee.doctype.coffee_quality_analysis.coffee_quality_analysis.statement_relink_reports",
+		],
+		"before_cancel": [
+			"upande_coffee.upande_coffee.doctype.outturn_statement.outturn_statement.before_cancel_check_holds",
+			# a quality report never blocks cancelling the statement
+			"upande_coffee.upande_coffee.doctype.coffee_quality_analysis.coffee_quality_analysis.statement_before_cancel",
+		],
 		"on_cancel": "upande_coffee.upande_coffee.doctype.outturn_statement.outturn_statement.on_cancel_reverse_milled_stock",
 	},
 	"Delivery Note": {

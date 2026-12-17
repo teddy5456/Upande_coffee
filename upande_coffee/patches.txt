@@ -8,3 +8,4 @@ upande_coffee.patches.drop_booking_doctype
 upande_coffee.patches.fix_harvester_name_column
 upande_coffee.patches.seed_harvester_qr_sequence
 upande_coffee.patches.seed_dispatch_email_recipients
+upande_coffee.patches.seed_cupping_lists

@@ -1,0 +1,131 @@
+{
+ "actions": [],
+ "autoname": "field:score",
+ "creation": "2026-12-17 20:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "score",
+  "mark_from",
+  "mark_to",
+  "cbk_class",
+  "column_break_q",
+  "quality",
+  "cup_description",
+  "sort_order",
+  "section_labels",
+  "matching_cup_labels"
+ ],
+ "fields": [
+  {
+   "fieldname": "score",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Score",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "mark_from",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Marks from",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "mark_to",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Marks to",
+   "precision": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cbk_class",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "CBK Class",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_q",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "quality",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Quality"
+  },
+  {
+   "fieldname": "cup_description",
+   "fieldtype": "Data",
+   "label": "Cup description"
+  },
+  {
+   "fieldname": "sort_order",
+   "fieldtype": "Int",
+   "label": "Order in the guide"
+  },
+  {
+   "fieldname": "section_labels",
+   "fieldtype": "Section Break",
+   "label": "Cup quality labels"
+  },
+  {
+   "description": "Cup Quality Labels that agree with this class. A report whose label is not listed for its cup class gets a warning (never a block).",
+   "fieldname": "matching_cup_labels",
+   "fieldtype": "Table MultiSelect",
+   "label": "Matching cup labels",
+   "options": "Cupping Option Item"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-17 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Cupping Marks Band",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Coffee Harvest Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Coffee Harvest User",
+   "share": 1
+  }
+ ],
+ "sort_field": "sort_order",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "score"
+}

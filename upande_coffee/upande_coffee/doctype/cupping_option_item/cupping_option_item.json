@@ -1,0 +1,31 @@
+{
+ "actions": [],
+ "creation": "2026-12-17 20:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "option"
+ ],
+ "fields": [
+  {
+   "fieldname": "option",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Option",
+   "options": "Cupping Option",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-17 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Cupping Option Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

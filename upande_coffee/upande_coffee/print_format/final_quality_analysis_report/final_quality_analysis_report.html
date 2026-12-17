@@ -1,0 +1,98 @@
+{#- Endebess Coffee – Final Quality Analysis Report: the paper cupping form.
+    Every option of each list is printed and the chosen ones are ticked, as on paper. -#}
+{%- set logo = "/assets/upande_coffee/images/endebess_coffee_seeds_logo.png" -%}
+{%- set opts = frappe.get_all("Cupping Option", fields=["name", "option_list", "value", "disabled"], order_by="sort_order asc, value asc") -%}
+{%- set picked = namespace(names=[]) -%}
+{%- for f in ["crop_type", "size", "colour", "roast_type", "centre_cut", "acidity", "body", "cup_quality_label"] -%}
+	{%- if doc.get(f) -%}{%- set picked.names = picked.names + [doc.get(f)] -%}{%- endif -%}
+{%- endfor -%}
+{%- for f in ["green_defects", "roast_defects", "taints", "flavour_aroma"] -%}
+	{%- for r in doc.get(f) or [] -%}{%- set picked.names = picked.names + [r.option] -%}{%- endfor -%}
+{%- endfor -%}
+{%- macro box(lst, title) -%}
+	<div class="qa-list"><div class="qa-lt">{{ title }}</div>
+	{%- for o in opts if o.option_list == lst and (not o.disabled or o.name in picked.names) -%}
+		<div class="qa-opt{{ ' on' if o.name in picked.names else '' }}"><span class="qa-tick">{{ '&#10003;' if o.name in picked.names else '' }}</span>{{ o.value | e }}</div>
+	{%- endfor -%}</div>
+{%- endmacro -%}
+{%- macro cls(v) -%}
+	{%- if v -%}{%- set b = frappe.get_all("Cupping Marks Band", filters={"cbk_class": v}, fields=["quality", "cup_description"], order_by="sort_order asc", limit=1) -%}
+	<b>{{ v | e }}</b>{% if b %} <span class="qa-mean">{{ b[0].quality | e }} · {{ b[0].cup_description | e }}</span>{% endif %}
+	{%- else -%}—{%- endif -%}
+{%- endmacro -%}
+{%- macro who(u) -%}{{ (frappe.db.get_value("User", u, "full_name") or u or "") | e }}{%- endmacro -%}
+<style>
+	.qa { font-family: Helvetica, Arial, sans-serif; font-size: 9.5pt; color: #1d1d1b; }
+	.qa table { width: 100%; border-collapse: collapse; }
+	.qa-head td { vertical-align: middle; }
+	.qa-head img { height: 18mm; }
+	.qa-title { text-align: center; }
+	.qa-title h1 { font-size: 15pt; margin: 0; color: #7a2e1d; letter-spacing: .3px; }
+	.qa-title div { font-size: 9pt; color: #555; margin-top: 2px; }
+	.qa-serial { text-align: right; font-size: 9pt; }
+	.qa-grid td { border: 1px solid #8a7a6a; padding: 4px 6px; vertical-align: top; }
+	.qa-grid .lb { font-size: 7.5pt; color: #6b5a4a; text-transform: uppercase; letter-spacing: .4px; display: block; }
+	.qa-grid .v { font-size: 10.5pt; font-weight: 600; }
+	.qa-sec { background: #f3e7d3; color: #7a2e1d; font-weight: 700; text-align: center; font-size: 9.5pt; padding: 4px !important; }
+	.qa-list { margin-bottom: 5px; }
+	.qa-lt { font-weight: 700; font-size: 8.5pt; margin: 2px 0 2px; }
+	.qa-opt { font-size: 8.5pt; line-height: 1.45; color: #555; }
+	.qa-opt.on { color: #1d1d1b; font-weight: 700; }
+	.qa-tick { display: inline-block; width: 3.2mm; height: 3.2mm; border: 1px solid #8a7a6a; margin-right: 4px; text-align: center; line-height: 3.2mm; font-size: 8pt; vertical-align: -1px; }
+	.qa-mean { font-size: 8pt; color: #555; font-weight: 400; }
+	.qa-grades td { border: 1px solid #8a7a6a; text-align: center; padding: 3px 2px; font-size: 9pt; }
+	.qa-grades .g { font-weight: 700; background: #f8f3ea; }
+	.qa-grades .milled { background: #f3e7d3; }
+	.qa-sign td { border: 1px solid #8a7a6a; padding: 5px 6px; height: 9mm; vertical-align: top; }
+	.qa-warn { color: #9a5b00; font-size: 8.5pt; }
+	.qa-draft { color: #b3261e; font-weight: 700; font-size: 9pt; }
+</style>
+<div class="qa">
+	<table class="qa-head"><tr>
+		<td style="width:32mm"><img src="{{ logo }}" alt="Endebess Coffee"></td>
+		<td class="qa-title"><h1>Final Quality Analysis Report</h1><div>Endebess Coffee · Kaitet Ltd.</div>
+			{%- if doc.docstatus == 0 %}<div class="qa-draft">DRAFT · not checked yet</div>{% elif doc.docstatus == 2 %}<div class="qa-draft">CANCELLED</div>{% endif %}</td>
+		<td class="qa-serial" style="width:40mm">Serial No. <b>{{ (doc.serial_no or "") | e }}</b><br>{{ doc.name }}</td>
+	</tr></table>
+
+	<table class="qa-grid" style="margin-top:4mm"><tr>
+		<td><span class="lb">Outturn No.</span><span class="v">{{ doc.outturn_no | e }}</span></td>
+		<td><span class="lb">Date cupped</span><span class="v">{{ frappe.utils.formatdate(doc.date_cupped, "dd MMM yyyy") }}</span></td>
+		<td style="width:34%"><span class="lb">Grower name / code</span><span class="v">{{ doc.grower_name_code | e }}</span></td>
+		<td><span class="lb">Coffee year</span><span class="v">{{ (doc.coffee_year or "") | e }}</span></td>
+		<td>{{ box("Crop Type", "Crop") }}</td>
+	</tr></table>
+
+	<table class="qa-grid" style="margin-top:3mm">
+		<tr><td class="qa-sec" style="width:33.3%">Green description</td><td class="qa-sec" style="width:33.3%">Roast description</td><td class="qa-sec">Cup description</td></tr>
+		<tr>
+			<td>{{ box("Size", "Size") }}{{ box("Colour", "Colour") }}{{ box("Green Defect", "Defects") }}</td>
+			<td>{{ box("Roast Type", "Roast") }}{{ box("Centre Cut", "Centre cut") }}{{ box("Roast Defect", "Defects") }}</td>
+			<td>{{ box("Acidity", "Acidity") }}{{ box("Body", "Body") }}{{ box("Taint", "Taints") }}{{ box("Flavour Aroma", "Flavour / aroma") }}{{ box("Cup Quality Label", "Quality") }}</td>
+		</tr>
+	</table>
+
+	<table class="qa-grid" style="margin-top:3mm">
+		<tr><td class="qa-sec" colspan="3">Quality (CBK class)</td></tr>
+		<tr>
+			<td style="width:33.3%"><span class="lb">Green quality</span>{{ cls(doc.green_quality) }}</td>
+			<td style="width:33.3%"><span class="lb">Roast quality</span>{{ cls(doc.roast_quality) }}</td>
+			<td><span class="lb">Cup quality</span>{{ cls(doc.cup_quality) }}
+				{%- if doc.cup_label_warning %}<div class="qa-warn">{{ doc.cup_label_warning | e }}</div>{% endif %}</td>
+		</tr>
+	</table>
+
+	<table class="qa-grades" style="margin-top:3mm">
+		<tr><td class="qa-sec" colspan="{{ doc.grades | length }}" style="border:1px solid #8a7a6a">Grade results (CBK class)</td></tr>
+		<tr>{% for g in doc.grades %}<td class="g{{ ' milled' if g.on_statement else '' }}">{{ g.grade }}</td>{% endfor %}</tr>
+		<tr>{% for g in doc.grades %}<td>{{ (g.cbk_class | e) if g.cbk_class else "—" }}</td>{% endfor %}</tr>
+	</table>
+	<div style="font-size:7.5pt;color:#6b5a4a;margin-top:1mm">— = grade not present · shaded grades were milled on outturn statement {{ doc.outturn_statement }}</div>
+
+	<table class="qa-grid" style="margin-top:3mm"><tr><td style="height:18mm"><span class="lb">Comments</span>{{ (doc.comments or "") | e | replace("\n", "<br>") }}</td></tr></table>
+
+	<table class="qa-sign" style="margin-top:3mm">
+		<tr><td style="width:18%"><b>Cupped by</b></td><td style="width:32%">{{ who(doc.cupped_by) }}</td><td style="width:15%">Signature</td><td></td></tr>
+		<tr><td><b>Checked by</b></td><td>{{ who(doc.checked_by) }}</td><td>Signature</td><td></td></tr>
+	</table>
+</div>

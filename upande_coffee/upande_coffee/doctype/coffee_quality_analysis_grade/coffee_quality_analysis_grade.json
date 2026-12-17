@@ -1,0 +1,58 @@
+{
+ "actions": [],
+ "creation": "2026-12-17 20:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "grade",
+  "cbk_class",
+  "meaning",
+  "on_statement"
+ ],
+ "fields": [
+  {
+   "columns": 1,
+   "fieldname": "grade",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Grade",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "description": "Blank = not present",
+   "fieldname": "cbk_class",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "CBK Class"
+  },
+  {
+   "columns": 5,
+   "fieldname": "meaning",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Quality \u00b7 cup",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "on_statement",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Milled",
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-17 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Coffee Quality Analysis Grade",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

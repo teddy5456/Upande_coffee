@@ -1,0 +1,333 @@
+{
+ "actions": [],
+ "creation": "2026-12-17 20:00:00.000000",
+ "default_print_format": "Final Quality Analysis Report",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "outturn_statement",
+  "outturn_no",
+  "serial_no",
+  "column_break_h1",
+  "date_cupped",
+  "grower_name_code",
+  "column_break_h2",
+  "coffee_year",
+  "crop_type",
+  "section_green",
+  "size",
+  "colour",
+  "green_defects",
+  "column_break_roast",
+  "roast_type",
+  "centre_cut",
+  "roast_defects",
+  "column_break_cup",
+  "acidity",
+  "body",
+  "taints",
+  "flavour_aroma",
+  "cup_quality_label",
+  "section_quality",
+  "green_quality",
+  "column_break_q1",
+  "roast_quality",
+  "column_break_q2",
+  "cup_quality",
+  "cup_label_warning",
+  "section_grades",
+  "grades",
+  "section_footer",
+  "comments",
+  "column_break_f",
+  "cupped_by",
+  "checked_by",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "outturn_statement",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Outturn statement",
+   "options": "Outturn Statement",
+   "reqd": 1
+  },
+  {
+   "bold": 1,
+   "fetch_from": "outturn_statement.outturn_number",
+   "fieldname": "outturn_no",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Outturn no.",
+   "reqd": 1
+  },
+  {
+   "fieldname": "serial_no",
+   "fieldtype": "Data",
+   "label": "Serial no."
+  },
+  {
+   "fieldname": "column_break_h1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Today",
+   "fieldname": "date_cupped",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Date cupped",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "outturn_statement.grower",
+   "fetch_if_empty": 1,
+   "fieldname": "grower_name_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Grower name / code",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_h2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "e.g. 2026/27",
+   "fieldname": "coffee_year",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Coffee year"
+  },
+  {
+   "fieldname": "crop_type",
+   "fieldtype": "Link",
+   "label": "Crop type",
+   "options": "Cupping Option"
+  },
+  {
+   "fieldname": "section_green",
+   "fieldtype": "Section Break",
+   "label": "Green description"
+  },
+  {
+   "fieldname": "size",
+   "fieldtype": "Link",
+   "label": "Size",
+   "options": "Cupping Option"
+  },
+  {
+   "fieldname": "colour",
+   "fieldtype": "Link",
+   "label": "Colour",
+   "options": "Cupping Option"
+  },
+  {
+   "fieldname": "green_defects",
+   "fieldtype": "Table MultiSelect",
+   "label": "Green defects",
+   "options": "Cupping Option Item"
+  },
+  {
+   "fieldname": "column_break_roast",
+   "fieldtype": "Column Break",
+   "label": "Roast description"
+  },
+  {
+   "fieldname": "roast_type",
+   "fieldtype": "Link",
+   "label": "Roast",
+   "options": "Cupping Option"
+  },
+  {
+   "fieldname": "centre_cut",
+   "fieldtype": "Link",
+   "label": "Centre cut",
+   "options": "Cupping Option"
+  },
+  {
+   "fieldname": "roast_defects",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roast defects",
+   "options": "Cupping Option Item"
+  },
+  {
+   "fieldname": "column_break_cup",
+   "fieldtype": "Column Break",
+   "label": "Cup description"
+  },
+  {
+   "fieldname": "acidity",
+   "fieldtype": "Link",
+   "label": "Acidity",
+   "options": "Cupping Option"
+  },
+  {
+   "fieldname": "body",
+   "fieldtype": "Link",
+   "label": "Body",
+   "options": "Cupping Option"
+  },
+  {
+   "fieldname": "taints",
+   "fieldtype": "Table MultiSelect",
+   "label": "Taints",
+   "options": "Cupping Option Item"
+  },
+  {
+   "fieldname": "flavour_aroma",
+   "fieldtype": "Table MultiSelect",
+   "label": "Flavour / aroma",
+   "options": "Cupping Option Item"
+  },
+  {
+   "fieldname": "cup_quality_label",
+   "fieldtype": "Link",
+   "label": "Cup quality",
+   "options": "Cupping Option"
+  },
+  {
+   "fieldname": "section_quality",
+   "fieldtype": "Section Break",
+   "label": "Quality (CBK class)"
+  },
+  {
+   "fieldname": "green_quality",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Green quality"
+  },
+  {
+   "fieldname": "column_break_q1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "roast_quality",
+   "fieldtype": "Data",
+   "label": "Roast quality"
+  },
+  {
+   "fieldname": "column_break_q2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "cup_quality",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Cup quality"
+  },
+  {
+   "depends_on": "cup_label_warning",
+   "fieldname": "cup_label_warning",
+   "fieldtype": "Small Text",
+   "label": "Cup label check",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_grades",
+   "fieldtype": "Section Break",
+   "label": "Grade results"
+  },
+  {
+   "fieldname": "grades",
+   "fieldtype": "Table",
+   "label": "Grades",
+   "options": "Coffee Quality Analysis Grade"
+  },
+  {
+   "fieldname": "section_footer",
+   "fieldtype": "Section Break",
+   "label": "Comments and sign-off"
+  },
+  {
+   "fieldname": "comments",
+   "fieldtype": "Small Text",
+   "label": "Comments"
+  },
+  {
+   "fieldname": "column_break_f",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "__user",
+   "fieldname": "cupped_by",
+   "fieldtype": "Link",
+   "label": "Cupped by",
+   "options": "User"
+  },
+  {
+   "description": "Whoever submits the report; must not be the cupper",
+   "fieldname": "checked_by",
+   "fieldtype": "Link",
+   "label": "Checked by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Coffee Quality Analysis",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-17 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Upande Coffee",
+ "name": "Coffee Quality Analysis",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Coffee Harvest Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Coffee Harvest User",
+   "share": 1
+  }
+ ],
+ "search_fields": "outturn_no,grower_name_code,coffee_year",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "outturn_no",
+ "track_changes": 1
+}
