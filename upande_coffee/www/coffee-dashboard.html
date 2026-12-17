@@ -3976,7 +3976,7 @@ function dxAddOutturn(o) {
     if (DXE.rows.some(function (r) { return r.outturn === o && r.item_code === g.item_code; })) return;
     var kg = g.store_kg > 0.5 ? g.store_kg : 0;
     DXE.rows.push({ outturn: o, item_code: g.item_code, grade: g.grade.replace("Coffee Grade ", ""), bags: Math.floor(kg / bag),
-      pockets: Math.round((kg - Math.floor(kg / bag) * bag) * 100) / 100, grower: ot.grower, grower_name: ot.grower_name, outgrower: ot.estate ? "" : (ot.grower_name || "") });
+      pockets: Math.round((kg - Math.floor(kg / bag) * bag) * 100) / 100, grower: ot.grower, grower_name: ot.grower_name, outgrower: ot.grower_name || "" });
     added++;
   });
   if (!added) toast("Every grade of " + o + " is already on the note.");
@@ -4038,7 +4038,7 @@ function dxDraw() {
     var g = dxGradeInfo(r.outturn, r.item_code), kg = dxKg(r), over = g && kg > g.store_kg + 0.01;
     tb += +r.bags || 0; tp += +r.pockets || 0; tk += kg;
     var edit = !ro && !est;
-    var og = r.outgrower != null && r.outgrower !== "" ? r.outgrower : (estate ? "" : (r.grower_name || r.grower || ""));
+    var og = r.outgrower != null && r.outgrower !== "" ? r.outgrower : (r.grower_name || r.grower || "");
     return "<tr><td>" + (!ro ? '<input class="ogtx" type="text" maxlength="140" data-row="' + i + '" value="' + esc(og) + '" placeholder="' + (estate ? "Estate" : "Outgrower") + '" aria-label="Outgrower">' : esc(og)) + "</td><td>" + esc(r.outturn) + "</td><td>" + esc(r.grade) + "</td>" +
       (ro ? "" : '<td class="num">' + (g ? n(g.store_kg) : "—") + "</td>") +
       '<td class="num">' + (edit ? '<input class="num" type="number" min="0" step="1" data-row="' + i + '" data-f="bags" value="' + (+r.bags || 0) + '" aria-label="Bags">' : n(r.bags)) + "</td>" +

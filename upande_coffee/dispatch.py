@@ -130,7 +130,7 @@ def dispatch_email_context(doc):
 		total.kg += row.kg
 	estate = bool(booking) and all(b.get("is_internal_customer") for b in booking.values())
 	return {"doc": doc, "rows": rows, "total": total, "kind": "Estate coffee" if estate else "Outgrower coffee",
-		"url": get_url(doc.get_url()), "logo": get_url(DISPATCH_LOGO),
+		"url": get_url(doc.get_url()), "logo": DISPATCH_LOGO,
 		"submitted_by": frappe.db.get_value("User", frappe.session.user, "full_name") or frappe.session.user}
 
 
@@ -157,15 +157,16 @@ def _sender():
 
 def email_on_submit(doc, method=None):
 	"""Delivery Note on_submit: email the coffee dispatch note (queued; never blocks the submit)."""
-	if not is_coffee_dispatch(doc):
-		return
-	if frappe.db.get_value("Server Script", HOTFIX_SCRIPT, "disabled") == 0:
-		return
-	recipients = dispatch_email_recipients()
-	if not recipients:
-		return
 	try:
-		send_dispatch_email(doc, recipients)
+		if not is_coffee_dispatch(doc):
+			return
+		if frappe.db.get_value("Server Script", HOTFIX_SCRIPT, "disabled") == 0:
+			return
+		if not frappe.get_meta("Coffee Settings").has_field("dispatch_email_recipients"):
+			return
+		recipients = dispatch_email_recipients()
+		if recipients:
+			send_dispatch_email(doc, recipients)
 	except Exception:
 		frappe.log_error(title="Coffee dispatch email failed", reference_doctype=doc.doctype, reference_name=doc.name)
 

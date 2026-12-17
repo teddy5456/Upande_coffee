@@ -1,13 +1,13 @@
 {#- Coffee dispatch note submitted: Endebess-branded email (inline styles only, for Gmail / Outlook).
     Context: doc, rows [{outgrower, outturn, grade, bags, pockets, kg}], total {bags, pockets, kg},
-    kind ("Outgrower coffee" / "Estate coffee"), url, logo, demo -#}
+    kind ("Outgrower coffee" / "Estate coffee"), url, logo (site path, embedded in the email), demo -#}
 {%- macro n(x) -%}{{ frappe.utils.fmt_money(x or 0, 0 if (x or 0) == ((x or 0) | int) else 2) }}{%- endmacro -%}
 {%- set brown = "#7a2e1d" -%}{%- set cream = "#f3e7d3" -%}{%- set ink = "#1c1917" -%}{%- set mute = "#6b6259" -%}{%- set line = "#e8dcc8" -%}
 <div style="margin:0;padding:24px 12px;background:{{ cream }};font-family:Arial,Helvetica,sans-serif;color:{{ ink }}">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:10px;border-collapse:separate;overflow:hidden">
 <tr><td style="background:{{ cream }};padding:22px 28px 18px;border-bottom:4px solid {{ brown }}">
 	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-		<td style="vertical-align:middle"><img src="{{ logo }}" alt="Endebess Coffee" width="120" style="display:block;width:120px;height:auto;border:0"></td>
+		<td style="vertical-align:middle"><img embed="{{ logo }}" alt="Endebess Coffee" width="120" style="display:block;width:120px;height:auto;border:0"></td>
 		<td style="vertical-align:middle;text-align:right;font-size:12px;color:{{ mute }};line-height:1.5">Endebess Coffee mill<br>Dispatch note</td>
 	</tr></table>
 </td></tr>

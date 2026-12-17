@@ -345,6 +345,9 @@ def create_coffee_custom_fields():
 					"fieldtype": "Data",
 					"label": "Outgrower",
 					"insert_after": "custom_outturn_number",
+					# the outturn's grower (estate outturns: Endebess Coffee Estate); typed text wins
+					"fetch_from": "custom_outturn_number.grower",
+					"fetch_if_empty": 1,
 					"depends_on": _GATE_ITEM,
 					"module": "Upande Coffee",
 				},
