@@ -88,7 +88,7 @@
 		<tr><td class="k">Growers</td><td colspan="3">{{ own.names | join(", ") | e }}</td></tr>
 		{%- endif %}
 		<tr><td class="k">Vehicle</td><td>{{ vehicle | e }}</td><td class="k">Driver</td><td>{{ driver | e }}</td></tr>
-		<tr><td class="k">Weighbridge Ticket</td><td colspan="3">{{ ((wb.ticket_no or wb.name) if wb else "Not weighed yet") | e }}{% if wb and wb.second_time %} &nbsp;·&nbsp; weighed out {{ frappe.utils.format_datetime(wb.second_time, "dd-MM-yyyy HH:mm") }}{% endif %}</td></tr>
+		<tr><td class="k">Weighbridge Ticket</td><td colspan="3">{{ (doc.get("custom_weighbridge_ticket_no") or ((wb.ticket_no or wb.name) if wb else "") or "Not weighed yet") | e }}{% if wb and wb.second_time %} &nbsp;·&nbsp; weighed out {{ frappe.utils.format_datetime(wb.second_time, "dd-MM-yyyy HH:mm") }}{% endif %}</td></tr>
 	</table>
 
 	<h3>Dispatch Items</h3>

@@ -20,7 +20,7 @@ from frappe.utils import cint, flt, getdate
 from upande_coffee.api.journeyapi import _gone_by_outturn, _held_by_outturn, _internal
 from upande_coffee.dispatch import missing_truck_details
 
-TRUCK = ("vehicle_no", "driver_name", "custom_dispatch_permit", "custom_dispatch_destination")
+TRUCK = ("vehicle_no", "driver_name", "custom_dispatch_permit", "custom_dispatch_destination", "custom_weighbridge_ticket_no")
 
 
 def _coffee_notes(from_date=None, to_date=None):
@@ -237,7 +237,7 @@ def get_truck(name):
 # from held lots): its rows stay as made there, only its truck details change here.
 
 HEADER = ("customer", "posting_date", "vehicle_no", "driver_name", "custom_dispatch_permit",
-	"custom_dispatch_destination", "instructions")
+	"custom_dispatch_destination", "custom_weighbridge_ticket_no", "instructions")
 
 
 def _owner_of(outturns):

@@ -3850,12 +3850,12 @@ function dxRender() {
   var q = ($("dx-search").value || "").toLowerCase(), st = $("dx-state").value;
   var notes = d.notes.filter(function (x) {
     if (st !== "" && String(x.docstatus) !== st) return false;
-    return !q || [x.name, x.customer_name, x.customer, x.outturns.join(" "), x.vehicle_no, x.driver_name, x.custom_dispatch_permit, x.ticket_no]
+    return !q || [x.name, x.customer_name, x.customer, x.outturns.join(" "), x.vehicle_no, x.driver_name, x.custom_dispatch_permit, x.ticket_no, x.custom_weighbridge_ticket_no]
       .join(" ").toLowerCase().indexOf(q) !== -1;
   });
   $("dx-notes").innerHTML = notes.map(function (x) {
     var wb = x.weighbridge_ticket ? esc(x.ticket_no || x.weighbridge_ticket) + '<span class="sub' + (x.off ? '" style="color:var(--neg);font-weight:600' : "") + '">' +
-      n(x.truck_net_kg) + " kg net · " + (x.diff_kg > 0 ? "+" : "") + n(x.diff_kg) + " (" + n(x.diff_pct, 1) + "%)</span>" : '<span class="mute">not weighed</span>';
+      n(x.truck_net_kg) + " kg net · " + (x.diff_kg > 0 ? "+" : "") + n(x.diff_kg) + " (" + n(x.diff_pct, 1) + "%)</span>" : x.custom_weighbridge_ticket_no ? esc(x.custom_weighbridge_ticket_no) : '<span class="mute">not weighed</span>';
     var state = x.docstatus === 0 ? chip("warn", x.missing.length ? "Draft · no truck" : "Draft")
       : chip("counted", x.to_grower ? "Sent to grower" : est ? (x.per_billed >= 99.9 ? "Sold · invoiced" : "Dispatched · to invoice") : "Sent");
     var acts = '<a class="btn btn--sm btn--ghost" href="' + dxPrintUrl(x.name) + '" target="_blank">Print</a>' +
@@ -3986,7 +3986,7 @@ function dxKg(r) { return Math.round(((+r.bags || 0) * (DXE.opts.bag_kg || 60) +
 function dxReadHead() {
   var v = function (id) { var el = $(id); return el ? el.value : undefined; };
   var h = DXE.head;
-  ["customer", "posting_date", "vehicle_no", "driver_name", "custom_dispatch_permit", "custom_dispatch_destination", "instructions"].forEach(function (f) {
+  ["customer", "posting_date", "vehicle_no", "driver_name", "custom_dispatch_permit", "custom_dispatch_destination", "custom_weighbridge_ticket_no", "instructions"].forEach(function (f) {
     var x = v("dxe-" + f); if (x !== undefined) h[f] = x;
   });
 }
@@ -4014,7 +4014,7 @@ function dxDraw() {
       f("posting_date", "Dispatch date", h.posting_date, ' type="date"') + f("custom_dispatch_destination", "Destination", h.custom_dispatch_destination) +
     "</div>" +
     '<div class="formgrid">' + f("vehicle_no", "Vehicle No", h.vehicle_no, ' placeholder="e.g. KDA 123X"') + f("driver_name", "Driver name", h.driver_name) +
-      f("custom_dispatch_permit", "Dispatch permit no.", h.custom_dispatch_permit) + "</div>" +
+      f("custom_dispatch_permit", "Dispatch permit no.", h.custom_dispatch_permit) + f("custom_weighbridge_ticket_no", "Weighbridge ticket no.", h.custom_weighbridge_ticket_no, ' placeholder="As on the ticket"') + "</div>" +
     (estate ? "<h4>Estate outturns on this note</h4>" : "<h4>Growers on this note</h4>") +
     (estate ? (DXE.rows.length ? '<div class="growers">' + dxOtChips() + "</div>" : '<p class="mute" style="margin:0">None yet: add an estate outturn below.</p>') : order.length ? '<div class="growers">' + order.map(function (k) { return "<span>" + esc(k) + "<b>" + n(growers[k]) + " kg</b></span>"; }).join("") + "</div>"
       : '<p class="mute" style="margin:0">None yet: add an outturn below.</p>');

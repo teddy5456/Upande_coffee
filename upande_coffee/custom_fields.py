@@ -301,10 +301,20 @@ def create_coffee_custom_fields():
 			],
 			"Delivery Note": [
 				{
+					# typed by the mill off the paper ticket; weighbridge_ticket stays the
+					# system's link (set when a Weighbridge Ticket is allocated to the note)
+					"fieldname": "custom_weighbridge_ticket_no",
+					"fieldtype": "Data",
+					"label": "Weighbridge Ticket No.",
+					"insert_after": "weighbridge_ticket",
+					"depends_on": _GATE_HDR,
+					"module": "Upande Coffee",
+				},
+				{
 					"fieldname": "custom_dispatch_permit",
 					"fieldtype": "Data",
 					"label": "Dispatch Permit No.",
-					"insert_after": "weighbridge_ticket",
+					"insert_after": "custom_weighbridge_ticket_no",
 					"depends_on": _GATE_HDR,
 					"module": "Upande Coffee",
 				},
