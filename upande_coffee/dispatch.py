@@ -8,7 +8,7 @@ A coffee dispatch note is a Delivery Note with a stock row tied to an outturn
 going to a buyer. Charges notes (milling, handling, transport) have no stock rows
 and are left alone, and so are returns and every other business unit's notes.
 
-- Before submit: vehicle, driver and movement permit are required. A blank vehicle
+- Before submit: vehicle and driver are required (the permit is optional). A blank vehicle
   or driver is first filled from the weighbridge ticket the truck was weighed on.
 - Form layout: Vehicle No and Driver Name sit on the main tab under the permit and
   destination, not in More Info → Transporter Info (ensure_truck_fields_up_front).
@@ -35,8 +35,8 @@ def is_coffee_dispatch(doc):
 def missing_truck_details(doc, meta=None):
 	"""Labels of the truck details a coffee dispatch note still lacks (doc: a document or a dict of its values)."""
 	meta = meta or doc.meta
-	need = [("vehicle_no", _("Vehicle No")), ("driver_name", _("Driver Name")),
-		("custom_dispatch_permit", _("Dispatch Permit No."))]
+	# the movement permit is optional: the mill submits without one (user, 2026-12-17)
+	need = [("vehicle_no", _("Vehicle No")), ("driver_name", _("Driver Name"))]
 	return [label for f, label in need if meta.has_field(f) and not (doc.get(f) or "").strip()]
 
 
