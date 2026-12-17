@@ -4046,7 +4046,7 @@ function dxDraw() {
       '<td class="num"><b style="font-weight:600' + (over ? ";color:var(--neg)" : "") + '" title="' + (over ? "More than the store holds" : "") + '">' + n(kg) + "</b></td>" +
       (edit ? '<td><button class="rm" data-rm="' + i + '" title="Remove row" aria-label="Remove row">✕</button></td>' : "") + "</tr>";
   }).join("") || '<tr><td colspan="8"><div class="emptybox">No coffee on the note yet.</div></td></tr>';
-  if (DXE.rows.length) html += '<tr class="total"><td>Total · ' + DXE.rows.length + (DXE.rows.length === 1 ? " row" : " rows") + "</td><td></td>" + (ro ? "" : "<td></td>") +
+  if (DXE.rows.length) html += '<tr class="total"><td>Total · ' + DXE.rows.length + (DXE.rows.length === 1 ? " row" : " rows") + "</td><td></td><td></td>" + (ro ? "" : "<td></td>") +
     '<td class="num">' + n(tb) + '</td><td class="num">' + n(tp, tp % 1 ? 2 : 0) + '</td><td class="num">' + n(tk) + "</td>" + (ro || est ? "" : "<td></td>") + "</tr>";
   html += "</tbody></table></div>" + (estk && !ro ? '<p class="mute" style="margin-top:8px">No price on the note: accounts invoice the buyer. Saving allocates each outturn to this buyer.</p>' : "") +
     (est && !ro ? '<p class="mute" style="margin-top:8px">Estate sale rows come from the buyer\'s held lots on Estate Sales: change them there. Here you set the truck.</p>' : "") +
