@@ -277,6 +277,41 @@ class IntegrationTestDryingTakeoff(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Drying Table", "T_A", "current_debes"), 30)
 
 
+	def _over_full_small_table(self):
+		"""Live 12-17: table 82 (cap 50) held 19 from one batch + 32 from another = 51."""
+		if not frappe.db.exists("Drying Table", "T_SMALL"):
+			frappe.get_doc({"doctype": "Drying Table", "table_id": "T_SMALL", "capacity_debes": 50}).insert(
+				ignore_mandatory=True)
+		frappe.db.set_value("Drying Table", "T_SMALL", "capacity_debes", 50)
+		a = make_da2([("T_SMALL", "P3", 19), ("T_A", "P1", 60)])
+		b = make_da2([("T_SMALL", "P1", 20)])
+		frappe.db.set_value("Drying Table Entry", b.table_assignments[0].name, "debes_quantity", 32)
+		return a, b
+
+	def test_take_off_elsewhere_not_blocked_by_an_over_full_table(self):
+		a, b = self._over_full_small_table()
+		r = take_off(a.name, "P1", 200, BIN, ["T_A"])
+		self.assertTrue(r["stock_entry"])
+		undo_trip(a.name, r["stock_entry"])  # undo re-saves the same rows: also not a new placement
+		d = self.fresh(a)
+		d.save()  # a plain re-save of the batch
+
+	def test_more_debes_on_a_full_table_still_refused(self):
+		a, b = self._over_full_small_table()
+		d = self.fresh(a)
+		d.table_assignments[0].debes_quantity = 20
+		with self.assertRaisesRegex(frappe.ValidationError, "holds 32 of its 50 debes from other batches, so only 18 are free, but row 1 puts 20 on it"):
+			d.save()
+		with self.assertRaisesRegex(frappe.ValidationError, "T_SMALL already holds 51"):
+			make_da2([("T_SMALL", "P3", 1)])
+
+	def test_less_debes_on_a_full_table_allowed(self):
+		a, b = self._over_full_small_table()
+		d = self.fresh(a)
+		d.table_assignments[0].debes_quantity = 10
+		d.table_assignments[0].initial_weight_kg = 0
+		d.save()
+
 	def test_tables_payload_board_fields(self):
 		da = make_da2([("T_A", "P1", 50), ("T_B", "P1", 50)])
 		take_off(da.name, "P1", 300, BIN, ["T_A"])

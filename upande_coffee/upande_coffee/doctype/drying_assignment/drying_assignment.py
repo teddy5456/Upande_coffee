@@ -96,26 +96,44 @@ class DryingAssignment(Document):
         if self.flags.skip_capacity or frappe.flags.skip_drying_capacity:
             return  # the one-off draft clean-up: this coffee was placed before, only the capacity re-check is skipped
 
+        saved = self._saved_debes_by_table()
         for drying_table, rows in wanted.items():
+            # Only a save that puts MORE debes on a table than this batch already had there is a
+            # new placement. Take-offs, undo-trip, moisture, dates and edits elsewhere on the batch
+            # re-save every row; re-checking coffee already lying on a table that later filled up
+            # (or was over-filled before this check existed) blocked them all.
+            if sum(flt(r.debes_quantity) for r in rows) <= saved.get(drying_table, 0) + 0.001:
+                continue
             capacity = _table_capacity(drying_table)
             already_on_table = _debes_on_table(drying_table, exclude_assignment=self.name)
             adding = sum(flt(r.debes_quantity) for r in rows if not r.moved_to_bin)
 
             if adding and already_on_table + adding > capacity:
                 free = max(0, capacity - already_on_table)
+                n = lambda x: "%g" % flt(x, 1)
                 frappe.throw(
                     _(
-                        "Drying Table {0} holds {1} of {2} debes — only {3} free, "
-                        "but row {4} adds {5}."
+                        "Drying Table {0} already holds {1} of its {2} debes from other batches, "
+                        "so only {3} are free, but row {4} puts {5} on it."
                     ).format(
                         drying_table,
-                        flt(already_on_table, 0),
-                        capacity,
-                        flt(free, 0),
+                        n(already_on_table),
+                        n(capacity),
+                        n(free),
                         ", ".join(str(r.idx) for r in rows),
-                        flt(adding, 0),
+                        n(adding),
                     )
                 )
+
+    def _saved_debes_by_table(self):
+        """{table: debes} this batch's saved rows put on each table (moved or not); empty for a new batch."""
+        if self.is_new():
+            return {}
+        out = {}
+        for r in frappe.get_all("Drying Table Entry", filters={"parent": self.name,
+                "parenttype": "Drying Assignment"}, fields=["drying_table", "debes_quantity"]):
+            out[r.drying_table] = flt(out.get(r.drying_table, 0) + flt(r.debes_quantity))
+        return out
 
     def moved_tables(self):
         """Tables taken off whole by the old per-table move (trips are tracked per table and type)."""
