@@ -1314,6 +1314,10 @@ body.sb-collapsed{--sbw:64px}
   <div class="pagehead__tools"><button class="iconbtn" id="st-refresh" title="Refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div></div>
   <div id="st-err"></div>
   <div class="kpi-grid" id="st-stages"></div>
+  <div class="card card--padded" id="st-drymill-card">
+    <div class="card__head"><h3>What's in the Dry Mill</h3><div class="meta">the Dry mill figure by booking and parchment type · from the dry mill's stock movements · days = since it last arrived</div></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>Outturn</th><th>Owner</th><th>Type</th><th>Arrived</th><th class="num">Days</th><th class="num">In kg</th><th class="num">Milled kg</th><th class="num">Left kg</th><th>Status</th></tr></thead><tbody id="st-drymill"></tbody></table></div>
+  </div>
   <div class="card card--padded">
     <div class="card__head"><h3>Stock by Stage</h3><div class="meta">laid out like the factory stocks sheet · kg now, debes = tables kg ÷ kg per debe</div></div>
     <div class="tblwrap"><table class="tbl" id="st-sheet"></table></div>
@@ -3312,6 +3316,22 @@ function sheetTable(el, sheet) {
       }).join("") + "</tr>";
     }).join("") + "</tbody>";
 }
+function dryMillTable(el, dm) {
+  var rows = (dm && dm.rows) || [];
+  if (!rows.length) { el.innerHTML = '<tr><td colspan="9"><div class="emptybox">Nothing in the dry mill.</div></td></tr>'; return; }
+  var tone = { "Waiting to mill": "", "Outturn draft": "warn", "Milled, kg left over": "warn", "Not linked to a booking": "neg" };
+  var tin = 0, tout = 0;
+  el.innerHTML = rows.map(function (r) {
+    tin += r.in_kg || 0; tout += r.milled_kg || 0;
+    var who = r.owner ? esc(r.owner) + (r.outgrower ? "" : " " + chip("estate", "estate")) : "—";
+    var days = r.days == null ? "—" : r.days;
+    return "<tr><td>" + esc(r.outturn || "—") + (r.sales_order ? ' <span class="meta">' + esc(r.sales_order) + "</span>" : "") +
+      "</td><td>" + who + "</td><td>" + esc(r.type) + "</td><td>" + esc(r.since || "—") +
+      '</td><td class="num">' + days + '</td><td class="num">' + n(r.in_kg) + '</td><td class="num">' + (r.milled_kg ? n(r.milled_kg) : "—") +
+      '</td><td class="num"><b>' + n(r.kg) + "</b></td><td>" + chip(tone[r.status] || "", r.status) + "</td></tr>";
+  }).join("") + '<tr class="total"><td>Total</td><td></td><td></td><td></td><td></td><td class="num">' + n(tin) +
+    '</td><td class="num">' + n(tout) + '</td><td class="num">' + n(dm.total_kg) + "</td><td></td></tr>";
+}
 function loadStockNow() {
   api("dashboardapi.get_stock").then(function (d) { $("ov-stock").innerHTML = stageCards(d.stages); })
     .catch(function () { $("ov-stock").innerHTML = ""; });
@@ -3324,6 +3344,7 @@ function loadStock() {
   api("dashboardapi.get_stock").then(function (d) {
     $("st-stages").innerHTML = stageCards(d.stages);
     sheetTable($("st-sheet"), d.sheet);
+    dryMillTable($("st-drymill"), d.dry_mill);
     var p = d.parchment || {}, c = d.clean || {}, own = d.ownership || {}, tot = own.totals || {};
     var t = function (k) { return tot[k] || 0; };
     $("st-kpis").innerHTML =

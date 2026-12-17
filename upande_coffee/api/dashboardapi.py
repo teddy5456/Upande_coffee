@@ -1037,6 +1037,7 @@ def get_stock():
 		"sheet": {"columns": [{"label": c["label"], "fieldname": c["fieldname"]} for c in columns
 			if c["fieldname"] not in ("tables_kg", "issued_kg", "dry_mill_kg", "appx_clean_kg")], "rows": rows},
 		"ownership": _stock_by_owner(settings, list(pt_item.keys()) + list(grade_of.keys()), pt_item, grade_of),
+		"dry_mill": _dry_mill_lots(settings, pt_item),
 		"parchment": {
 			"total_kg": parchment_total,
 			"by_type": [{"type": k, "kg": v} for k, v in sorted(by_type.items(), key=lambda x: -x[1])],
@@ -1049,6 +1050,117 @@ def get_stock():
 			"by_warehouse": [{"warehouse": k, "kg": v} for k, v in sorted(clean_by_wh.items(), key=lambda x: -x[1])],
 		},
 	}
+
+
+def _dry_mill_lots(settings, pt_item):
+	"""What makes up the Dry mill figure: kg per booking and parchment type.
+
+	Read from the dry mill's own stock ledger, so the rows add up to the
+	warehouse. Each movement is tied to an outturn number: arrivals through
+	the Coffee Intake that made them (intake_stock_entry / mill_stock_entry),
+	milling through its Repack ("Milling output for <outturn>"), anything
+	else through an outturn number in the Stock Entry remarks. Movements
+	with no outturn stay in one "not linked to a booking" row per type."""
+	import re
+
+	dry = settings.get("dry_mill_warehouse")
+	items = list(pt_item.keys())
+	if not (dry and items):
+		return {"rows": [], "total_kg": 0}
+	sles = frappe.db.sql(
+		"""SELECT sle.item_code, sle.actual_qty, sle.qty_after_transaction, sle.posting_date,
+			sle.voucher_type, sle.voucher_no, se.remarks
+		FROM `tabStock Ledger Entry` sle
+		LEFT JOIN `tabStock Entry` se ON se.name = sle.voucher_no AND sle.voucher_type = 'Stock Entry'
+		WHERE sle.warehouse = %(w)s AND sle.item_code IN %(i)s AND sle.is_cancelled = 0
+		ORDER BY sle.posting_datetime, sle.creation""",
+		{"w": dry, "i": tuple(items)}, as_dict=True)
+
+	by_entry = {}
+	for c in frappe.get_all("Coffee Intake", filters={"docstatus": 1},
+			fields=["name", "outturn_number", "sales_order", "intake_stock_entry", "mill_stock_entry"],
+			limit_page_length=0):
+		for f in ("intake_stock_entry", "mill_stock_entry"):
+			if c.get(f):
+				by_entry[c[f]] = c
+	pattern = re.compile(r"\b\d{2}EM\d{4,5}\b")
+	candidates = {o for r in sles for o in pattern.findall(r.remarks or "")}
+	candidates |= {c.outturn_number for c in by_entry.values() if c.outturn_number}
+	orders = {}
+	if candidates:
+		for so in frappe.db.sql(
+			"""SELECT so.name, so.customer, so.transaction_date, so.custom_outturn_number AS outturn,
+				c.is_internal_customer AS internal
+			FROM `tabSales Order` so LEFT JOIN `tabCustomer` c ON c.name = so.customer
+			WHERE so.docstatus = 1 AND so.custom_outturn_number IN %s""", (tuple(candidates),), as_dict=True):
+			orders[so.outturn] = so
+
+	def outturn_of(r):
+		intake = by_entry.get(r.voucher_no)
+		if intake and intake.outturn_number:
+			return intake.outturn_number, intake
+		# outturn numbers repeat across seasons: a number in the remarks counts
+		# only when this season's booking for it is older than the movement
+		for o in pattern.findall(r.remarks or ""):
+			so = orders.get(o)
+			if so and getdate(so.transaction_date) <= getdate(r.posting_date):
+				return o, None
+		return None, None
+
+	lots, running = {}, {}
+	for r in sles:
+		# a Stock Reconciliation row carries actual_qty 0 and only sets the
+		# balance, so take every movement as the change in the running balance
+		q = flt(r.qty_after_transaction) - running.get(r.item_code, 0)
+		running[r.item_code] = flt(r.qty_after_transaction)
+		if abs(q) < 0.0005:
+			continue
+		outturn, intake = outturn_of(r)
+		lot = lots.setdefault((outturn, r.item_code), {"outturn": outturn, "item": r.item_code,
+			"type": pt_item.get(r.item_code, r.item_code), "in_kg": 0.0, "out_kg": 0.0,
+			"first_in": None, "last_in": None, "intakes": set()})
+		if q > 0:
+			lot["in_kg"] += q
+			lot["first_in"] = lot["first_in"] or r.posting_date
+			lot["last_in"] = r.posting_date
+			if intake:
+				lot["intakes"].add(intake.name)
+		else:
+			lot["out_kg"] -= q
+
+	numbers = [o for o, _i in lots if o]
+	milled = {}
+	if numbers:
+		for o in frappe.db.sql(
+			"""SELECT outturn_number, docstatus, name FROM `tabOutturn Statement`
+			WHERE outturn_number IN %s AND docstatus < 2 ORDER BY docstatus""", (tuple(numbers),), as_dict=True):
+			milled[o.outturn_number] = o  # a submitted one wins over a draft
+
+	today = getdate(nowdate())
+	rows = []
+	for lot in lots.values():
+		left = lot["in_kg"] - lot["out_kg"]
+		if abs(left) < 0.001:
+			continue
+		so = orders.get(lot["outturn"]) or {}
+		ot = milled.get(lot["outturn"])
+		if not lot["outturn"]:
+			status = "Not linked to a booking"
+		elif not ot:
+			status = "Waiting to mill"
+		elif ot.docstatus == 0:
+			status = "Outturn draft"
+		else:
+			status = "Milled, kg left over"
+		rows.append({
+			"outturn": lot["outturn"], "sales_order": so.get("name"), "owner": so.get("customer"),
+			"outgrower": bool(so) and not so.get("internal"), "type": lot["type"], "item": lot["item"],
+			"in_kg": lot["in_kg"], "milled_kg": lot["out_kg"], "kg": left, "status": status,
+			"outturn_doc": ot.name if ot else None, "intakes": sorted(lot["intakes"]),
+			"since": lot["first_in"], "days": (today - getdate(lot["last_in"])).days if lot["last_in"] else None,
+		})
+	rows.sort(key=lambda x: (x["outturn"] is None, -(x["days"] or 0), x["outturn"] or "", x["type"]))
+	return {"rows": rows, "total_kg": sum(r["kg"] for r in rows), "warehouse": dry}
 
 
 def _stock_by_owner(settings, item_codes, pt_item, grade_of):
