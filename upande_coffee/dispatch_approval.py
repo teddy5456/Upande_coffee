@@ -6,8 +6,9 @@
 Management approves every coffee dispatch in three steps, in order: the Mill
 Manager, the General Manager, the Director (roles set in Coffee Settings). Only
 then can the note be submitted, which moves the coffee out of stock and sends the
-dispatch email. The person who asked for approval cannot approve, and nobody
-approves two steps of the same round.
+dispatch email. A Mill Manager who asks for approval approves the Mill Manager step
+in asking (they make the notes at the mill); otherwise the person who asked cannot
+approve, and nobody approves two steps of the same round.
 
 What was asked about is fingerprinted (rows, customer, truck). A note changed
 after asking goes back to its maker automatically, so an approval never stands
@@ -140,7 +141,8 @@ def _set_state(doc, state):
 
 # ── actions ─────────────────────────────────────────────────────────────────
 def request(doc):
-	"""The maker asks for approval: Pending Mill Manager, the step-1 approvers are emailed."""
+	"""The maker asks for approval: Pending Mill Manager, the step-1 approvers are emailed.
+	A maker who holds the Mill Manager role approves that step in asking: it goes straight to the GM."""
 	if not is_coffee_dispatch(doc):
 		frappe.throw(_("{0} is not a coffee dispatch note.").format(doc.name))
 	if doc.docstatus != 0:
@@ -150,15 +152,22 @@ def request(doc):
 	missing = missing_truck_details(doc)
 	if missing:
 		frappe.throw(_("Fill in {0} first: the approvers approve this truck.").format(", ".join(missing)))
-	for _st, role, label in steps():
+	all_steps = steps()
+	own_first = all_steps[0][1] in frappe.get_roles(frappe.session.user)
+	for i, (_st, role, label) in enumerate(all_steps):
+		if i == 0 and own_first:
+			continue
 		if not approvers(role, exclude=(frappe.session.user,)):
 			frappe.throw(_("Nobody else holds the {0} role ({1}), so this note could never be approved. "
 				"Give the role to the right person in the desk first.").format(label, role))
 	_add(doc, _("Asked"), "Asked")
 	doc.db_set("custom_approval_fingerprint", fingerprint(doc), update_modified=False)
-	first = steps()[0]
-	_set_state(doc, first[0])
-	_notify_step(doc, first)
+	nxt = all_steps[0]
+	if own_first:
+		_add(doc, nxt[2], "Approved", _("Approved in asking (the maker is the {0}).").format(nxt[2]))
+		nxt = all_steps[1]
+	_set_state(doc, nxt[0])
+	_notify_step(doc, nxt)
 	return state_info(doc)
 
 

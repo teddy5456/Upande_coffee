@@ -89,15 +89,30 @@ class TestDispatchApproval(IntegrationTestCase):
 		self.submit()
 		self.assertEqual(self.doc().docstatus, 1)
 
-	def test_maker_and_same_person_cannot_approve_twice(self):
+	def test_mill_manager_maker_approves_own_step_when_asking(self):
 		frappe.get_doc("User", MAKER).add_roles("Mill Manager")
-		as_user(MAKER, dispatchapi.request_approval, self.name)
-		self.assertRaisesRegex(frappe.ValidationError, "someone else approves", as_user, MAKER, dispatchapi.approve_note, self.name)
-		as_user(MILL, dispatchapi.approve_note, self.name)
+		info = as_user(MAKER, dispatchapi.request_approval, self.name)
+		self.assertEqual(info["state"], "Pending General Manager")
+		self.assertEqual([(t["step"], t["action"], t["user"]) for t in info["round"]],
+			[("Asked", "Asked", MAKER), ("Mill Manager", "Approved", MAKER)])
+		self.assertEqual(queued_to(self.name), {GM, BOTH})  # the GMs, not the other Mill Manager
+		self.assertRaisesRegex(frappe.ValidationError, "waits for the General Manager", as_user, MILL, dispatchapi.approve_note, self.name)
 		as_user(BOTH, dispatchapi.approve_note, self.name)
 		self.assertRaisesRegex(frappe.ValidationError, "already approved", as_user, BOTH, dispatchapi.approve_note, self.name)
 		as_user(DIR, dispatchapi.approve_note, self.name)
 		self.assertEqual(self.doc().custom_dispatch_approval, "Approved")
+
+	def test_sole_mill_manager_can_ask_for_own_note(self):
+		frappe.db.delete("Has Role", {"role": "Mill Manager", "parenttype": "User"})
+		frappe.get_doc("User", MAKER).add_roles("Mill Manager")
+		info = as_user(MAKER, dispatchapi.request_approval, self.name)
+		self.assertEqual(info["state"], "Pending General Manager")
+
+	def test_maker_cannot_approve_later_steps(self):
+		frappe.get_doc("User", MAKER).add_roles("General Manager Kaitet")
+		as_user(MAKER, dispatchapi.request_approval, self.name)
+		as_user(MILL, dispatchapi.approve_note, self.name)
+		self.assertRaisesRegex(frappe.ValidationError, "someone else approves", as_user, MAKER, dispatchapi.approve_note, self.name)
 
 	def test_change_after_asking_sends_it_back_plain_save_does_not(self):
 		as_user(MAKER, dispatchapi.request_approval, self.name)
