@@ -437,6 +437,20 @@ def _currency_for(doc):
 	doc.conversion_rate = 1 if cur == company_cur else (get_exchange_rate(cur, company_cur, doc.posting_date) or 1)
 
 
+def _set_posting(doc, chosen):
+	"""A note dated today is posted when it is saved and again when it is submitted (the truck
+	leaves), so coffee milled after the draft was made counts. A past date is fixed at the end
+	of that day; a future one is left for ERPNext to refuse."""
+	from frappe.utils import getdate, nowdate
+
+	today = getdate(nowdate())
+	day = getdate(chosen) if chosen else today
+	doc.posting_date = day
+	doc.set_posting_time = 0 if day == today else 1
+	if day < today:
+		doc.posting_time = "23:59:59"
+
+
 @frappe.whitelist(methods=["POST"])
 def save_note(data, submit=0):
 	"""Create or update a coffee dispatch note from the editor, then submit it if asked.
@@ -466,10 +480,7 @@ def save_note(data, submit=0):
 		if f in head and doc.meta.has_field(f) and not (kind == "sale" and f == "customer"):
 			v = head.get(f)
 			doc.set(f, v.strip() if isinstance(v, str) else v)
-	if not doc.posting_date:
-		doc.posting_date = frappe.utils.nowdate()
-	if head.get("posting_date"):
-		doc.set_posting_time = 1
+	_set_posting(doc, head.get("posting_date") or doc.posting_date)
 
 	if kind in ("outgrower", "estate"):
 		est = kind == "estate"
