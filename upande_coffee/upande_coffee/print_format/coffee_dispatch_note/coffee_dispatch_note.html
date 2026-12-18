@@ -124,9 +124,16 @@
 	<table class="sign">
 		<colgroup><col style="width: 42mm"><col style="width: 50mm"><col style="width: 50mm"><col style="width: 30mm"></colgroup>
 		<tr><th>Role</th><th>Name</th><th>Signature</th><th>Date</th></tr>
-		{#- by seniority: the driver signs first, the general manager last -#}
-		{%- for role in ["Driver", "Loading Supervisor", "Quality Check (QC)", "Mill Manager", "General Manager"] %}
-		<tr><td class="role">{{ role }}</td><td></td><td></td><td></td></tr>
+		{#- by seniority: the driver signs first, the director last. Mill Manager, General Manager and
+		    Director approve in the ERP before the truck leaves: their names print from the approval -#}
+		{%- set ap = namespace(start=0, by={}) -%}
+		{%- for t in doc.get("custom_dispatch_approvals") or [] -%}{%- if t.action == "Asked" -%}{%- set ap.start = loop.index0 -%}{%- endif -%}{%- endfor -%}
+		{%- for t in (doc.get("custom_dispatch_approvals") or [])[ap.start:] -%}
+			{%- if t.action == "Approved" -%}{%- set _ = ap.by.update({t.step: t}) -%}{%- endif -%}
+		{%- endfor -%}
+		{%- for role in ["Driver", "Loading Supervisor", "Quality Check (QC)", "Mill Manager", "General Manager", "Director"] %}
+		{%- set a = ap.by.get(role) %}
+		<tr><td class="role">{{ role }}</td><td>{{ (a.full_name | e) if a else "" }}</td><td>{{ "Approved in ERP" if a else "" }}</td><td>{{ frappe.utils.format_datetime(a.at, "d MMM yyyy HH:mm") if a else "" }}</td></tr>
 		{%- endfor %}
 	</table>
 	<div class="foot">This is an official dispatch document. All weights are in kilograms (kg).</div>

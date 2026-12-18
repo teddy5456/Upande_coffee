@@ -800,6 +800,33 @@ body.sb-collapsed{--sbw:64px}
 .jr-ot:first-of-type{border-top:0;margin-top:0;padding-top:0}
 .jr-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 
+/* ── Dispatch approval (Mill Manager → General Manager → Director) ──────── */
+#v-dispatch.dx-approver-only #dx-new,#v-dispatch.dx-approver-only #dx-kinds,#v-dispatch.dx-approver-only #dx-kpis,
+#v-dispatch.dx-approver-only #dx-kpis ~ .card{display:none}
+.dxap{border:1.5px solid var(--acc-500);background:var(--acc-100);margin-bottom:16px}
+.dxap .card__head h3{color:var(--acc-700)}
+.dxap .tbl tbody tr:not(.total) td{background:transparent}
+@media (max-width:700px){
+  .dxap .tbl thead{display:none}
+  .dxap .tbl,.dxap .tbl tbody,.dxap .tbl tr,.dxap .tbl td{display:block;width:100%}
+  .dxap .tbl tr{padding:12px 0;border-bottom:1px solid var(--hairline)}
+  .dxap .tbl td{padding:2px 0 !important;border:0 !important;text-align:left !important}
+  .dxap .tbl td.num::after{content:" kg"}
+  .dxap .tbl td:nth-child(5)::before{content:"Asked by ";color:var(--ink-mute)}
+  .dxap .tbl td:nth-child(6)::before{content:"Your step: ";color:var(--ink-mute)}
+  .dxap .tbl td:last-child{display:flex;gap:8px;margin-top:8px}
+  .dxap .tbl td:last-child .btn{flex:1;justify-content:center;min-height:42px}
+}
+.dxtrail{margin-top:18px;border-top:1px solid var(--hairline);padding-top:12px}
+.dxtrail ol{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dxtrail li{display:flex;gap:10px;align-items:baseline;font:400 12.5px var(--meta);color:var(--ink-4)}
+.dxtrail li b{color:var(--ink);font-weight:600}
+.dxtrail li .st{min-width:120px;font:500 11px var(--sans);color:var(--ink-mute)}
+.dxtrail li.back b,.dxtrail li.chg b{color:var(--neg)}
+.dxsteps{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.dxsteps span{border:1px solid var(--hairline);border-radius:999px;padding:4px 10px;font:500 11.5px var(--sans);color:var(--ink-mute)}
+.dxsteps span.ok{background:var(--acc-500);border-color:var(--acc-500);color:#fff}
+.dxsteps span.now{border-color:var(--ink);color:var(--ink);font-weight:600}
 /* ── Quality: Final Quality Analysis Report (cupping) ─────────────────────── */
 .qa-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:6px;align-items:start}
 #qam-ft a.btn{text-decoration:none}
@@ -1425,6 +1452,7 @@ body.sb-collapsed{--sbw:64px}
     <button role="tab" data-dxk="outgrower" class="on" aria-selected="true">Outgrower coffee <small id="dx-k-outgrower"></small></button>
     <button role="tab" data-dxk="estate" aria-selected="false">Estate coffee <small id="dx-k-estate"></small></button>
   </div>
+  <div id="dx-approve"></div>
   <div id="dx-err"></div>
   <div class="kpi-grid" id="dx-kpis"><div class="loading"><div class="spin"></div>Loading…</div></div>
   <div class="card card--padded">
@@ -3896,10 +3924,19 @@ function dxKpis() {
 }
 function loadDispatchPage() {
   $("dx-err").innerHTML = "";
+  dxLoadApprovals();
   api("dispatchapi.get_board", ranges()).then(function (d) {
+    $("v-dispatch").classList.remove("dx-approver-only");
     DX.d = d;
     dxRender();
-  }).catch(function (e) { $("dx-err").innerHTML = '<div class="errbox">' + esc(e.message) + "</div>"; });
+  }).catch(function (e) {
+    // approvers without access to dispatch notes still get their "Awaiting your approval" list, and only that
+    var denied = /not permitted|permission|403/i.test(e.message || "");
+    $("v-dispatch").classList.toggle("dx-approver-only", denied);
+    $("dx-err").innerHTML = denied
+      ? '<div class="emptybox">Dispatch notes waiting for your approval show here, and you get an email for each one.</div>'
+      : '<div class="errbox">' + esc(e.message) + "</div>";
+  });
 }
 function dxPrintUrl(name) {
   return "/printview?doctype=Delivery%20Note&name=" + encodeURIComponent(name) + "&format=" + encodeURIComponent("Coffee Dispatch Note") + "&no_letterhead=1";
@@ -3945,7 +3982,8 @@ function dxRender() {
   $("dx-notes").innerHTML = notes.map(function (x) {
     var wb = x.weighbridge_ticket ? esc(x.ticket_no || x.weighbridge_ticket) + '<span class="sub' + (x.off ? '" style="color:var(--neg);font-weight:600' : "") + '">' +
       n(x.truck_net_kg) + " kg net · " + (x.diff_kg > 0 ? "+" : "") + n(x.diff_kg) + " (" + n(x.diff_pct, 1) + "%)</span>" : x.custom_weighbridge_ticket_no ? esc(x.custom_weighbridge_ticket_no) : '<span class="mute">not weighed</span>';
-    var state = x.docstatus === 0 ? chip("warn", x.missing.length ? "Draft · no truck" : "Draft")
+    var ap = x.custom_dispatch_approval || "";
+    var state = x.docstatus === 0 ? (ap ? dxApChip(ap) : chip("warn", x.missing.length ? "Draft · no truck" : (d0.approval && d0.approval.required ? "Draft · not asked" : "Draft")))
       : chip("counted", x.to_grower ? "Sent to grower" : est ? (x.per_billed >= 99.9 ? "Sold · invoiced" : "Dispatched · to invoice") : "Sent");
     var acts = '<a class="btn btn--sm btn--ghost" href="' + dxPrintUrl(x.name) + '" target="_blank">Print</a>' +
       jrBtn("dx-open", x.docstatus === 0 ? "Open" : "View", x.name, x.docstatus !== 0) +
@@ -4020,7 +4058,7 @@ function dxEditor(name, opts) {
     DXE.opts = res[0];
     if (res[1]) {
       var d = res[1];
-      DXE.kind = d.kind; DXE.docstatus = d.docstatus; DXE.head = d.header; DXE.ticket = d.ticket;
+      DXE.kind = d.kind; DXE.docstatus = d.docstatus; DXE.head = d.header; DXE.ticket = d.ticket; DXE.approval = d.approval || null;
       DXE.head.customer_label = d.customer_name;
       DXE.rows = d.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, grade: r.grade, bags: r.bags, pockets: r.pockets, grower: r.grower, grower_name: r.grower_name, outgrower: r.outgrower || "" }; });
     } else {
@@ -4156,7 +4194,10 @@ function dxMissing() {
   return m;
 }
 function dxFoot() {
+  var ap = DXE.approval;
+  if (DXE.docstatus === 0 && DXE.name && ap && (ap.required || ap.state)) return dxFootApproval(ap);
   var ro = DXE.docstatus !== 0, m = dxMissing();
+  dxTrail(ap);
   $("dxm-ft").innerHTML = '<div class="need">' + (ro ? "Submitted: the coffee has left the store." :
       (m.length ? "To submit, still needs: <b>" + m.join(", ") + "</b>" : "Truck details complete: ready to submit.")) + "</div>" +
     (DXE.name ? '<a class="btn btn--ghost" href="' + dxPdfUrl(DXE.name) + '" target="_blank" rel="noopener">Download PDF</a>' : "") +
@@ -4165,6 +4206,90 @@ function dxFoot() {
   $("dxe-save").addEventListener("click", function () { dxSave(0); });
   $("dxe-submit").addEventListener("click", function () {
     if (confirm("Submit " + (DXE.name || "this note") + "? The coffee leaves the store and the note can no longer change.")) dxSave(1);
+  });
+}
+/* ── dispatch approval: Mill Manager → General Manager → Director, before the truck leaves ── */
+var DX_AP_LABEL = { "Pending Mill Manager": "Waiting: Mill Manager", "Pending General Manager": "Waiting: General Manager",
+  "Pending Director": "Waiting: Director", "Approved": "Approved · ready to go", "Sent Back": "Sent back" };
+function dxApChip(st) { return chip(st === "Approved" ? "counted" : st === "Sent Back" ? "neg" : "idle", DX_AP_LABEL[st] || st); }
+function dxLoadApprovals() {
+  api("dispatchapi.my_approvals").then(function (rows) {
+    if (!rows || !rows.length) { $("dx-approve").innerHTML = ""; return; }
+    $("dx-approve").innerHTML = '<div class="card card--padded dxap"><div class="card__head"><h3>Awaiting your approval</h3>' +
+      '<div class="meta">the truck waits until the Mill Manager, General Manager and Director approve</div></div>' +
+      '<div class="tblwrap"><table class="tbl"><thead><tr><th>Note</th><th>Customer</th><th class="num">kg</th><th>Truck</th><th>Asked by</th><th>Your step</th><th></th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        return "<tr><td><b>" + esc(r.name) + '</b><span class="sub"><a href="/api/method/upande_coffee.api.dispatchapi.approval_pdf?name=' + encodeURIComponent(r.name) + '" target="_blank" rel="noopener">see the note (PDF)</a></span></td><td>' + esc(r.customer) +
+          '</td><td class="num">' + n(r.kg) + "</td><td>" + esc(r.vehicle_no) + '<span class="sub">' + esc(r.driver_name) + "</span></td><td>" + esc(r.asked_by) +
+          "</td><td>" + esc(r.waiting_on) + '</td><td style="white-space:nowrap"><button class="btn btn--sm" data-ap="ok" data-n="' + esc(r.name) + '">Approve</button> ' +
+          '<button class="btn btn--sm btn--ghost" data-ap="back" data-n="' + esc(r.name) + '">Send back</button></td></tr>';
+      }).join("") + "</tbody></table></div></div>";
+    $("dx-approve").querySelectorAll("[data-ap]").forEach(function (b) {
+      b.addEventListener("click", function () { dxApAct(b.dataset.ap, b.dataset.n, function () { loadDispatchPage(); }); });
+    });
+  }).catch(function () { $("dx-approve").innerHTML = ""; });
+}
+function dxApAct(kind, name, after) {
+  var p;
+  if (kind === "ok") {
+    if (!confirm("Approve " + name + "? The next approver is emailed at once.")) return;
+    p = post("dispatchapi.approve_note", { name: name });
+  } else {
+    var why = prompt("Why does " + name + " go back? The maker gets this by email.");
+    if (why === null) return;
+    if (!why.trim()) return toast("Say why it goes back, so the maker knows what to fix.");
+    p = post("dispatchapi.send_back_note", { name: name, reason: why.trim() });
+  }
+  return p.then(function (r) {
+    toast(kind === "ok" ? (r.state === "Approved" ? name + " approved by all three: submit it when the truck leaves." : name + " approved: " + (DX_AP_LABEL[r.state] || r.state).toLowerCase() + ".") : name + " sent back to its maker.");
+    if (after) after(r);
+  }).catch(function (e) { toast(e.message); });
+}
+function dxTrail(ap) {
+  var el = $("dxe-trail");
+  if (!el) { el = document.createElement("div"); el.id = "dxe-trail"; el.className = "dxtrail"; $("dxm-body").appendChild(el); }
+  if (!ap || !(ap.required || ap.state)) { el.innerHTML = ""; return; }
+  var rnd = [], trail = ap.trail || [];
+  for (var i = trail.length - 1; i >= 0; i--) { rnd.unshift(trail[i]); if (trail[i].action === "Asked") break; }
+  var done = rnd.filter(function (t) { return t.action === "Approved"; }).map(function (t) { return t.step; });
+  var now = ap.waiting_on;
+  el.innerHTML = '<h4 style="margin:0">Approval before the truck leaves</h4><div class="dxsteps">' +
+    (ap.steps || []).map(function (s) { var ok = done.indexOf(s) !== -1 && ap.state !== "Sent Back"; return '<span class="' + (ok ? "ok" : s === now ? "now" : "") + '">' + (ok ? "✓ " : "") + esc(s) + "</span>"; }).join("") + "</div>" +
+    (trail.length ? "<ol>" + trail.map(function (t) {
+      var cls = t.action === "Sent back" ? "back" : t.action === "Changed" ? "chg" : "";
+      var verb = { Asked: "asked for approval", Approved: "approved", "Sent back": "sent it back", Changed: "changed the note: approval needed again" }[t.action] || t.action;
+      return '<li class="' + cls + '"><span class="st">' + esc(t.at) + "</span><span><b>" + esc(t.by) + "</b> " + esc(verb) + (t.action === "Approved" ? " as " + esc(t.step) : "") +
+        (t.note && t.action !== "Changed" ? ": \u201c" + esc(t.note) + "\u201d" : "") + "</span></li>";
+    }).join("") + "</ol>" : '<div class="qa-hint" style="margin-top:6px">Not asked yet.</div>');
+}
+function dxFootApproval(ap) {
+  var m = dxMissing(), st = ap.state || "";
+  dxTrail(ap);
+  var need, btns = '<a class="btn btn--ghost" href="' + dxPdfUrl(DXE.name) + '" target="_blank" rel="noopener">Download PDF</a>';
+  if (st === "Approved") {
+    need = "Approved by the Mill Manager, General Manager and Director: submit when the truck leaves.";
+    btns += '<button class="btn btn--ghost" id="dxe-save">Save draft</button><button class="btn" id="dxe-submit">Submit: truck leaving</button>';
+  } else if (st === "" || st === "Sent Back") {
+    need = m.length ? "Before asking for approval, still needs: <b>" + m.join(", ") + "</b>" : (st === "Sent Back" ? "Sent back: fix it, then ask for approval again." : "Ready: ask the Mill Manager, General Manager and Director to approve.");
+    btns += '<button class="btn btn--ghost" id="dxe-save">Save draft</button><button class="btn" id="dxe-ask"' + (m.length ? " disabled" : "") + ">Save &amp; ask for approval</button>";
+  } else {
+    need = "Waiting on the " + esc(ap.waiting_on) + ". Changing the coffee or the truck sends it back for approval.";
+    if (ap.can_approve) btns += '<button class="btn btn--ghost" id="dxe-back">Send back</button><button class="btn" id="dxe-ok">Approve as ' + esc(ap.waiting_on) + "</button>";
+    else btns += '<button class="btn btn--ghost" id="dxe-save">Save draft</button>';
+  }
+  $("dxm-ft").innerHTML = '<div class="need">' + need + "</div>" + btns;
+  var on = function (id, fn) { var el = $(id); if (el) el.addEventListener("click", fn); };
+  var reopen = function () { var after = DXE.after; DXE.dirty = false; dxEditor(DXE.name, { after: after }); if (after) after(); };
+  on("dxe-save", function () { dxSave(0); });
+  on("dxe-submit", function () { if (confirm("Submit " + DXE.name + "? The coffee leaves the store and the note can no longer change.")) dxSave(1); });
+  on("dxe-ok", function () { dxApAct("ok", DXE.name, reopen); });
+  on("dxe-back", function () { dxApAct("back", DXE.name, reopen); });
+  on("dxe-ask", function () {
+    var name = DXE.name;
+    dxSave(0, function () {
+      post("dispatchapi.request_approval", { name: name }).then(function () { toast(name + ": the Mill Manager is asked to approve."); reopen(); })
+        .catch(function (e) { toast(e.message); reopen(); });
+    });
   });
 }
 function dxFillOutturns() {
@@ -4220,12 +4345,13 @@ function dxWireEditor() {
     });
   }
 }
-function dxSave(submit) {
+function dxSave(submit, then) {
   dxReadHead();
   var btns = $("dxm-ft").querySelectorAll("button"); btns.forEach(function (b) { b.disabled = true; });
   var data = { name: DXE.name || "", kind: DXE.kind, header: DXE.head,
     rows: DXE.rows.map(function (r) { return { outturn: r.outturn, item_code: r.item_code, bags: r.bags, pockets: r.pockets, outgrower: r.outgrower != null && r.outgrower !== "" ? r.outgrower : (r.grower_name || "") }; }) };
   post("dispatchapi.save_note", { data: JSON.stringify(data), submit: submit ? 1 : 0 }).then(function (r) {
+    if (then && !submit) { DXE.dirty = false; return then(r); }
     toast(submit ? r.name + " submitted: the coffee has left the store." : r.name + " saved as a draft.");
     var after = DXE.after;
     DXE.dirty = false;

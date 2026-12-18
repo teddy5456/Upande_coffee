@@ -1,6 +1,7 @@
 {#- Coffee dispatch note submitted: Endebess-branded email (inline styles only, for Gmail / Outlook).
     Context: doc, rows [{outgrower, outturn, grade, bags, pockets, kg}], total {bags, pockets, kg},
-    kind ("Outgrower coffee" / "Estate coffee"), url, logo (site path, embedded in the email), demo -#}
+    kind ("Outgrower coffee" / "Estate coffee"), url, logo (site path, embedded in the email), demo.
+    Approval emails add approval_heading, approval_note, approval_link; approval = dispatch_approval.state_info -#}
 {%- macro n(x) -%}{{ frappe.utils.fmt_money(x or 0, 0 if (x or 0) == ((x or 0) | int) else 2) }}{%- endmacro -%}
 {%- set brown = "#7a2e1d" -%}{%- set cream = "#f3e7d3" -%}{%- set ink = "#1c1917" -%}{%- set mute = "#6b6259" -%}{%- set line = "#e8dcc8" -%}
 <div style="margin:0;padding:24px 12px;background:{{ cream }};font-family:Arial,Helvetica,sans-serif;color:{{ ink }}">
@@ -15,7 +16,7 @@
 <tr><td style="background:#fff7e6;padding:10px 28px;font-size:13px;color:#8a5a00;border-bottom:1px solid {{ line }}"><b>Demo email.</b> Only you received this. When a coffee dispatch note is submitted, the recipients on the list get this email.</td></tr>
 {%- endif %}
 <tr><td style="padding:26px 28px 6px">
-	<div style="font-size:13px;color:{{ brown }};font-weight:bold;margin:0 0 6px">{{ kind | e }} dispatched</div>
+	<div style="font-size:13px;color:{{ brown }};font-weight:bold;margin:0 0 6px">{{ (approval_heading or (kind ~ " dispatched")) | e }}</div>
 	<div style="font-size:22px;font-weight:bold;line-height:1.3;margin:0 0 4px">{{ (doc.customer_name or doc.customer) | e }}</div>
 	<div style="font-size:14px;color:{{ mute }}">{{ doc.name | e }}, {{ frappe.utils.formatdate(doc.posting_date, "d MMM yyyy") }}</div>
 </td></tr>
@@ -34,6 +35,21 @@
 	{%- endfor %}
 	</table>
 </td></tr>
+{%- if approval_note %}
+<tr><td style="padding:14px 28px 0"><div style="background:#fff7e6;border-left:4px solid #c27c0e;padding:10px 14px;font-size:14px;color:#6b4a00"><b>Reason:</b> {{ approval_note | e }}</div></td></tr>
+{%- endif %}
+{%- set ap = (approval.round if approval else []) | selectattr("action", "in", ["Approved", "Sent back"]) | list %}
+{%- if ap %}
+<tr><td style="padding:18px 28px 0">
+	<div style="font-size:15px;font-weight:bold;margin:0 0 6px">Approvals</div>
+	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;border-collapse:collapse">
+	{%- for a in ap %}
+	<tr><td width="34%" style="padding:6px 0;border-bottom:1px solid {{ line }};color:{{ mute }}">{{ a.step | e }}</td>
+		<td style="padding:6px 0;border-bottom:1px solid {{ line }}"><b>{{ a.by | e }}</b> {{ "approved" if a.action == "Approved" else "sent it back" }} · {{ a.at | e }}</td></tr>
+	{%- endfor %}
+	</table>
+</td></tr>
+{%- endif %}
 <tr><td style="padding:20px 28px 4px">
 	<div style="font-size:15px;font-weight:bold;margin:0 0 8px">On the truck</div>
 	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;border-collapse:collapse">
@@ -56,9 +72,14 @@
 	</table>
 </td></tr>
 <tr><td style="padding:22px 28px 26px">
+	{%- if approval_link %}
+	<a href="{{ approval_link }}" style="display:inline-block;background:{{ brown }};color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:11px 20px;border-radius:6px">Open Dispatch to approve or send back</a>
+	<div style="font-size:13px;color:{{ mute }};margin-top:14px">The truck waits for the approvals. The note is attached as a PDF.</div>
+	{%- else %}
 	<a href="{{ url }}" style="display:inline-block;background:{{ brown }};color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:11px 20px;border-radius:6px">Open the dispatch note</a>
 	<div style="font-size:13px;color:{{ mute }};margin-top:14px">The dispatch note is attached as a PDF, ready to print and sign.</div>
+	{%- endif %}
 </td></tr>
-<tr><td style="background:{{ cream }};padding:14px 28px;font-size:12px;color:{{ mute }};line-height:1.5">Endebess Coffee, Kaitet Ltd. Sent automatically when the dispatch note was submitted by {{ (submitted_by or doc.modified_by) | e }}.</td></tr>
+<tr><td style="background:{{ cream }};padding:14px 28px;font-size:12px;color:{{ mute }};line-height:1.5">Endebess Coffee, Kaitet Ltd. {% if approval_heading %}Sent automatically by the dispatch approval.{% else %}Sent automatically when the dispatch note was submitted by {{ (submitted_by or doc.modified_by) | e }}.{% endif %}</td></tr>
 </table>
 </div>

@@ -160,8 +160,10 @@ class TestContractSetup(IntegrationTestCase):
 
 	def test_dn_fields_after_weighbridge_ticket(self):
 		names = [d.fieldname for d in frappe.get_meta("Delivery Note").fields]
-		self.assertEqual(names.index("custom_dispatch_permit"), names.index("weighbridge_ticket") + 1)
-		self.assertEqual(names.index("custom_dispatch_destination"), names.index("custom_dispatch_permit") + 1)
+		after = ["weighbridge_ticket", "custom_weighbridge_ticket_no", "custom_dispatch_permit", "custom_dispatch_destination",
+			"custom_dispatch_approval", "custom_dispatch_approvals", "custom_approval_fingerprint"]
+		start = names.index("weighbridge_ticket")
+		self.assertEqual(names[start:start + len(after)], after)
 
 	def test_roses_order_untouched(self):
 		# Roses orders are validated by the packhouse app (stem length, boxes), so run our hook on an

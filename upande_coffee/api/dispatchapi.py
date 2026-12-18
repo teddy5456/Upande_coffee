@@ -32,7 +32,7 @@ def _coffee_notes(from_date=None, to_date=None):
 	if to_date:
 		cond += " and (d.docstatus = 0 or d.posting_date <= %(t)s)"
 		args["t"] = getdate(to_date)
-	extra = [f for f in TRUCK + ("weighbridge_ticket",) if frappe.db.has_column("Delivery Note", f)]
+	extra = [f for f in TRUCK + ("weighbridge_ticket", "custom_dispatch_approval") if frappe.db.has_column("Delivery Note", f)]
 	cols = "".join(f", d.{f}" for f in extra)
 	rows = frappe.db.sql(f"""select d.name, d.docstatus, d.posting_date, d.customer, d.customer_name, d.owner,
 			d.per_billed, d.grand_total, d.currency{cols},
@@ -170,8 +170,12 @@ def get_board(from_date=None, to_date=None, season=None):
 			n.diff_pct = (n.diff_kg / flt(t.net_kg) * 100) if flt(t.net_kg) else 0
 			n.off = abs(n.diff_pct) > tol
 	sent = [n for n in notes if n.docstatus == 1]
+	from upande_coffee import dispatch_approval as ap
+
 	return {
 		"ready": ready, "notes": notes, "tolerance": tol,
+		"approval": {"required": ap.enabled(), "mine": _approval_rows(ap.pending_for()) if frappe.db.has_column(
+			"Delivery Note", "custom_dispatch_approval") else []},
 		"totals": {
 			"ready_kg": sum(r.store_kg for r in ready),
 			"ready_grower_kg": sum(r.store_kg for r in ready if not r.estate),
@@ -328,7 +332,96 @@ def get_note(name):
 	head["posting_date"] = str(doc.posting_date or "")
 	return {"name": doc.name, "docstatus": doc.docstatus, "kind": _note_kind(doc), "customer_name": doc.customer_name,
 		"header": head, "rows": rows, "ticket": doc.get("weighbridge_ticket") or "",
-		"missing": missing_truck_details(doc) if doc.docstatus == 0 else []}
+		"missing": missing_truck_details(doc) if doc.docstatus == 0 else [],
+		"approval": _approval(doc)}
+
+
+# ── approval before the truck leaves (upande_coffee.dispatch_approval) ────────
+def _approval(doc):
+	if not doc.meta.has_field("custom_dispatch_approval"):
+		return None
+	from upande_coffee.dispatch_approval import state_info
+
+	return state_info(doc)
+
+
+def _approval_rows(names):
+	out = []
+	for name in names:
+		d = frappe.get_doc("Delivery Note", name)
+		from upande_coffee.dispatch_approval import requester, state_info
+
+		info = state_info(d)
+		out.append({"name": d.name, "customer": d.customer_name or d.customer, "kg": sum(flt(r.qty) for r in d.items),
+			"vehicle_no": d.get("vehicle_no") or "", "driver_name": d.get("driver_name") or "",
+			"asked_by": frappe.db.get_value("User", requester(d), "full_name") or requester(d),
+			"waiting_on": info["waiting_on"], "state": info["state"]})
+	return out
+
+
+def _approver_doc(name):
+	"""Approvers act on the note without needing access to Delivery Notes: holding the step's role
+	is the right (dispatch_approval checks it), and they see the note in the email's PDF."""
+	return frappe.get_doc("Delivery Note", name)
+
+
+@frappe.whitelist(methods=["POST"])
+def request_approval(name):
+	from upande_coffee import dispatch_approval as ap
+
+	doc = frappe.get_doc("Delivery Note", name)
+	doc.check_permission("write")
+	return ap.request(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def approve_note(name, note=None):
+	from upande_coffee import dispatch_approval as ap
+
+	return ap.approve(_approver_doc(name), note)
+
+
+@frappe.whitelist(methods=["POST"])
+def send_back_note(name, reason=None):
+	from upande_coffee import dispatch_approval as ap
+
+	return ap.send_back(_approver_doc(name), reason)
+
+
+@frappe.whitelist()
+def approval_info(name):
+	"""The note's approval for the desk form (None for a note that isn't coffee dispatch)."""
+	from upande_coffee.dispatch import is_coffee_dispatch
+
+	doc = frappe.get_doc("Delivery Note", name)
+	if not is_coffee_dispatch(doc):
+		return None
+	return _approval(doc)
+
+
+@frappe.whitelist()
+def approval_pdf(name):
+	"""The note as a PDF for an approver, who may not otherwise read Delivery Notes (it is in their email too)."""
+	from upande_coffee import dispatch_approval as ap
+	from upande_coffee.dispatch import DISPATCH_PRINT_FORMAT, is_coffee_dispatch
+
+	doc = frappe.get_doc("Delivery Note", name)
+	may = frappe.has_permission("Delivery Note", "read", doc=doc) or (
+		is_coffee_dispatch(doc) and doc.get("custom_dispatch_approval")
+		and set(frappe.get_roles()) & {r for _s, r, _l in ap.steps()})
+	if not may:
+		raise frappe.PermissionError
+	f = frappe.attach_print(doc.doctype, doc.name, print_format=DISPATCH_PRINT_FORMAT, file_name=doc.name)
+	frappe.local.response.filename = f["fname"]
+	frappe.local.response.filecontent = f["fcontent"]
+	frappe.local.response.type = "pdf"
+
+
+@frappe.whitelist()
+def my_approvals():
+	from upande_coffee import dispatch_approval as ap
+
+	return _approval_rows(ap.pending_for())
 
 
 def _currency_for(doc):

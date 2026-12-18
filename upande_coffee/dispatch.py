@@ -132,7 +132,17 @@ def dispatch_email_context(doc):
 	return {"doc": doc, "rows": rows, "total": total, "kind": "Estate coffee" if estate else "Outgrower coffee",
 		"url": get_url(doc.get_url()), "logo": DISPATCH_LOGO,
 		# who submitted the note (its last change), not whoever sends or resends the email
-		"submitted_by": frappe.db.get_value("User", doc.modified_by, "full_name") or doc.modified_by}
+		"submitted_by": frappe.db.get_value("User", doc.modified_by, "full_name") or doc.modified_by,
+		# who approved it before the truck left (upande_coffee.dispatch_approval)
+		"approval": _approval_of(doc)}
+
+
+def _approval_of(doc):
+	if not doc.meta.has_field("custom_dispatch_approvals"):
+		return None
+	from upande_coffee.dispatch_approval import state_info
+
+	return state_info(doc)
 
 
 def send_dispatch_email(doc, recipients, demo=False):

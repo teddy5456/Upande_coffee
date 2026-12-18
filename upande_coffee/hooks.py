@@ -131,9 +131,14 @@ doc_events = {
 		"validate": [
 			"upande_coffee.selling_hooks.validate_outturn_limits",
 			"upande_coffee.api.contractapi.validate_contract_truck",
+			# a note changed after approval was asked goes back to approval
+			"upande_coffee.dispatch_approval.on_validate",
 		],
-		# coffee dispatch notes: vehicle, driver and movement permit before the truck leaves
-		"before_submit": "upande_coffee.dispatch.require_truck",
+		# coffee dispatch notes: approval before the truck leaves (Coffee Settings switch), then the truck details
+		"before_submit": [
+			"upande_coffee.dispatch_approval.gate",
+			"upande_coffee.dispatch.require_truck",
+		],
 		# held estate lots: in-memory exit for rows outside the estate clean store (roses: no DB read)
 		"on_submit": [
 			"upande_coffee.api.contractapi.guard_held_lots",

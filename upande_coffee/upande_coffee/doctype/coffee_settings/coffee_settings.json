@@ -34,6 +34,12 @@
   "report_section",
   "daily_report_recipients",
   "dispatch_email_recipients",
+  "dispatch_approval_section",
+  "dispatch_approval_required",
+  "approval_role_mill",
+  "column_break_dispatch_approval",
+  "approval_role_gm",
+  "approval_role_director",
   "post_harvest_section",
   "bag_tare_kg",
   "target_moisture_pct",
@@ -286,6 +292,43 @@
    "fieldtype": "Small Text",
    "label": "Dispatch Emails",
    "description": "Email addresses, one per line or comma-separated. Each time a coffee dispatch note is submitted they get it by email, the PDF attached."
+  },
+  {
+   "fieldname": "dispatch_approval_section",
+   "fieldtype": "Section Break",
+   "label": "Dispatch Approval"
+  },
+  {
+   "default": "0",
+   "fieldname": "dispatch_approval_required",
+   "fieldtype": "Check",
+   "label": "Approve dispatch before the truck leaves",
+   "description": "When ticked, a coffee dispatch note can only be submitted after the three approvers below have approved it, in order. Give each role to the right people before ticking this."
+  },
+  {
+   "default": "Mill Manager",
+   "fieldname": "approval_role_mill",
+   "fieldtype": "Link",
+   "label": "Step 1: Mill Manager role",
+   "options": "Role"
+  },
+  {
+   "fieldname": "column_break_dispatch_approval",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "General Manager Kaitet",
+   "fieldname": "approval_role_gm",
+   "fieldtype": "Link",
+   "label": "Step 2: General Manager role",
+   "options": "Role"
+  },
+  {
+   "default": "Executive Director Kaitet",
+   "fieldname": "approval_role_director",
+   "fieldtype": "Link",
+   "label": "Step 3: Director role",
+   "options": "Role"
   },
   {
    "fieldname": "weighbridge_section",
@@ -725,7 +768,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-17 21:00:00.000000",
+ "modified": "2026-12-18 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Upande Coffee",
  "name": "Coffee Settings",
