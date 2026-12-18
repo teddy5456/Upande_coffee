@@ -18,7 +18,6 @@ leaves"); while it is off nothing is blocked, so a deploy never strands a truck
 before the roles are given out. Only coffee dispatch notes are touched.
 """
 
-import hashlib
 import json
 
 import frappe
@@ -62,7 +61,8 @@ def fingerprint(doc):
 		for r in doc.get("items") or [])
 	data = [rows, doc.get("customer") or "", (doc.get("vehicle_no") or "").strip().upper(),
 		(doc.get("driver_name") or "").strip().upper()]
-	return hashlib.sha1(json.dumps(data, sort_keys=True).encode()).hexdigest()[:20]
+	# sha256_hash: the same value the live Server Script hotfix computes (sandbox has no hashlib)
+	return frappe.utils.sha256_hash(json.dumps(data, sort_keys=True))[:20]
 
 
 def approvers(role, exclude=()):
